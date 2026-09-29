@@ -28,7 +28,7 @@ import {
   refundSaleSchema,
 } from "@/lib/validators/sales";
 
-export type CreateSaleInput = z.infer<typeof createSaleSchema>;
+export type CreateSaleInput = z.input<typeof createSaleSchema>;
 
 async function nextCounter(ctx: ServiceContext, key: string): Promise<number> {
   const [row] = await ctx.db
@@ -226,7 +226,7 @@ async function loadSaleForUpdate(ctx: ServiceContext, saleId: string) {
 }
 
 /** Annulation complète d'une vente (jamais de suppression). */
-export async function cancelSale(ctx: ServiceContext, raw: z.infer<typeof cancelSaleSchema>) {
+export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancelSaleSchema>) {
   const input = cancelSaleSchema.parse(raw);
   const sale = await loadSaleForUpdate(ctx, input.saleId);
   if (sale.status === "CANCELLED") throw new DomainError("Cette vente est déjà annulée.");
@@ -297,7 +297,7 @@ async function reverseCommissions(ctx: ServiceContext, saleId: string, saleItemI
 }
 
 /** Remboursement partiel ou total. */
-export async function refundSale(ctx: ServiceContext, raw: z.infer<typeof refundSaleSchema>) {
+export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refundSaleSchema>) {
   const input = refundSaleSchema.parse(raw);
   const sale = await loadSaleForUpdate(ctx, input.saleId);
   if (sale.status === "CANCELLED") throw new DomainError("Impossible de rembourser une vente annulée.");
@@ -371,7 +371,7 @@ export async function refundSale(ctx: ServiceContext, raw: z.infer<typeof refund
 }
 
 /** Correction : cliente et/ou coiffeur attribué à chaque ligne. Les montants restent inchangés. */
-export async function correctSale(ctx: ServiceContext, raw: z.infer<typeof correctSaleSchema>) {
+export async function correctSale(ctx: ServiceContext, raw: z.input<typeof correctSaleSchema>) {
   const input = correctSaleSchema.parse(raw);
   const sale = await loadSaleForUpdate(ctx, input.saleId);
   if (sale.status === "CANCELLED") throw new DomainError("Impossible de corriger une vente annulée.");
