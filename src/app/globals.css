@@ -7,17 +7,17 @@
 :root {
   /* Langage visuel « Direction 3 » repris de SIYA : crème, encre, terracotta, Montserrat. */
   --radius: 0.625rem;
-  --background: #faf8f4;
+  --background: #ffffff;
   --foreground: #1a1714;
   --card: #ffffff;
   --card-foreground: #1a1714;
   --popover: #ffffff;
   --popover-foreground: #1a1714;
   --primary: #1a1714;
-  --primary-foreground: #faf8f4;
-  --secondary: #f2eee6;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f3ef;
   --secondary-foreground: #1a1714;
-  --muted: #f2eee6;
+  --muted: #f5f3ef;
   --muted-foreground: #6b6359;
   --faint: #a89e91;
   --accent: #fae5d6;
