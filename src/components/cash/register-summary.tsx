@@ -1,0 +1,66 @@
+import { Money } from "@/components/shared/money";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CASH_MOVEMENT_LABELS } from "@/lib/domain/constants";
+import { formatDate, formatNumber } from "@/lib/format";
+import type { getRegisterDetail } from "@/server/services/cash";
+import Link from "next/link";
+
+type Detail = NonNullable<Awaited<ReturnType<typeof getRegisterDetail>>>;
+
+export function RegisterSummary({ detail, currency }: { detail: Detail; currency: string }) {
+  const t = detail.byType;
+  const rows = [
+    { label: "Fond initial", value: detail.openingFloat },
+    { label: "Ventes espèces", value: t.SALE ?? 0 },
+    { label: "Entrées", value: t.IN ?? 0 },
+    { label: "Sorties", value: t.OUT ?? 0 },
+    { label: "Dépenses espèces", value: t.EXPENSE ?? 0 },
+    { label: "Remboursements / annulations", value: (t.REFUND ?? 0) + (t.CANCELLATION ?? 0) },
+  ];
+  return (
+    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {rows.map((r) => (
+        <div key={r.label} className="rounded-asym-sm border border-border bg-card p-4">
+          <div className="text-xs font-semibold text-muted-foreground">{r.label}</div>
+          <Money amount={r.value} currency={currency} className="mt-1 block text-lg" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MovementsTable({ detail, tz }: { detail: Detail; tz: string }) {
+  if (!detail.movements.length) return <p className="py-8 text-center text-sm text-muted-foreground">Aucun mouvement pour le moment.</p>;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Heure</TableHead>
+          <TableHead>Type</TableHead>
+          <TableHead>Détail</TableHead>
+          <TableHead className="hidden sm:table-cell">Par</TableHead>
+          <TableHead className="text-right">Montant</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {detail.movements.map((m) => (
+          <TableRow key={m.id}>
+            <TableCell className="tabular font-semibold">{formatDate(m.createdAt, "HH:mm", tz)}</TableCell>
+            <TableCell>
+              <Badge variant={m.amount >= 0 ? "success" : "destructive"}>{CASH_MOVEMENT_LABELS[m.type]}</Badge>
+            </TableCell>
+            <TableCell className="max-w-[16rem] truncate">
+              {m.saleId ? <Link href={`/ventes/${m.saleId}`} className="font-semibold hover:underline">{m.description}</Link> : m.description}
+            </TableCell>
+            <TableCell className="hidden text-muted-foreground sm:table-cell">{m.userName}</TableCell>
+            <TableCell className={`tabular text-right font-bold ${m.amount < 0 ? "text-destructive" : ""}`}>
+              {m.amount > 0 ? "+" : "−"}
+              {formatNumber(Math.abs(m.amount))}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

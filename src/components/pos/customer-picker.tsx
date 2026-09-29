@@ -16,10 +16,12 @@ export function CustomerPicker({
   customer,
   onChange,
   tz,
+  optional = true,
 }: {
   customer: PosCustomer | null;
   onChange: (c: PosCustomer | null) => void;
   tz: string;
+  optional?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -58,7 +60,7 @@ export function CustomerPicker({
         >
           <Search className="size-5" />
           Rechercher une cliente
-          <span className="ml-auto text-xs font-medium italic">facultatif</span>
+          {optional && <span className="ml-auto text-xs font-medium italic">facultatif</span>}
         </button>
       )}
 

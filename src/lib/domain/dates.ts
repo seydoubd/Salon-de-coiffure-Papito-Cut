@@ -120,4 +120,28 @@ export function eachDay(range: DateRange, tz: string): string[] {
   return days;
 }
 
+/** Journée calendaire "yyyy-MM-dd" dans le fuseau du salon. */
+export function dayRange(ymd: string, tz: string): DateRange {
+  const s = dayStart(ymd, tz);
+  return plain({ start: s, end: addDays(s, 1) });
+}
+
+/** Semaine (lundi → dimanche) contenant la date donnée. */
+export function weekRange(ymd: string, tz: string): DateRange {
+  const s = startOfWeek(dayStart(ymd, tz), { weekStartsOn: 1 });
+  return plain({ start: s, end: addDays(s, 7) });
+}
+
+/** Décale une date calendaire de n jours. */
+export function shiftYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return format(addDays(new Date(y, m - 1, d), days), "yyyy-MM-dd");
+}
+
+/** Clé du jour de la semaine (mon…sun) d'une date calendaire, pour les horaires d'ouverture. */
+export function weekdayKey(ymd: string): "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun" {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[new Date(y, m - 1, d).getDay()];
+}
+
 export { endOfDay };

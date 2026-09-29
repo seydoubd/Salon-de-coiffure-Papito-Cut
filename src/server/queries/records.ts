@@ -13,6 +13,7 @@ import {
   payments,
   saleItems,
   sales,
+  salons,
   serviceCategories,
   services,
   users,
@@ -501,6 +502,7 @@ export async function listAppointments(salonId: string, range: DateRange, employ
       status: appointments.status,
       notes: appointments.notes,
       saleId: appointments.saleId,
+      saleNumber: sales.number,
       customerId: appointments.customerId,
       serviceId: appointments.serviceId,
       employeeId: appointments.employeeId,
@@ -516,6 +518,7 @@ export async function listAppointments(salonId: string, range: DateRange, employ
     .leftJoin(customers, eq(customers.id, appointments.customerId))
     .leftJoin(services, eq(services.id, appointments.serviceId))
     .leftJoin(employees, eq(employees.id, appointments.employeeId))
+    .leftJoin(sales, eq(sales.id, appointments.saleId))
     .where(
       and(
         eq(appointments.salonId, salonId),
@@ -526,6 +529,20 @@ export async function listAppointments(salonId: string, range: DateRange, employ
     )
     .orderBy(asc(appointments.startsAt));
 }
+export async function getCustomerBrief(salonId: string, id: string) {
+  const [row] = await db
+    .select({
+      id: customers.id,
+      firstName: customers.firstName,
+      lastName: customers.lastName,
+      phone: customers.phone,
+      lastVisitAt: customers.lastVisitAt,
+    })
+    .from(customers)
+    .where(and(eq(customers.id, id), eq(customers.salonId, salonId), isNull(customers.deletedAt)));
+  return row ?? null;
+}
+
 export type AppointmentRow = Awaited<ReturnType<typeof listAppointments>>[number];
 
 export async function getAppointment(salonId: string, id: string) {
@@ -534,6 +551,11 @@ export async function getAppointment(salonId: string, id: string) {
     .from(appointments)
     .leftJoin(customers, eq(customers.id, appointments.customerId))
     .where(and(eq(appointments.id, id), eq(appointments.salonId, salonId)));
+  return row ?? null;
+}
+
+export async function getSalonProfile(salonId: string) {
+  const [row] = await db.select().from(salons).where(eq(salons.id, salonId));
   return row ?? null;
 }
 

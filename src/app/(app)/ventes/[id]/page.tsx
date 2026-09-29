@@ -1,0 +1,189 @@
+import { ArrowLeft, Printer } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CancelSaleButton, CorrectSaleButton, RefundSaleButton } from "@/components/sales/sale-actions";
+import { Money } from "@/components/shared/money";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AUDIT_LABELS } from "@/lib/audit-labels";
+import { PAYMENT_METHOD_LABELS, SALE_STATUS_LABELS } from "@/lib/domain/constants";
+import { can } from "@/lib/domain/permissions";
+import { formatDate, formatNumber, formatPercentBps, formatPhone, formatSaleNumber } from "@/lib/format";
+import { requirePageAuth } from "@/server/auth/guard";
+import { getPosCatalog, getSaleDetail } from "@/server/queries/records";
+
+const statusVariant = { COMPLETED: "success", PARTIALLY_REFUNDED: "warning", REFUNDED: "warning", CANCELLED: "destructive" } as const;
+
+export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]">) {
+  const { user, salon } = await requirePageAuth(["sales.view", "sales.viewOwn"]);
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const sale = await getSaleDetail(salon.id, id);
+  if (!sale) notFound();
+  const ownOnly = !can(user.role, "sales.view");
+  if (ownOnly && !sale.items.some((i) => i.employeeId === user.employeeId)) notFound();
+  const tz = salon.timezone;
+  const currency = salon.currency;
+  const catalog = can(user.role, "sales.correct") ? await getPosCatalog(salon.id) : null;
+  const active = sale.status !== "CANCELLED";
+  const refundable = sale.total - sale.refundedAmount;
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <Button asChild variant="ghost" size="sm" className="self-start">
+        <Link href="/ventes">
+          <ArrowLeft /> Transactions
+        </Link>
+      </Button>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="kicker mb-2">{formatSaleNumber(sale.number)}</div>
+          <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-3xl">{sale.customerName ?? "Client de passage"}</h1>
+          <p className="mt-1 text-[15px] capitalize italic text-muted-foreground">
+            {formatDate(sale.createdAt, "EEEE d MMMM yyyy 'à' HH:mm", tz)} · encaissée par {sale.cashierName}
+          </p>
+        </div>
+        <Badge variant={statusVariant[sale.status]} className="self-start px-3 py-1 text-sm sm:self-auto">
+          {SALE_STATUS_LABELS[sale.status]}
+        </Badge>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline">
+          <a href={`/recu/${sale.id}?print=1`} target="_blank" rel="noopener">
+            <Printer /> Imprimer le reçu
+          </a>
+        </Button>
+        {active && can(user.role, "sales.correct") && catalog && (
+          <CorrectSaleButton
+            saleId={sale.id}
+            items={sale.items.map((i) => ({ id: i.id, name: i.name, employeeId: i.employeeId }))}
+            employees={catalog.employees}
+          />
+        )}
+        {active && refundable > 0 && can(user.role, "sales.refund") && <RefundSaleButton saleId={sale.id} refundable={refundable} currency={currency} />}
+        {active && sale.refundedAmount === 0 && can(user.role, "sales.cancel") && <CancelSaleButton saleId={sale.id} total={sale.total} currency={currency} />}
+      </div>
+
+      {sale.status === "CANCELLED" && (
+        <div className="rounded-[10px] bg-destructive-soft px-4 py-3 text-[15px] text-destructive">
+          <b>Vente annulée</b> {sale.cancelledAt && <>le {formatDate(sale.cancelledAt, "d MMM yyyy 'à' HH:mm", tz)}</>}{" "}
+          {sale.cancelledByName && <>par {sale.cancelledByName}</>} — motif : « {sale.cancelReason} »
+        </div>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Prestations</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul className="divide-y divide-border">
+            {sale.items.map((i) => (
+              <li key={i.id} className="flex items-start justify-between gap-4 py-3">
+                <div className="min-w-0">
+                  <div className="font-bold">
+                    {i.name} {i.quantity > 1 && <span className="text-muted-foreground">×{i.quantity}</span>}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    {i.employeeName ? <span className="italic">{i.employeeName}</span> : "Non attribué"}
+                    {i.commissionAmount > 0 && (
+                      <> · commission {formatPercentBps(i.commissionRate)} = {formatNumber(i.commissionAmount)} {currency}</>
+                    )}
+                  </div>
+                  {i.discountAmount > 0 && (
+                    <div className="text-xs text-muted-foreground">
+                      {formatNumber(i.lineSubtotal)} − réduction {formatNumber(i.discountAmount)}
+                    </div>
+                  )}
+                </div>
+                <div className="text-right">
+                  <Money amount={i.lineTotal} currency={currency} />
+                  {i.refundedAmount > 0 && <div className="text-xs text-warning">remb. {formatNumber(i.refundedAmount)}</div>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 flex flex-col gap-1.5 border-t border-dashed border-border pt-4 text-[15px]">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Sous-total</span>
+              <span className="tabular font-semibold">{formatNumber(sale.subtotal)} {currency}</span>
+            </div>
+            {sale.discountAmount > 0 && (
+              <div className="flex justify-between text-brand">
+                <span>Réduction {sale.discountType === "PERCENT" ? `(${formatPercentBps(sale.discountValue)})` : ""}</span>
+                <span className="tabular font-semibold">− {formatNumber(sale.discountAmount)} {currency}</span>
+              </div>
+            )}
+            <div className="flex items-baseline justify-between">
+              <span className="kicker-muted">Total encaissé</span>
+              <Money amount={sale.total} currency={currency} className="text-2xl" />
+            </div>
+            {sale.refundedAmount > 0 && (
+              <div className="flex justify-between text-warning">
+                <span>Remboursé</span>
+                <span className="tabular font-semibold">− {formatNumber(sale.refundedAmount)} {currency}</span>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Paiements</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border">
+              {sale.payments.map((p) => (
+                <li key={p.id} className="flex items-start justify-between gap-3 py-3 text-[15px]">
+                  <div>
+                    <div className="font-bold">
+                      {p.kind === "REFUND" ? "Remboursement · " : ""}
+                      {PAYMENT_METHOD_LABELS[p.method]}
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      {formatDate(p.createdAt, "d MMM HH:mm", tz)}
+                      {p.reference && <> · {p.reference}</>}
+                      {p.amountReceived !== null && p.changeGiven > 0 && (
+                        <> · reçu {formatNumber(p.amountReceived)}, rendu {formatNumber(p.changeGiven)}</>
+                      )}
+                    </div>
+                  </div>
+                  <Money amount={p.amount} currency={currency} className={p.amount < 0 ? "text-destructive" : ""} />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Cliente & historique</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4 text-[15px]">
+            {sale.customerId ? (
+              <Link href={`/clients/${sale.customerId}`} className="rounded-[10px] border border-border p-3 hover:bg-muted/50">
+                <div className="font-bold">{sale.customerName}</div>
+                <div className="text-sm text-muted-foreground">{formatPhone(sale.customerPhone)}</div>
+              </Link>
+            ) : (
+              <p className="text-muted-foreground">Client de passage</p>
+            )}
+            <ol className="flex flex-col gap-3 border-l-2 border-border pl-4">
+              {sale.history.map((h) => (
+                <li key={h.id}>
+                  <div className="font-semibold">{AUDIT_LABELS[h.action] ?? h.action}</div>
+                  <div className="text-sm text-muted-foreground">
+                    {formatDate(h.createdAt, "d MMM yyyy HH:mm", tz)} · {h.userName}
+                    {typeof h.metadata?.reason === "string" && <> — « {h.metadata.reason} »</>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
