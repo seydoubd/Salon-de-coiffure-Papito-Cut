@@ -26,6 +26,7 @@ export const salonSettingsSchema = z.object({
     { error: "Fuseau horaire inconnu" },
   ),
   receiptFooter: z.string().trim().max(200).default(""),
+  receiptWidth: z.coerce.number().pipe(z.union([z.literal(58), z.literal(80)])).default(80),
   varianceNoteRequiredFor: z.array(z.enum(ROLES)),
   openingHours: z.object({
     mon: dayHours,

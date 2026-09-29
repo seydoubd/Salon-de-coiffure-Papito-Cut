@@ -1,0 +1,1 @@
+ALTER TABLE "salons" ALTER COLUMN "settings" SET DEFAULT '{"varianceNoteRequiredFor":["CASHIER"],"receiptFooter":"Merci de votre visite !","receiptWidth":80}'::jsonb;

@@ -104,6 +104,8 @@ export type SalonSettings = {
   varianceNoteRequiredFor: Array<"OWNER" | "MANAGER" | "CASHIER" | "STYLIST">;
   /** Texte affiché en bas des reçus. */
   receiptFooter: string;
+  /** Largeur du rouleau de l'imprimante thermique, en mm (80 par défaut). */
+  receiptWidth?: 58 | 80;
 };
 
 export const salons = pgTable("salons", {
@@ -119,7 +121,7 @@ export const salons = pgTable("salons", {
   settings: jsonb("settings")
     .$type<SalonSettings>()
     .notNull()
-    .default({ varianceNoteRequiredFor: ["CASHIER"], receiptFooter: "Merci de votre visite !" }),
+    .default({ varianceNoteRequiredFor: ["CASHIER"], receiptFooter: "Merci de votre visite !", receiptWidth: 80 }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

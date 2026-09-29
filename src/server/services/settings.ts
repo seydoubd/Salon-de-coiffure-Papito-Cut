@@ -81,7 +81,11 @@ export async function updateSalonSettings(ctx: ServiceContext, raw: z.input<type
       currency: input.currency,
       timezone: input.timezone,
       openingHours: input.openingHours,
-      settings: { receiptFooter: input.receiptFooter, varianceNoteRequiredFor: input.varianceNoteRequiredFor },
+      settings: {
+        receiptFooter: input.receiptFooter,
+        receiptWidth: input.receiptWidth,
+        varianceNoteRequiredFor: input.varianceNoteRequiredFor,
+      },
       ...(logoFileId !== undefined ? { logoFileId } : {}),
     })
     .where(eq(salons.id, ctx.salonId));
