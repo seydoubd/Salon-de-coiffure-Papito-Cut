@@ -1,6 +1,8 @@
 "use client";
-import { AlertCircle, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { AlertCircle, Minus, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { useCustomerCards, type UsableCardDto } from "@/hooks/use-customer-cards";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CustomerPicker } from "./customer-picker";
@@ -24,19 +26,68 @@ export function CartPanel({
   className?: string;
 }) {
   const { state, dispatch, totals, missingStylist } = cart;
-  const canCheckout = state.lines.length > 0 && missingStylist.length === 0;
+  const { data: cards = [] } = useCustomerCards(state.customer?.id);
+
+  // Séances demandées par carte dans le panier, pour ne jamais dépasser le solde.
+  const usage = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of state.lines)
+      if (l.customerCardId) m.set(l.customerCardId, (m.get(l.customerCardId) ?? 0) + l.quantity);
+    return m;
+  }, [state.lines]);
+  const overused = cards.filter((c) => (usage.get(c.id) ?? 0) > c.remainingSessions);
+  const unknownCard = state.lines.some((l) => l.customerCardId && !cards.some((c) => c.id === l.customerCardId));
+  const planWithoutCustomer = !state.customer && state.lines.some((l) => l.kind === "CARD");
+  const blocker = planWithoutCustomer
+    ? "Choisissez la cliente à qui la carte est vendue."
+    : overused.length
+      ? `Pas assez de séances sur la carte « ${overused[0].name} ».`
+      : missingStylist.length
+        ? "Choisissez le coiffeur de chaque prestation pour encaisser."
+        : null;
+  const canCheckout = state.lines.length > 0 && !blocker && !unknownCard;
+
+  function eligibleCards(serviceId: string | null, lineKey: string): UsableCardDto[] {
+    if (!serviceId) return [];
+    return cards.filter((c) => {
+      const usedElsewhere = state.lines
+        .filter((l) => l.key !== lineKey && l.customerCardId === c.id)
+        .reduce((a, l) => a + l.quantity, 0);
+      return (c.serviceIds.length === 0 || c.serviceIds.includes(serviceId)) && c.remainingSessions - usedElsewhere > 0;
+    });
+  }
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
-      <div className="border-b border-border p-4">
+      <div className="border-border border-b p-4">
         <div className="kicker-muted mb-2">Cliente</div>
-        <CustomerPicker customer={state.customer} onChange={(c) => dispatch({ type: "customer", customer: c })} tz={tz} />
+        <CustomerPicker
+          customer={state.customer}
+          onChange={(c) => dispatch({ type: "customer", customer: c })}
+          tz={tz}
+        />
+        {cards.length > 0 && (
+          <div className="mt-2 flex flex-col gap-1.5" data-testid="customer-cards">
+            {cards.map((c) => (
+              <div key={c.id} className="bg-brand-soft/70 flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm">
+                <Ticket className="text-brand size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
+                <span className="tabular shrink-0 font-bold">
+                  {c.remainingSessions - (usage.get(c.id) ?? 0)}/{c.totalSessions}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center justify-between px-4 pb-1 pt-4">
+      <div className="flex items-center justify-between px-4 pt-4 pb-1">
         <div className="kicker">Panier</div>
         {state.lines.length > 0 && (
-          <button onClick={() => dispatch({ type: "reset" })} className="text-xs font-semibold text-muted-foreground hover:text-destructive">
+          <button
+            onClick={() => dispatch({ type: "reset" })}
+            className="text-muted-foreground hover:text-destructive text-xs font-semibold"
+          >
             Vider
           </button>
         )}
@@ -44,73 +95,163 @@ export function CartPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {state.lines.length === 0 ? (
-          <div className="flex h-full min-h-48 flex-col items-center justify-center text-center text-muted-foreground">
-            <ShoppingBag className="mb-3 size-10 text-faint" />
-            <p className="text-[15px] font-semibold text-foreground">Le panier est vide</p>
+          <div className="text-muted-foreground flex h-full min-h-48 flex-col items-center justify-center text-center">
+            <ShoppingBag className="text-faint mb-3 size-10" />
+            <p className="text-foreground text-[15px] font-semibold">Le panier est vide</p>
             <p className="mt-1 max-w-[16rem] text-sm">Touchez une prestation pour l&apos;ajouter.</p>
           </div>
         ) : (
           <ul className="flex flex-col gap-3 pt-2">
             {state.lines.map((line) => {
-              const missing = !line.employeeId;
+              const isPlan = line.kind === "CARD";
+              const missing = !isPlan && !line.employeeId;
+              const usable = isPlan ? [] : eligibleCards(line.serviceId, line.key);
+              const usedCard = cards.find((c) => c.id === line.customerCardId);
               return (
                 <li
                   key={line.key}
                   className={cn(
-                    "animate-fade-in rounded-asym-sm border bg-card p-3.5",
+                    "animate-fade-in rounded-asym-sm bg-card border p-3.5",
                     missing ? "border-warning/50" : "border-border",
                   )}
                   data-testid="cart-line"
                 >
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[15px] font-bold">{line.name}</div>
-                      <div className="tabular text-sm font-semibold text-muted-foreground">
-                        {formatNumber(line.unitPrice)} {currency}
-                        {line.quantity > 1 && <> × {line.quantity} = {formatNumber(line.unitPrice * line.quantity)}</>}
+                      <div className="flex items-center gap-1.5 truncate text-[15px] font-bold">
+                        {isPlan && <Ticket className="text-brand size-4 shrink-0" />}
+                        {line.name}
+                      </div>
+                      <div className="tabular text-muted-foreground text-sm font-semibold">
+                        {line.customerCardId ? (
+                          <>
+                            <span className="text-brand">Carte</span>{" "}
+                            <span className="line-through opacity-60">{formatNumber(line.listPrice)}</span> 0 {currency}
+                          </>
+                        ) : (
+                          <>
+                            {formatNumber(line.unitPrice)} {currency}
+                            {line.quantity > 1 && (
+                              <>
+                                {" "}
+                                × {line.quantity} = {formatNumber(line.unitPrice * line.quantity)}
+                              </>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button variant="outline" size="icon-sm" onClick={() => dispatch({ type: "quantity", key: line.key, delta: -1 })} aria-label="Diminuer la quantité">
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => dispatch({ type: "quantity", key: line.key, delta: -1 })}
+                        aria-label="Diminuer la quantité"
+                      >
                         <Minus />
                       </Button>
                       <span className="tabular w-6 text-center font-bold" aria-label="Quantité">
                         {line.quantity}
                       </span>
-                      <Button variant="outline" size="icon-sm" onClick={() => dispatch({ type: "quantity", key: line.key, delta: 1 })} aria-label="Augmenter la quantité">
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => dispatch({ type: "quantity", key: line.key, delta: 1 })}
+                        aria-label="Augmenter la quantité"
+                      >
                         <Plus />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" onClick={() => dispatch({ type: "remove", key: line.key })} aria-label={`Supprimer ${line.name}`} className="text-muted-foreground hover:text-destructive">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => dispatch({ type: "remove", key: line.key })}
+                        aria-label={`Supprimer ${line.name}`}
+                        className="text-muted-foreground hover:text-destructive"
+                      >
                         <Trash2 />
                       </Button>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className={cn("mb-1.5 flex items-center gap-1 text-xs font-bold", missing ? "text-warning" : "text-muted-foreground")}>
-                      {missing && <AlertCircle className="size-3.5" />}
-                      {missing ? "Choisir le coiffeur" : "Coiffeur"}
+                  {(usable.length > 0 || usedCard) && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(usedCard && !usable.some((c) => c.id === usedCard.id) ? [usedCard, ...usable] : usable).map(
+                        (c) => {
+                          const selected = line.customerCardId === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              onClick={() =>
+                                dispatch({ type: "useCard", key: line.key, cardId: selected ? null : c.id })
+                              }
+                              aria-pressed={selected}
+                              className={cn(
+                                "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
+                                selected
+                                  ? "border-brand bg-brand text-white"
+                                  : "border-brand/40 bg-brand-soft/50 text-accent-foreground hover:border-brand",
+                              )}
+                              data-testid="use-card"
+                            >
+                              <Ticket className="size-3.5" />
+                              {selected ? `Réglé par « ${c.name} »` : `Utiliser « ${c.name} »`}
+                            </button>
+                          );
+                        },
+                      )}
                     </div>
-                    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Coiffeur pour ${line.name}`}>
-                      {employees.map((e) => {
-                        const selected = line.employeeId === e.id;
-                        return (
-                          <button
-                            key={e.id}
-                            role="radio"
-                            aria-checked={selected}
-                            onClick={() => dispatch({ type: "employee", key: line.key, employeeId: selected ? null : e.id })}
-                            className={cn(
-                              "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
-                              selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-foreground/30",
-                            )}
-                          >
-                            <span className="size-2.5 rounded-full" style={{ background: e.color }} />
-                            {e.firstName}
-                          </button>
-                        );
-                      })}
+                  )}
+                  {isPlan ? (
+                    <p
+                      className={cn(
+                        "mt-2 text-xs font-semibold",
+                        state.customer ? "text-muted-foreground" : "text-warning",
+                      )}
+                    >
+                      {state.customer
+                        ? "Carte créditée sur la fiche de la cliente après paiement."
+                        : "Choisissez la cliente pour vendre la carte."}
+                    </p>
+                  ) : (
+                    <div className="mt-3">
+                      <div
+                        className={cn(
+                          "mb-1.5 flex items-center gap-1 text-xs font-bold",
+                          missing ? "text-warning" : "text-muted-foreground",
+                        )}
+                      >
+                        {missing && <AlertCircle className="size-3.5" />}
+                        {missing ? "Choisir le coiffeur" : "Coiffeur"}
+                      </div>
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        role="radiogroup"
+                        aria-label={`Coiffeur pour ${line.name}`}
+                      >
+                        {employees.map((e) => {
+                          const selected = line.employeeId === e.id;
+                          return (
+                            <button
+                              key={e.id}
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() =>
+                                dispatch({ type: "employee", key: line.key, employeeId: selected ? null : e.id })
+                              }
+                              className={cn(
+                                "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
+                                selected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-border bg-card hover:border-foreground/30",
+                              )}
+                            >
+                              <span className="size-2.5 rounded-full" style={{ background: e.color }} />
+                              {e.firstName}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </li>
               );
             })}
@@ -118,7 +259,7 @@ export function CartPanel({
         )}
       </div>
 
-      <div className="border-t border-border bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="border-border bg-card border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between text-[15px]">
           <span className="text-muted-foreground">Sous-total</span>
           <span className="tabular font-semibold">
@@ -126,24 +267,37 @@ export function CartPanel({
           </span>
         </div>
         <div className="-mx-2 mt-1 flex items-center justify-between">
-          <DiscountControl value={state.discount} onChange={(d) => dispatch({ type: "discount", discount: d })} subtotal={totals.subtotal} />
+          <DiscountControl
+            value={state.discount}
+            onChange={(d) => dispatch({ type: "discount", discount: d })}
+            subtotal={totals.subtotal}
+          />
           {totals.discountAmount > 0 && (
-            <span className="tabular px-2 text-[15px] font-semibold text-brand">− {formatNumber(totals.discountAmount)}</span>
+            <span className="tabular text-brand px-2 text-[15px] font-semibold">
+              − {formatNumber(totals.discountAmount)}
+            </span>
           )}
         </div>
-        <div className="mt-2 flex items-baseline justify-between border-t border-dashed border-border pt-3">
+        <div className="border-border mt-2 flex items-baseline justify-between border-t border-dashed pt-3">
           <span className="kicker-muted">Total</span>
           <span className="tabular text-[30px] font-extrabold tracking-[-0.03em]" data-testid="cart-total">
             {formatNumber(totals.total)} <span className="text-base font-bold opacity-55">{currency}</span>
           </span>
         </div>
-        {state.lines.length > 0 && missingStylist.length > 0 && (
-          <p className="mt-2 text-center text-sm font-semibold text-warning">
-            Choisissez le coiffeur de chaque prestation pour encaisser.
-          </p>
+        {state.lines.length > 0 && blocker && (
+          <p className="text-warning mt-2 text-center text-sm font-semibold">{blocker}</p>
         )}
-        <Button size="xl" variant="brand" className="mt-3 w-full" disabled={!canCheckout} onClick={onCheckout} data-testid="checkout">
-          Encaisser {formatNumber(totals.total)} {currency}
+        <Button
+          size="xl"
+          variant="brand"
+          className="mt-3 w-full"
+          disabled={!canCheckout}
+          onClick={onCheckout}
+          data-testid="checkout"
+        >
+          {state.lines.length > 0 && totals.total === 0
+            ? "Valider la séance"
+            : `Encaisser ${formatNumber(totals.total)} ${currency}`}
         </Button>
       </div>
     </div>

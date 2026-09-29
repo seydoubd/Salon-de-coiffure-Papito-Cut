@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
 import { OpenRegister } from "@/components/pos/open-register";
 import { PosTerminal, type PosInitial } from "@/components/pos/pos-terminal";
+import { serviceLine } from "@/components/pos/use-cart";
 import { formatDate } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { param } from "@/server/period";
 import { getCurrentCash } from "@/server/queries/analytics";
-import { getAppointment, getPosCatalog } from "@/server/queries/records";
+import { listCardPlans } from "@/server/queries/cards";
+import { getAppointment, getCustomerBrief, getPosCatalog } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Caisse" };
 
 export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
   const { salon } = await requirePageAuth(["pos.use"]);
   const sp = await searchParams;
-  const [cash, catalog] = await Promise.all([getCurrentCash({ salonId: salon.id, tz: salon.timezone }), getPosCatalog(salon.id)]);
+  const [cash, catalog, plans] = await Promise.all([
+    getCurrentCash({ salonId: salon.id, tz: salon.timezone }),
+    getPosCatalog(salon.id),
+    listCardPlans(salon.id, true),
+  ]);
   if (!cash) return <OpenRegister currency={salon.currency} suggested={50000} />;
 
   // Encaissement d'un rendez-vous : cliente, prestation et coiffeur pré-remplis.
@@ -27,18 +33,24 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
         customer: row.customer
           ? { id: row.customer.id, firstName: row.customer.firstName, lastName: row.customer.lastName, phone: row.customer.phone, lastVisitAt: row.customer.lastVisitAt }
           : null,
-        lines: [
-          { key: "rdv", serviceId: service.id, name: service.name, unitPrice: service.price, quantity: 1, employeeId: row.appointment.employeeId },
-        ],
+        lines: [serviceLine(service, row.appointment.employeeId, "rdv")],
       };
     }
   }
 
+  // Encaissement depuis une fiche cliente : cliente pré-sélectionnée.
+  const client = param(sp, "client");
+  if (!initial && client && /^[0-9a-f-]{36}$/.test(client)) {
+    const customer = await getCustomerBrief(salon.id, client);
+    if (customer) initial = { appointmentId: null, customer, lines: [] };
+  }
+
   return (
     <PosTerminal
-      key={initial?.appointmentId ?? "pos"}
+      key={initial?.appointmentId ?? initial?.customer?.id ?? "pos"}
       categories={catalog.categories}
       services={catalog.services}
+      plans={plans.map((p) => ({ id: p.id, name: p.name, price: p.price, sessions: p.sessions, validityDays: p.validityDays, serviceIds: p.serviceIds }))}
       employees={catalog.employees}
       currency={salon.currency}
       tz={salon.timezone}

@@ -1,0 +1,271 @@
+"use client";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Archive, PencilLine, Plus, Ticket } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Field } from "@/components/shared/field";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useServerAction } from "@/hooks/use-server-action";
+import { sessionValue } from "@/lib/domain/cards";
+import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { cardPlanSchema, type CardPlanInput } from "@/lib/validators/cards";
+import { archiveCardPlanAction, saveCardPlanAction } from "@/server/actions/cards";
+
+export type AdminCardPlan = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  sessions: number;
+  validityDays: number | null;
+  serviceIds: string[];
+  isActive: boolean;
+};
+
+/** Formules de cartes d'abonnement (ex. 6 coiffures pour 20 000 FCFA). */
+export function CardPlanAdmin({
+  plans,
+  services,
+  canManage,
+  currency,
+}: {
+  plans: AdminCardPlan[];
+  services: { id: string; name: string }[];
+  canManage: boolean;
+  currency: string;
+}) {
+  const [editing, setEditing] = useState<AdminCardPlan | "new" | null>(null);
+  const { run } = useServerAction();
+  const serviceName = new Map(services.map((s) => [s.id, s.name]));
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="kicker">Cartes d&apos;abonnement</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Vendues en caisse, créditées sur la fiche cliente, utilisées séance par séance.
+          </p>
+        </div>
+        {canManage && (
+          <Button variant="outline" onClick={() => setEditing("new")}>
+            <Plus /> Nouvelle carte
+          </Button>
+        )}
+      </div>
+      {plans.length === 0 ? (
+        <Card className="flex items-center gap-4 p-5 text-sm text-muted-foreground">
+          <Ticket className="size-8 shrink-0 text-faint" />
+          Aucune carte d&apos;abonnement. Exemple : « 6 coiffures » à 20 000 {currency}, valable 6 mois.
+        </Card>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {plans.map((p) => (
+            <Card key={p.id} className={cn("flex flex-col gap-3 p-4", !p.isActive && "opacity-60")}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 font-extrabold uppercase leading-tight tracking-[0.02em]">
+                    <Ticket className="size-4 shrink-0 text-brand" /> {p.name}
+                  </div>
+                  <div className="mt-0.5 text-sm text-muted-foreground">
+                    {p.sessions} séances · {p.validityDays ? `valable ${p.validityDays} jours` : "sans limite de durée"}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="tabular text-lg font-extrabold">{formatNumber(p.price)}</div>
+                  <div className="text-[11px] font-bold text-muted-foreground">{currency}</div>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant="brand">{formatNumber(sessionValue(p.price, p.sessions))} {currency} / séance</Badge>
+                {p.serviceIds.length === 0 ? (
+                  <Badge variant="outline">Toutes les prestations</Badge>
+                ) : (
+                  p.serviceIds.map((id) => (
+                    <Badge key={id} variant="outline">
+                      {serviceName.get(id) ?? "Prestation archivée"}
+                    </Badge>
+                  ))
+                )}
+                {!p.isActive && <Badge>Plus proposée</Badge>}
+              </div>
+              {canManage && (
+                <div className="mt-auto flex justify-end gap-1 border-t border-border pt-3">
+                  <Button variant="ghost" size="icon-sm" onClick={() => setEditing(p)} aria-label={`Modifier ${p.name}`}>
+                    <PencilLine />
+                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Archiver ${p.name}`}>
+                        <Archive />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogTitle>Archiver « {p.name} » ?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Elle ne sera plus vendue en caisse. Les cartes déjà vendues restent utilisables jusqu&apos;à leur dernière séance.
+                      </AlertDialogDescription>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Annuler</AlertDialogCancel>
+                        <AlertDialogAction
+                          className="bg-destructive hover:bg-destructive/90"
+                          onClick={() => run(() => archiveCardPlanAction(p.id), { success: "Carte archivée" })}
+                        >
+                          Archiver
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={editing !== null} onOpenChange={(v) => !v && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing === "new" ? "Nouvelle carte d'abonnement" : "Modifier la carte"}</DialogTitle>
+            <DialogDescription>Les cartes déjà vendues conservent les conditions de leur achat.</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="pb-6">
+            {editing !== null && (
+              <CardPlanForm
+                key={editing === "new" ? "new" : editing.id}
+                plan={editing === "new" ? null : editing}
+                services={services}
+                currency={currency}
+                onSaved={() => setEditing(null)}
+              />
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function CardPlanForm({
+  plan,
+  services,
+  currency,
+  onSaved,
+}: {
+  plan: AdminCardPlan | null;
+  services: { id: string; name: string }[];
+  currency: string;
+  onSaved: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const form = useForm<CardPlanInput>({
+    resolver: zodResolver(cardPlanSchema),
+    defaultValues: plan
+      ? { ...plan, description: plan.description ?? "" }
+      : { name: "", description: "", price: 20000, sessions: 6, validityDays: 180, serviceIds: [], isActive: true },
+  });
+  const e = form.formState.errors;
+  const price = Number(form.watch("price")) || 0;
+  const sessions = Number(form.watch("sessions")) || 0;
+
+  const onSubmit = form.handleSubmit((values) => {
+    startTransition(async () => {
+      const res = await saveCardPlanAction(values, plan?.id);
+      if (!res.ok) {
+        toast.error(res.error);
+        for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) form.setError(k as keyof CardPlanInput, { message: msg });
+        return;
+      }
+      toast.success(plan ? "Carte mise à jour" : "Carte créée");
+      onSaved();
+    });
+  });
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      <Field label="Nom" htmlFor="cp-name" error={e.name?.message}>
+        <Input id="cp-name" autoFocus placeholder="Ex. 6 coiffures" {...form.register("name")} />
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label={`Prix (${currency})`} htmlFor="cp-price" error={e.price?.message}>
+          <Input id="cp-price" type="number" inputMode="numeric" min={0} step={500} {...form.register("price")} />
+        </Field>
+        <Field label="Nombre de séances" htmlFor="cp-sessions" error={e.sessions?.message}>
+          <Input id="cp-sessions" type="number" inputMode="numeric" min={1} {...form.register("sessions")} />
+        </Field>
+      </div>
+      {price > 0 && sessions > 0 && (
+        <p className="-mt-2 text-sm text-muted-foreground">
+          Valeur d&apos;une séance : <span className="font-bold text-foreground">{formatNumber(sessionValue(price, sessions))} {currency}</span>
+          {" "}(base des commissions des coiffeurs).
+        </p>
+      )}
+      <Field label="Validité (jours)" htmlFor="cp-validity" error={e.validityDays?.message} hint="Laissez vide pour une carte sans limite de durée.">
+        <Input
+          id="cp-validity"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          {...form.register("validityDays", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
+        />
+      </Field>
+      <Field label="Prestations incluses" error={e.serviceIds?.message} hint="Aucune case cochée : la carte est valable sur toutes les prestations.">
+        <Controller
+          control={form.control}
+          name="serviceIds"
+          render={({ field }) => (
+            <div className="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto rounded-[10px] border border-border p-2">
+              {services.map((s) => {
+                const on = field.value.includes(s.id);
+                return (
+                  <button
+                    type="button"
+                    key={s.id}
+                    aria-pressed={on}
+                    onClick={() => field.onChange(on ? field.value.filter((v) => v !== s.id) : [...field.value, s.id])}
+                    className={cn(
+                      "h-9 rounded-full border px-3 text-sm font-semibold transition",
+                      on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-foreground/30",
+                    )}
+                  >
+                    {s.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        />
+      </Field>
+      <Field label="Description (facultatif)" htmlFor="cp-desc" error={e.description?.message}>
+        <Textarea id="cp-desc" rows={2} {...form.register("description")} />
+      </Field>
+      <label className="flex items-center justify-between gap-4 rounded-[10px] border border-border p-4">
+        <span>
+          <span className="block text-sm font-semibold">Proposée en caisse</span>
+          <span className="block text-sm text-muted-foreground">Désactivez pour arrêter de la vendre.</span>
+        </span>
+        <Switch checked={form.watch("isActive")} onCheckedChange={(v) => form.setValue("isActive", v)} />
+      </label>
+      <Button type="submit" size="lg" disabled={pending}>
+        {pending ? "Enregistrement…" : "Enregistrer"}
+      </Button>
+    </form>
+  );
+}

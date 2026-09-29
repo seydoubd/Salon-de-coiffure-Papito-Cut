@@ -1,5 +1,6 @@
 "use client";
-import { BookOpenCheck, Search, ShoppingCart, X } from "lucide-react";
+import { BookOpenCheck, Search, ShoppingCart, Ticket, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,13 +11,16 @@ import { formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CartPanel } from "./cart-panel";
 import { PaymentDialog } from "./payment-dialog";
-import { useCart, type CartLine, type PosCustomer, type PosEmployee, type PosService } from "./use-cart";
+import { useCart, type CartLine, type PosCardPlan, type PosCustomer, type PosEmployee, type PosService } from "./use-cart";
+
+const CARDS_TAB = "__cards";
 
 export type PosInitial = { customer: PosCustomer | null; lines: CartLine[]; appointmentId: string | null } | null;
 
 export function PosTerminal({
   categories,
   services,
+  plans,
   employees,
   currency,
   tz,
@@ -25,6 +29,7 @@ export function PosTerminal({
 }: {
   categories: { id: string; name: string }[];
   services: PosService[];
+  plans: PosCardPlan[];
   employees: PosEmployee[];
   currency: string;
   tz: string;
@@ -32,6 +37,7 @@ export function PosTerminal({
   initial: PosInitial;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const cart = useCart(initial ?? undefined);
   const [category, setCategory] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -55,14 +61,23 @@ export function PosTerminal({
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (category === CARDS_TAB) return [];
     return services.filter(
       (s) => (category === "all" || s.categoryId === category) && (!q || s.name.toLowerCase().includes(q)),
     );
   }, [services, category, query]);
+  const visiblePlans = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (category !== CARDS_TAB && (category !== "all" || !q)) return [];
+    return plans.filter((p) => !q || p.name.toLowerCase().includes(q));
+  }, [plans, category, query]);
 
   const countByService = useMemo(() => {
     const m = new Map<string, number>();
-    for (const l of cart.state.lines) m.set(l.serviceId, (m.get(l.serviceId) ?? 0) + l.quantity);
+    for (const l of cart.state.lines) {
+      const id = l.serviceId ?? l.cardPlanId!;
+      m.set(id, (m.get(id) ?? 0) + l.quantity);
+    }
     return m;
   }, [cart.state.lines]);
 
@@ -91,7 +106,7 @@ export function PosTerminal({
   );
 
   return (
-    <div className="grid h-[calc(100dvh-3.5rem)] grid-cols-1 md:grid-cols-[1fr_360px] lg:h-dvh xl:grid-cols-[1fr_420px]">
+    <div className="grid h-[calc(100dvh-3.5rem)] grid-cols-1 md:grid-cols-[minmax(0,1fr)_360px] lg:h-dvh xl:grid-cols-[minmax(0,1fr)_420px]">
       {/* Catalogue */}
       <section className="flex min-h-0 flex-col">
         <div className="flex flex-col gap-3 border-b border-border bg-background px-4 pb-3 pt-4 sm:px-6 lg:pt-6">
@@ -122,7 +137,7 @@ export function PosTerminal({
             )}
           </div>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6" role="tablist" aria-label="Catégories">
-            {[{ id: "all", name: "Toutes" }, ...categories].map((c) => (
+            {[{ id: "all", name: "Toutes" }, ...categories, ...(plans.length ? [{ id: CARDS_TAB, name: "Cartes" }] : [])].map((c) => (
               <button
                 key={c.id}
                 role="tab"
@@ -140,7 +155,38 @@ export function PosTerminal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-4 sm:px-6 md:pb-6">
-          {visible.length === 0 ? (
+          {visiblePlans.length > 0 && (
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
+              {visiblePlans.map((p) => {
+                const count = countByService.get(p.id) ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => dispatch({ type: "addPlan", plan: p })}
+                    className={cn(
+                      "relative flex min-h-[132px] flex-col justify-between rounded-asym-sm border-2 bg-primary p-4 text-left text-primary-foreground transition active:scale-[0.96]",
+                      count > 0 ? "border-brand" : "border-transparent",
+                    )}
+                    data-testid="plan-tile"
+                  >
+                    {count > 0 && (
+                      <span className="absolute right-2.5 top-2.5 grid size-7 place-items-center rounded-full bg-brand text-sm font-extrabold text-white">
+                        {count}
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1.5 pr-7 text-[11px] font-bold uppercase tracking-[0.12em] text-brand">
+                      <Ticket className="size-3.5" /> Carte · {p.sessions} séances
+                    </span>
+                    <span className="text-[15px] font-extrabold uppercase leading-tight">{p.name}</span>
+                    <span className="tabular text-xl font-extrabold tracking-[-0.02em]">
+                      {formatNumber(p.price)} <span className="text-xs font-bold opacity-55">F</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {category === CARDS_TAB ? null : visible.length === 0 ? (
             <div className="py-16 text-center text-muted-foreground">
               <p className="text-[15px] font-semibold text-foreground">Aucune prestation trouvée</p>
               <p className="mt-1 text-sm">
@@ -223,6 +269,8 @@ export function PosTerminal({
         currency={currency}
         onCompleted={() => {
           completedRef.current = true;
+          // Soldes de cartes et historique client à jour pour la vente suivante.
+          void queryClient.invalidateQueries({ queryKey: ["customers"] });
           router.refresh();
         }}
       />

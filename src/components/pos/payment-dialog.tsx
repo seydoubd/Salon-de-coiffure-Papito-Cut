@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Banknote, Check, CreditCard, Printer, Receipt, ShoppingBag, Smartphone, Split } from "lucide-react";
+import { ArrowLeft, Banknote, Check, CreditCard, Printer, Receipt, ShoppingBag, Smartphone, Split, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -64,14 +64,18 @@ export function PaymentDialog({
 
   const splitSum = Object.values(split).reduce((a, b) => a + b, 0);
   const remaining = total - splitSum;
+  // Tout est réglé par carte d'abonnement : rien à encaisser.
+  const coveredByCard = total === 0;
   const canValidate =
     !pending &&
-    ((step === "cash" && received >= total) || step === "mobile" || (step === "mixed" && remaining === 0 && splitSum > 0));
+    (coveredByCard ||
+      (step === "cash" && received >= total) || step === "mobile" || (step === "mixed" && remaining === 0 && splitSum > 0));
 
   function submit() {
     if (!canValidate) return;
-    const payments =
-      step === "cash"
+    const payments = coveredByCard
+      ? []
+      : step === "cash"
         ? [{ method: "CASH" as const, amount: total, amountReceived: received }]
         : step === "mobile"
           ? [{ method, amount: total, reference: reference || null }]
@@ -86,7 +90,11 @@ export function PaymentDialog({
       const res = await createSaleAction({
         customerId: state.customer?.id ?? null,
         appointmentId: state.appointmentId,
-        items: state.lines.map((l) => ({ serviceId: l.serviceId, quantity: l.quantity, employeeId: l.employeeId })),
+        items: state.lines.map((l) =>
+          l.kind === "CARD"
+            ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }
+            : { serviceId: l.serviceId!, quantity: l.quantity, employeeId: l.employeeId, customerCardId: l.customerCardId },
+        ),
         discount: toDiscountInput(state.discount),
         payments,
         note: null,
@@ -96,14 +104,17 @@ export function PaymentDialog({
         return;
       }
       setSummary(snapshot);
-      setDone({ ...res.data, methods: payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + ") });
+      setDone({
+        ...res.data,
+        methods: coveredByCard ? "Réglé par carte d'abonnement" : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
+      });
       setStep("done");
       onCompleted();
     });
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter" && step !== "method" && step !== "done" && (e.target as HTMLElement).tagName !== "BUTTON") {
+    if (e.key === "Enter" && (step !== "method" || coveredByCard) && step !== "done" && (e.target as HTMLElement).tagName !== "BUTTON") {
       e.preventDefault();
       submit();
     }
@@ -122,7 +133,7 @@ export function PaymentDialog({
             <span className="grid size-20 place-items-center rounded-full bg-success text-white shadow-lg shadow-success/25">
               <Check className="size-10" strokeWidth={3} />
             </span>
-            <DialogTitle className="mt-5 text-sm font-bold uppercase tracking-[0.16em] text-success">Paiement enregistré</DialogTitle>
+            <DialogTitle className="mt-5 text-sm font-bold uppercase tracking-[0.16em] text-success">{done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}</DialogTitle>
             <DialogDescription className="sr-only">La vente est enregistrée.</DialogDescription>
             <div className="tabular mt-3 text-[44px] font-extrabold leading-none tracking-[-0.04em]">
               {formatNumber(done.total)} <span className="text-xl font-bold opacity-55">{currency}</span>
@@ -173,7 +184,16 @@ export function PaymentDialog({
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="pb-5">
-              {step === "method" && (
+              {step === "method" && coveredByCard && (
+                <div className="flex flex-col items-center gap-4 rounded-asym-sm bg-brand-soft/60 p-6 text-center">
+                  <Ticket className="size-10 text-brand" />
+                  <p className="text-[15px] font-semibold">Les prestations sont réglées avec la carte d&apos;abonnement de la cliente.</p>
+                  <Button size="xl" variant="success" className="w-full" disabled={!canValidate} onClick={submit} data-testid="validate-card">
+                    <Check /> {pending ? "Enregistrement…" : "Valider la séance"}
+                  </Button>
+                </div>
+              )}
+              {step === "method" && !coveredByCard && (
                 <div className="grid grid-cols-2 gap-3">
                   {PAYMENT_METHODS.map((m) => {
                     const Icon = METHOD_ICONS[m];

@@ -7,15 +7,16 @@
 import "dotenv/config";
 import { TZDate } from "@date-fns/tz";
 import { addDays, addMinutes, format, startOfDay, subDays } from "date-fns";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/server/db";
-import { customers, employees, expenseCategories, salons, serviceCategories, services, users } from "@/server/db/schema";
+import { customerCards, customers, employees, expenseCategories, salons, serviceCategories, services, users } from "@/server/db/schema";
 import { hashPassword } from "@/server/auth/password";
 import { saveAppointment } from "@/server/services/appointments";
 import { closeRegister, getOpenRegisterRow, getRegisterDetail, openRegister } from "@/server/services/cash";
 import type { ServiceContext } from "@/server/services/context";
 import { createExpense, payCommissions } from "@/server/services/expenses";
 import { createSale } from "@/server/services/sales";
+import { saveCardPlan } from "@/server/services/cards";
 import { setupSalon } from "@/server/services/settings";
 import type { PaymentMethod } from "@/lib/domain/constants";
 import { computeCart } from "@/lib/domain/cart";
@@ -129,6 +130,40 @@ async function main() {
     ].map((c) => ({ ...c, salonId: salon.id })))
     .returning();
 
+  console.log("→ Cartes d'abonnement");
+  const coiffures = await db.transaction((tx) =>
+    saveCardPlan(
+      { ...ownerCtx, db: tx },
+      {
+        name: "Carte 6 coiffures",
+        description: "Brushing, coupe ou mise en plis.",
+        price: 20000,
+        sessions: 6,
+        validityDays: 180,
+        serviceIds: [byName["Brushing"].id, byName["Coupe"].id, byName["Mise en plis"].id],
+        isActive: true,
+      },
+    ),
+  );
+  await db.transaction((tx) =>
+    saveCardPlan(
+      { ...ownerCtx, db: tx },
+      {
+        name: "Carte 5 soins",
+        description: "Soin profond ou masque.",
+        price: 25000,
+        sessions: 5,
+        validityDays: 120,
+        serviceIds: [byName["Soin profond"].id, byName["Masque"].id],
+        isActive: true,
+      },
+    ),
+  );
+  // Coumba achète une carte au début de l'historique et vient chaque samedi.
+  const subscriber = clients[2];
+  let subscriberCardId: string | null = null;
+  let subscriberVisits = 0;
+
   const expenseCats = Object.fromEntries(
     (await db.select().from(expenseCategories)).map((c) => [c.code, c.id]),
   ) as Record<string, string>;
@@ -184,6 +219,34 @@ async function main() {
       times = Array.from({ length: n }, () => addMinutes(day, between(9 * 60 + 30, 19 * 60 + 30))).sort(
         (a, b) => a.getTime() - b.getTime(),
       );
+    }
+
+    if (d === DAYS - 3) {
+      await db.transaction((tx) =>
+        createSale(
+          { ...cashierCtx, db: tx },
+          { customerId: subscriber.id, items: [{ cardPlanId: coiffures.id, quantity: 1 }], payments: [{ method: "WAVE", amount: 20000, reference: `TX${between(100000, 999999)}` }] },
+          { at: addMinutes(day, 10 * 60) },
+        ),
+      );
+      const [card] = await db.select().from(customerCards).where(eq(customerCards.customerId, subscriber.id));
+      subscriberCardId = card.id;
+      salesCount++;
+    }
+    if (subscriberCardId && weekday === 6 && subscriberVisits < 4) {
+      await db.transaction((tx) =>
+        createSale(
+          { ...cashierCtx, db: tx },
+          {
+            customerId: subscriber.id,
+            items: [{ serviceId: byName["Brushing"].id, quantity: 1, employeeId: mariama.id, customerCardId: subscriberCardId }],
+            payments: [],
+          },
+          { at: addMinutes(day, 9 * 60 + 45) },
+        ),
+      );
+      subscriberVisits++;
+      salesCount++;
     }
 
     for (const at of times) {

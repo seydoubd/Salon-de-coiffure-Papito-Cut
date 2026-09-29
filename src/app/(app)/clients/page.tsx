@@ -1,4 +1,4 @@
-import { Users } from "lucide-react";
+import { Ticket, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NewCustomerButton } from "@/components/customers/customer-dialogs";
@@ -7,12 +7,14 @@ import { FilterBar } from "@/components/shared/filter-bar";
 import { Money } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber, formatPhone, fullName, initials } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { param } from "@/server/period";
+import { customersWithActiveCards } from "@/server/queries/cards";
 import { listCustomers } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Clients" };
@@ -23,6 +25,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
   const q = param(sp, "q") ?? "";
   const page = Number(param(sp, "page") ?? 1) || 1;
   const result = await listCustomers(salon.id, q, page);
+  const cardSessions = await customersWithActiveCards(salon.id, result.rows.map((c) => c.id));
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -62,7 +65,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
                           <Link href={`/clients/${c.id}`} className="font-bold after:absolute after:inset-0">
                             {fullName(c)}
                           </Link>
-                          <div className="text-sm text-muted-foreground">{formatPhone(c.phone) || "—"}</div>
+                          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                            {formatPhone(c.phone) || "—"}
+                            {cardSessions.has(c.id) && (
+                              <Badge variant="brand">
+                                <Ticket /> {cardSessions.get(c.id)} séance(s)
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </TableCell>

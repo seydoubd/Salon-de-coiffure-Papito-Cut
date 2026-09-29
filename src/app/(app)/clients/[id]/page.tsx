@@ -1,6 +1,7 @@
 import { ArrowLeft, CalendarPlus, Phone, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CustomerCards } from "@/components/cards/customer-cards";
 import { DeleteCustomerButton, EditCustomerButton } from "@/components/customers/customer-dialogs";
 import { Money } from "@/components/shared/money";
 import { Badge } from "@/components/ui/badge";
@@ -10,13 +11,14 @@ import { APPOINTMENT_STATUS_LABELS, SALE_STATUS_LABELS } from "@/lib/domain/cons
 import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber, formatPhone, fullName } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
+import { getCustomerCards } from "@/server/queries/cards";
 import { getCustomerDetail } from "@/server/queries/records";
 
 export default async function CustomerPage({ params }: PageProps<"/clients/[id]">) {
   const { user, salon } = await requirePageAuth(["customers.view"]);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const data = await getCustomerDetail(salon.id, id);
+  const [data, cards] = await Promise.all([getCustomerDetail(salon.id, id), getCustomerCards(salon.id, id)]);
   if (!data) notFound();
   const { customer: c, stats, favorites, history, upcoming } = data;
   const tz = salon.timezone;
@@ -47,7 +49,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
         <div className="flex flex-wrap gap-2">
           {can(user.role, "pos.use") && (
             <Button asChild variant="brand">
-              <Link href="/caisse">
+              <Link href={`/caisse?client=${c.id}`}>
                 <ShoppingBag /> Encaisser
               </Link>
             </Button>
@@ -94,6 +96,8 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
           <div className="mt-2 text-lg font-extrabold capitalize">{c.lastVisitAt ? formatDate(c.lastVisitAt, "d MMM yyyy", tz) : "—"}</div>
         </Card>
       </div>
+
+      <CustomerCards cards={cards} tz={tz} currency={currency} customerId={c.id} canSell={can(user.role, "pos.use")} />
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <Card>

@@ -30,7 +30,7 @@ export type ReceiptInput = {
     subtotal: number;
     discountAmount: number;
     total: number;
-    items: Array<{ name: string; quantity: number; lineSubtotal: number; employeeName: string | null }>;
+    items: Array<{ name: string; quantity: number; lineSubtotal: number; employeeName: string | null; customerCardId?: string | null }>;
     payments: Array<{
       kind: "PAYMENT" | "REFUND";
       method: PaymentMethod;
@@ -63,7 +63,7 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   if (sale.status !== "COMPLETED") text(`*** ${SALE_STATUS_LABELS[sale.status].toUpperCase()} ***`, { align: "center", bold: true });
   rule();
   for (const i of sale.items) {
-    row(`${i.quantity > 1 ? `${i.quantity} x ` : ""}${i.name}`, formatNumber(i.lineSubtotal));
+    row(`${i.quantity > 1 ? `${i.quantity} x ` : ""}${i.name}`, i.customerCardId ? "Carte" : formatNumber(i.lineSubtotal));
     if (i.employeeName) text(`  par ${i.employeeName}`, { small: true });
   }
   rule();
