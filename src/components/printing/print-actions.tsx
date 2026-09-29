@@ -1,11 +1,13 @@
 "use client";
 import { Bluetooth, Printer, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { forgetPrinter, isBluetoothPrintingSupported, printViaBluetooth, rememberedPrinterName } from "@/lib/printing/bluetooth";
 import { encodeReceipt } from "@/lib/printing/escpos";
 import type { Receipt } from "@/lib/printing/receipt";
+
+const noopSubscribe = () => () => {};
 
 /**
  * Actions d'impression du ticket :
@@ -13,14 +15,12 @@ import type { Receipt } from "@/lib/printing/receipt";
  * - « Bluetooth » : envoi direct ESC/POS, affiché seulement si le navigateur le permet.
  */
 export function PrintActions({ receipt, autoPrint }: { receipt: Receipt; autoPrint: boolean }) {
-  const [bluetooth, setBluetooth] = useState(false);
-  const [printer, setPrinter] = useState<string | null>(null);
+  // Lu côté client uniquement : le rendu serveur n'affiche jamais le bouton Bluetooth.
+  const bluetooth = useSyncExternalStore(noopSubscribe, isBluetoothPrintingSupported, () => false);
+  const storedPrinter = useSyncExternalStore(noopSubscribe, rememberedPrinterName, () => null);
+  const [chosenPrinter, setPrinter] = useState<string | null | undefined>(undefined);
+  const printer = chosenPrinter === undefined ? storedPrinter : chosenPrinter;
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setBluetooth(isBluetoothPrintingSupported());
-    setPrinter(rememberedPrinterName());
-  }, []);
 
   // Format de page = largeur du rouleau × hauteur réelle du ticket, sans marges.
   useEffect(() => {
