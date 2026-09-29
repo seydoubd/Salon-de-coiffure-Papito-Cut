@@ -24,4 +24,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "customer.create": "Cliente créée",
   "customer.update": "Cliente modifiée",
   "customer.delete": "Cliente supprimée",
+  "card_plan.create": "Carte d'abonnement créée",
+  "card_plan.update": "Carte d'abonnement modifiée",
+  "card_plan.archive": "Carte d'abonnement archivée",
 };

@@ -1,15 +1,19 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { computeCart } from "@/lib/domain/cart";
+import { CARD_CATEGORY_NAME, CardError, assertRedeemable, computeExpiry, sessionValue, sessionsByCard } from "@/lib/domain/cards";
 import { computeCommission, resolveCommissionRate } from "@/lib/domain/commissions";
 import { allocateProportionally, applyRate } from "@/lib/domain/money";
 import { cashPortion, settlePayments } from "@/lib/domain/payments";
 import { formatSaleNumber, fullName } from "@/lib/format";
 import {
   appointments,
+  cardPlans,
+  cardRedemptions,
   cashMovements,
   commissions,
   counters,
+  customerCards,
   customers,
   employees,
   payments,
@@ -55,25 +59,71 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   const register = await getOpenRegisterRow(ctx);
   if (!register) throw new DomainError("La caisse est fermée. Ouvrez la caisse avant d'encaisser.");
 
-  // Prestations : le prix vient toujours de la base, jamais du client.
-  const serviceIds = [...new Set(input.items.map((i) => i.serviceId))];
-  const serviceRows = await ctx.db
-    .select({
-      id: services.id,
-      name: services.name,
-      price: services.price,
-      commissionRate: services.commissionRate,
-      isActive: services.isActive,
-      categoryName: serviceCategories.name,
-    })
-    .from(services)
-    .leftJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
-    .where(and(eq(services.salonId, ctx.salonId), inArray(services.id, serviceIds), isNull(services.deletedAt)));
+  // Prestations et formules : le prix vient toujours de la base, jamais du client.
+  const serviceIds = [...new Set(input.items.map((i) => i.serviceId).filter((v): v is string => !!v))];
+  const serviceRows = serviceIds.length
+    ? await ctx.db
+        .select({
+          id: services.id,
+          name: services.name,
+          price: services.price,
+          commissionRate: services.commissionRate,
+          isActive: services.isActive,
+          categoryName: serviceCategories.name,
+        })
+        .from(services)
+        .leftJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
+        .where(and(eq(services.salonId, ctx.salonId), inArray(services.id, serviceIds), isNull(services.deletedAt)))
+    : [];
   const serviceMap = new Map(serviceRows.map((s) => [s.id, s]));
   for (const id of serviceIds) {
     const s = serviceMap.get(id);
     if (!s) throw new DomainError("Une prestation du panier n'existe plus.");
     if (!s.isActive) throw new DomainError(`La prestation « ${s.name} » est désactivée.`);
+  }
+
+  const planIds = [...new Set(input.items.map((i) => i.cardPlanId).filter((v): v is string => !!v))];
+  const planRows = planIds.length
+    ? await ctx.db
+        .select()
+        .from(cardPlans)
+        .where(and(eq(cardPlans.salonId, ctx.salonId), inArray(cardPlans.id, planIds), isNull(cardPlans.deletedAt)))
+    : [];
+  const planMap = new Map(planRows.map((p) => [p.id, p]));
+  for (const id of planIds) {
+    const p = planMap.get(id);
+    if (!p) throw new DomainError("Une carte d'abonnement du panier n'existe plus.");
+    if (!p.isActive) throw new DomainError(`La carte « ${p.name} » n'est plus proposée.`);
+  }
+  if (planIds.length && !input.customerId) {
+    throw new DomainError("Choisissez la cliente à qui la carte d'abonnement est vendue.");
+  }
+
+  // Cartes utilisées pour régler des prestations : verrouillées le temps de la vente.
+  const usage = sessionsByCard(input.items);
+  const cardRows = usage.size
+    ? await ctx.db
+        .select()
+        .from(customerCards)
+        .where(and(eq(customerCards.salonId, ctx.salonId), inArray(customerCards.id, [...usage.keys()])))
+        .for("update")
+    : [];
+  const cardMap = new Map(cardRows.map((c) => [c.id, c]));
+  try {
+    for (const item of input.items) {
+      if (!item.customerCardId) continue;
+      const card = cardMap.get(item.customerCardId);
+      if (!card) throw new CardError("Carte d'abonnement introuvable.");
+      assertRedeemable(card, {
+        customerId: input.customerId ?? null,
+        serviceId: item.serviceId!,
+        sessions: usage.get(card.id)!,
+        now: at,
+      });
+    }
+  } catch (e) {
+    if (e instanceof CardError) throw new DomainError(e.message);
+    throw e;
   }
 
   const employeeIds = [...new Set(input.items.map((i) => i.employeeId).filter((v): v is string => !!v))];
@@ -100,9 +150,16 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     customerName = fullName(c);
   }
 
-  const lines = input.items.map((item) => ({ ...item, service: serviceMap.get(item.serviceId)! }));
+  const lines = input.items.map((item) => {
+    const service = item.serviceId ? serviceMap.get(item.serviceId)! : null;
+    const plan = item.cardPlanId ? planMap.get(item.cardPlanId)! : null;
+    const card = item.customerCardId ? cardMap.get(item.customerCardId)! : null;
+    // Une prestation réglée par carte est facturée 0 : la carte a été payée à l'achat.
+    const unitPrice = plan ? plan.price : card ? 0 : service!.price;
+    return { ...item, service, plan, card, unitPrice };
+  });
   const totals = computeCart(
-    lines.map((l) => ({ unitPrice: l.service.price, quantity: l.quantity })),
+    lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
     input.discount,
   );
   const settled = settlePayments(totals.total, input.payments);
@@ -130,28 +187,80 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     .returning();
 
   const itemValues = lines.map((l, i) => {
-    const employee = l.employeeId ? employeeMap.get(l.employeeId)! : null;
-    const rate = resolveCommissionRate(employee, l.service.commissionRate);
-    const lineTotal = totals.lines[i].lineTotal;
-    return {
+    const t = totals.lines[i];
+    const common = {
       saleId: sale.id,
       salonId: ctx.salonId,
-      serviceId: l.service.id,
-      name: l.service.name,
-      categoryName: l.service.categoryName,
-      unitPrice: l.service.price,
+      unitPrice: l.unitPrice,
       quantity: l.quantity,
-      lineSubtotal: totals.lines[i].lineSubtotal,
-      discountAmount: totals.lines[i].discountAmount,
-      lineTotal,
+      lineSubtotal: t.lineSubtotal,
+      discountAmount: t.discountAmount,
+      lineTotal: t.lineTotal,
+      ...stamp,
+    };
+    if (l.plan) {
+      return { ...common, itemType: "CARD" as const, cardPlanId: l.plan.id, name: l.plan.name, categoryName: CARD_CATEGORY_NAME };
+    }
+    const employee = l.employeeId ? employeeMap.get(l.employeeId)! : null;
+    const rate = resolveCommissionRate(employee, l.service!.commissionRate);
+    const base = l.card ? sessionValue(l.card.pricePaid, l.card.totalSessions) * l.quantity : t.lineTotal;
+    return {
+      ...common,
+      serviceId: l.service!.id,
+      customerCardId: l.card?.id ?? null,
+      name: l.service!.name,
+      categoryName: l.service!.categoryName,
       employeeId: employee?.id ?? null,
       employeeName: employee ? fullName(employee) : null,
+      commissionBase: base,
       commissionRate: rate,
-      commissionAmount: computeCommission(lineTotal, rate),
-      ...stamp,
+      commissionAmount: computeCommission(base, rate),
     };
   });
   const insertedItems = await ctx.db.insert(saleItems).values(itemValues).returning();
+
+  // Cartes vendues : une carte par unité, prix payé réparti si plusieurs.
+  for (const [i, it] of insertedItems.entries()) {
+    const plan = lines[i].plan;
+    if (!plan) continue;
+    const shares = allocateProportionally(it.lineTotal, Array.from({ length: it.quantity }, () => 1));
+    await ctx.db.insert(customerCards).values(
+      shares.map((pricePaid) => ({
+        salonId: ctx.salonId,
+        customerId: input.customerId!,
+        planId: plan.id,
+        name: plan.name,
+        pricePaid,
+        totalSessions: plan.sessions,
+        remainingSessions: plan.sessions,
+        serviceIds: plan.serviceIds,
+        saleId: sale.id,
+        saleItemId: it.id,
+        purchasedAt: at,
+        expiresAt: computeExpiry(at, plan.validityDays),
+        ...stamp,
+      })),
+    );
+  }
+
+  // Séances consommées.
+  for (const [i, it] of insertedItems.entries()) {
+    const card = lines[i].card;
+    if (!card) continue;
+    await ctx.db.insert(cardRedemptions).values({
+      salonId: ctx.salonId,
+      cardId: card.id,
+      saleId: sale.id,
+      saleItemId: it.id,
+      sessions: it.quantity,
+      value: it.commissionBase,
+      ...stamp,
+    });
+    await ctx.db
+      .update(customerCards)
+      .set({ remainingSessions: sql`${customerCards.remainingSessions} - ${it.quantity}` })
+      .where(eq(customerCards.id, card.id));
+  }
 
   const commissionValues = insertedItems
     .filter((it) => it.employeeId && it.commissionAmount !== 0)
@@ -159,7 +268,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       salonId: ctx.salonId,
       saleItemId: it.id,
       employeeId: it.employeeId!,
-      baseAmount: it.lineTotal,
+      baseAmount: it.commissionBase,
       rate: it.commissionRate,
       amount: it.commissionAmount,
       ...stamp,
@@ -233,6 +342,7 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
   if (sale.refundedAmount > 0) {
     throw new DomainError("Cette vente a déjà été remboursée en partie : utilisez le remboursement.");
   }
+  await assertSoldCardsUnused(ctx, sale.id);
 
   const salePayments = await ctx.db.select().from(payments).where(eq(payments.saleId, sale.id));
   const cash = cashPortion(salePayments.filter((p) => p.kind === "PAYMENT"));
@@ -256,6 +366,7 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
     .where(eq(sales.id, sale.id));
 
   await reverseCommissions(ctx, sale.id);
+  await reverseCardEffects(ctx, sale.id);
 
   await ctx.db
     .update(appointments)
@@ -263,6 +374,49 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
     .where(and(eq(appointments.saleId, sale.id), eq(appointments.salonId, ctx.salonId)));
 
   await audit(ctx, "sale.cancel", "sale", sale.id, { number: sale.number, total: sale.total, reason: input.reason });
+}
+
+/** Une carte vendue ne peut plus être annulée une fois des séances consommées. */
+async function assertSoldCardsUnused(ctx: ServiceContext, saleId: string) {
+  const [used] = await ctx.db
+    .select({ id: cardRedemptions.id })
+    .from(cardRedemptions)
+    .innerJoin(customerCards, eq(customerCards.id, cardRedemptions.cardId))
+    .where(and(eq(customerCards.saleId, saleId), isNull(cardRedemptions.reversedAt), ne(cardRedemptions.saleId, saleId)))
+    .limit(1);
+  if (used) {
+    throw new DomainError(
+      "La carte d'abonnement vendue dans cette transaction a déjà été utilisée : annulez d'abord les ventes qui l'utilisent, ou faites un remboursement.",
+    );
+  }
+}
+
+/** Annulation : recrédite les séances utilisées et annule les cartes vendues. */
+async function reverseCardEffects(ctx: ServiceContext, saleId: string) {
+  const used = await ctx.db
+    .select()
+    .from(cardRedemptions)
+    .where(and(eq(cardRedemptions.saleId, saleId), isNull(cardRedemptions.reversedAt)));
+  for (const r of used) {
+    await ctx.db
+      .update(customerCards)
+      .set({ remainingSessions: sql`${customerCards.remainingSessions} + ${r.sessions}` })
+      .where(eq(customerCards.id, r.cardId));
+  }
+  if (used.length) {
+    await ctx.db
+      .update(cardRedemptions)
+      .set({ reversedAt: new Date() })
+      .where(inArray(cardRedemptions.id, used.map((r) => r.id)));
+  }
+  await cancelCards(ctx, and(eq(customerCards.saleId, saleId), eq(customerCards.status, "ACTIVE")));
+}
+
+async function cancelCards(ctx: ServiceContext, where: ReturnType<typeof and>) {
+  await ctx.db
+    .update(customerCards)
+    .set({ status: "CANCELLED", cancelledAt: new Date() })
+    .where(and(eq(customerCards.salonId, ctx.salonId), where));
 }
 
 /** Annule les commissions en attente et compense celles déjà payées. */
@@ -344,6 +498,10 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
       .update(saleItems)
       .set({ refundedAmount: item.refundedAmount + part })
       .where(eq(saleItems.id, item.id));
+    // Carte d'abonnement intégralement remboursée : elle n'est plus utilisable.
+    if (item.itemType === "CARD" && item.refundedAmount + part >= item.lineTotal) {
+      await cancelCards(ctx, and(eq(customerCards.saleItemId, item.id), eq(customerCards.status, "ACTIVE")));
+    }
     if (item.employeeId && item.commissionRate > 0) {
       await ctx.db.insert(commissions).values({
         salonId: ctx.salonId,
@@ -378,6 +536,14 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
   const changes: Record<string, unknown>[] = [];
 
   if (input.customerId !== undefined && input.customerId !== sale.customerId) {
+    const [withCard] = await ctx.db
+      .select({ id: saleItems.id })
+      .from(saleItems)
+      .where(and(eq(saleItems.saleId, sale.id), sql`(${saleItems.itemType} = 'CARD' or ${saleItems.customerCardId} is not null)`))
+      .limit(1);
+    if (withCard) {
+      throw new DomainError("Cette vente comporte une carte d'abonnement : la cliente ne peut pas être modifiée.");
+    }
     let customerName: string | null = null;
     if (input.customerId) {
       const [c] = await ctx.db
@@ -401,6 +567,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
       const item = items.find((i) => i.id === change.saleItemId);
       if (!item) throw new DomainError("Ligne de vente introuvable.");
       if (item.employeeId === change.employeeId) continue;
+      if (item.itemType === "CARD") throw new DomainError("La vente d'une carte n'est pas attribuée à un coiffeur.");
       const [employee] = change.employeeId
         ? await ctx.db
             .select()
@@ -412,7 +579,8 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
         ? await ctx.db.select({ commissionRate: services.commissionRate }).from(services).where(eq(services.id, item.serviceId))
         : [null];
       const rate = resolveCommissionRate(employee ?? null, service?.commissionRate ?? null);
-      const net = item.lineTotal - item.refundedAmount;
+      // Séance de carte : la base reste la valeur des séances ; sinon le montant net encaissé.
+      const net = item.customerCardId ? item.commissionBase : item.lineTotal - item.refundedAmount;
 
       await reverseCommissions(ctx, sale.id, [item.id]);
       await ctx.db
@@ -421,7 +589,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
           employeeId: employee?.id ?? null,
           employeeName: employee ? fullName(employee) : null,
           commissionRate: rate,
-          commissionAmount: computeCommission(item.lineTotal, rate),
+          commissionAmount: computeCommission(item.customerCardId ? item.commissionBase : item.lineTotal, rate),
         })
         .where(eq(saleItems.id, item.id));
       if (employee && rate > 0 && net > 0) {

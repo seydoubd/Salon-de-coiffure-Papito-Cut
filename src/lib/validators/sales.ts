@@ -18,11 +18,18 @@ export const createSaleSchema = z.object({
   appointmentId: uuid.nullable().optional(),
   items: z
     .array(
-      z.object({
-        serviceId: uuid,
-        quantity: z.number().int().min(1).max(99),
-        employeeId: uuid.nullable().optional(),
-      }),
+      z
+        .object({
+          /** Prestation vendue (ou réglée avec une carte si customerCardId est renseigné). */
+          serviceId: uuid.optional(),
+          /** Vente d'une carte d'abonnement. */
+          cardPlanId: uuid.optional(),
+          customerCardId: uuid.nullable().optional(),
+          quantity: z.number().int().min(1).max(99),
+          employeeId: uuid.nullable().optional(),
+        })
+        .refine((i) => Boolean(i.serviceId) !== Boolean(i.cardPlanId), { error: "Ligne de panier invalide" })
+        .refine((i) => !(i.cardPlanId && i.customerCardId), { error: "Une carte ne peut pas payer une autre carte" }),
     )
     .min(1, { error: "Le panier est vide" })
     .max(50),

@@ -65,7 +65,8 @@ export const saleStatus = pgEnum("sale_status", [
   "CANCELLED",
 ]);
 export const discountType = pgEnum("discount_type", ["AMOUNT", "PERCENT"]);
-export const saleItemType = pgEnum("sale_item_type", ["SERVICE", "PRODUCT"]);
+export const saleItemType = pgEnum("sale_item_type", ["SERVICE", "PRODUCT", "CARD"]);
+export const customerCardStatus = pgEnum("customer_card_status", ["ACTIVE", "CANCELLED"]);
 export const paymentMethod = pgEnum("payment_method", ["CASH", "WAVE", "ORANGE_MONEY", "CARD"]);
 export const paymentKind = pgEnum("payment_kind", ["PAYMENT", "REFUND"]);
 export const expensePaymentMethod = pgEnum("expense_payment_method", [
@@ -252,6 +253,81 @@ export const services = pgTable(
   (t) => [index("services_salon_idx").on(t.salonId, t.categoryId)],
 );
 
+/* ─────────────────────────────── Cartes d'abonnement ─────────────────────────────── */
+
+/** Formule de carte prépayée : ex. « 6 coiffures » vendue 20 000 FCFA. */
+export const cardPlans = pgTable(
+  "card_plans",
+  {
+    id: id(),
+    salonId: salonRef(),
+    name: text("name").notNull(),
+    description: text("description"),
+    price: integer("price").notNull(),
+    sessions: integer("sessions").notNull(),
+    /** Durée de validité en jours après l'achat ; null = sans limite. */
+    validityDays: integer("validity_days"),
+    /** Prestations utilisables avec la carte ; vide = toutes. */
+    serviceIds: uuid("service_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [index("card_plans_salon_idx").on(t.salonId)],
+);
+
+/** Carte détenue par une cliente (conditions figées au moment de l'achat). */
+export const customerCards = pgTable(
+  "customer_cards",
+  {
+    id: id(),
+    salonId: salonRef(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    planId: uuid("plan_id").references(() => cardPlans.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    /** Montant réellement payé (après réduction éventuelle). */
+    pricePaid: integer("price_paid").notNull(),
+    totalSessions: integer("total_sessions").notNull(),
+    remainingSessions: integer("remaining_sessions").notNull(),
+    serviceIds: uuid("service_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    saleId: uuid("sale_id").references(() => sales.id),
+    saleItemId: uuid("sale_item_id"),
+    purchasedAt: timestamp("purchased_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    status: customerCardStatus("status").notNull().default("ACTIVE"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_cards_customer_idx").on(t.salonId, t.customerId)],
+);
+
+/** Séance consommée sur une carte, rattachée à la ligne de vente qui l'utilise. */
+export const cardRedemptions = pgTable(
+  "card_redemptions",
+  {
+    id: id(),
+    salonId: salonRef(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => customerCards.id),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id),
+    saleItemId: uuid("sale_item_id").notNull(),
+    sessions: integer("sessions").notNull(),
+    /** Valeur des séances (prix payé / nombre de séances), base des commissions. */
+    value: integer("value").notNull(),
+    /** Renseigné si la vente a été annulée : les séances sont recréditées. */
+    reversedAt: timestamp("reversed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("card_redemptions_card_idx").on(t.cardId)],
+);
+
 /* ─────────────────────────────── Caisse physique ─────────────────────────────── */
 
 export const cashRegisters = pgTable(
@@ -339,8 +415,14 @@ export const saleItems = pgTable(
     discountAmount: integer("discount_amount").notNull().default(0),
     lineTotal: integer("line_total").notNull(),
     refundedAmount: integer("refunded_amount").notNull().default(0),
+    /** Vente d'une carte : formule vendue. */
+    cardPlanId: uuid("card_plan_id"),
+    /** Prestation réglée avec une carte : carte utilisée (ligne à 0). */
+    customerCardId: uuid("customer_card_id"),
     employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
     employeeName: text("employee_name"),
+    /** Base de calcul de la commission (montant net, ou valeur des séances de carte). */
+    commissionBase: integer("commission_base").notNull().default(0),
     commissionRate: integer("commission_rate").notNull().default(0),
     commissionAmount: integer("commission_amount").notNull().default(0),
     createdAt: createdAt(),
@@ -590,3 +672,6 @@ export type Appointment = typeof appointments.$inferSelect;
 export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number];
 export type CompensationType = (typeof compensationType.enumValues)[number];
 export type SaleStatus = (typeof saleStatus.enumValues)[number];
+export type CardPlan = typeof cardPlans.$inferSelect;
+export type CustomerCard = typeof customerCards.$inferSelect;
+export type CardRedemption = typeof cardRedemptions.$inferSelect;

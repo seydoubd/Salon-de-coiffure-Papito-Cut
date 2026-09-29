@@ -43,7 +43,7 @@ export async function getSummary({ salonId, tz, db: x = db }: Scope, range: Date
     .select({ services: sql`coalesce(sum(${saleItems.quantity}), 0)`.mapWith(n) })
     .from(saleItems)
     .innerJoin(sales, eq(sales.id, saleItems.saleId))
-    .where(saleWindow(salonId, range));
+    .where(and(saleWindow(salonId, range), eq(saleItems.itemType, "SERVICE")));
   const [expAgg] = await x
     .select({ expenses: sql`coalesce(sum(${expenses.amount}), 0)`.mapWith(n) })
     .from(expenses)
@@ -145,7 +145,8 @@ export async function getEmployeePerformance({ salonId, db: x = db }: Scope, ran
     })
     .from(saleItems)
     .innerJoin(sales, eq(sales.id, saleItems.saleId))
-    .where(saleWindow(salonId, range))
+    // Les ventes de cartes ne sont attribuées à aucun coiffeur : les séances le sont.
+    .where(and(saleWindow(salonId, range), eq(saleItems.itemType, "SERVICE")))
     .groupBy(saleItems.employeeId);
   const com = await x
     .select({
