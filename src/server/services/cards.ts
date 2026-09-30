@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
-import { cardPlanSchema } from "@/lib/validators/cards";
-import { cardPlans, services } from "@/server/db/schema";
+import { adjustCardSessionsSchema, cardPlanSchema } from "@/lib/validators/cards";
+import { cardAdjustments, cardPlans, customerCards, services } from "@/server/db/schema";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
 
@@ -52,4 +52,43 @@ export async function archiveCardPlan(ctx: ServiceContext, id: string) {
     .returning();
   if (!row) throw new DomainError("Forfait prépayé introuvable.");
   await audit(ctx, "card_plan.archive", "card_plan", row.id, { name: row.name });
+}
+
+/**
+ * Corrige à la main le nombre de séances restantes d'une carte (oubli de décompte,
+ * geste commercial…). Tracé dans l'historique de la carte et le journal d'activité.
+ */
+export async function adjustCardSessions(ctx: ServiceContext, raw: z.input<typeof adjustCardSessionsSchema>) {
+  const input = adjustCardSessionsSchema.parse(raw);
+  const [card] = await ctx.db
+    .select()
+    .from(customerCards)
+    .where(and(eq(customerCards.id, input.cardId), eq(customerCards.salonId, ctx.salonId)))
+    .for("update");
+  if (!card) throw new DomainError("Forfait prépayé introuvable.");
+  if (card.status === "CANCELLED") throw new DomainError("Ce forfait a été annulé.");
+  if (input.remainingSessions > card.totalSessions) {
+    throw new DomainError(`Ce forfait compte ${card.totalSessions} séances au total.`);
+  }
+  if (input.remainingSessions === card.remainingSessions) {
+    throw new DomainError("Le nombre de séances est inchangé.");
+  }
+  await ctx.db
+    .update(customerCards)
+    .set({ remainingSessions: input.remainingSessions })
+    .where(eq(customerCards.id, card.id));
+  await ctx.db.insert(cardAdjustments).values({
+    salonId: ctx.salonId,
+    cardId: card.id,
+    previousSessions: card.remainingSessions,
+    newSessions: input.remainingSessions,
+    reason: input.reason,
+    createdById: ctx.userId,
+  });
+  await audit(ctx, "card.adjust", "customer_card", card.id, {
+    name: card.name,
+    from: card.remainingSessions,
+    to: input.remainingSessions,
+    reason: input.reason,
+  });
 }

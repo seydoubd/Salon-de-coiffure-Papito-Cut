@@ -8,9 +8,10 @@ import { getStockSummary, listProductCategories, listProducts, listStockMovement
 
 export const metadata: Metadata = { title: "Stock" };
 
-export default async function StockPage() {
+export default async function StockPage({ searchParams }: PageProps<"/stock">) {
   const { user, salon } = await requirePageAuth(["stock.view"]);
   const tz = salon.timezone;
+  const { onglet } = await searchParams;
   const [products, categories, movements, summary, cash] = await Promise.all([
     listProducts(salon.id),
     listProductCategories(salon.id),
@@ -29,6 +30,7 @@ export default async function StockPage() {
       tz={tz}
       today={toYmd(new Date(), tz)}
       registerOpen={!!cash}
+      initialTab={onglet === "mouvements" ? "movements" : "products"}
     />
   );
 }

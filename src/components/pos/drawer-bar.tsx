@@ -1,5 +1,6 @@
 import { History } from "lucide-react";
 import Link from "next/link";
+import type { ExpenseCategoryOption, ExpenseProductOption } from "@/components/expenses/expense-dialogs";
 import { CashMovementButton, CloseRegisterButton, CorrectFloatButton } from "@/components/cash/cash-actions";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
@@ -23,7 +24,7 @@ export function DrawerBar({
   /** Fond de caisse, affiché avec un bouton de correction pour le gérant et le propriétaire. */
   openingFloat?: number;
   /** Catégories de dépenses : la sortie propose alors « dépense » ou « retrait ». */
-  expense?: { categories: { id: string; name: string }[]; today: string };
+  expense?: { categories: ExpenseCategoryOption[]; products: ExpenseProductOption[]; today: string };
 }) {
   return (
     <div className="rounded-asym-sm border-border bg-muted/40 flex items-center justify-between gap-3 border px-3 py-2">

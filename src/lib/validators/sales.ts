@@ -29,6 +29,8 @@ export const createSaleSchema = z.object({
           /** Produit vendu (sort du stock). */
           productId: uuid.optional(),
           customerCardId: uuid.nullable().optional(),
+          /** Prestation réglée avec le forfait acheté dans cette même vente. */
+          newCardPlanId: uuid.nullable().optional(),
           quantity: z.number().int().min(1).max(99),
           employeeId: uuid.nullable().optional(),
         })
@@ -36,7 +38,10 @@ export const createSaleSchema = z.object({
           error: "Ligne de panier invalide",
         })
         .refine((i) => !(i.productId && i.customerCardId), { error: "Un forfait ne règle pas un produit" })
-        .refine((i) => !(i.cardPlanId && i.customerCardId), { error: "Une carte ne peut pas payer une autre carte" }),
+        .refine((i) => !(i.cardPlanId && i.customerCardId), { error: "Une carte ne peut pas payer une autre carte" })
+        .refine((i) => !i.newCardPlanId || (i.serviceId && !i.customerCardId), {
+          error: "Seule une prestation peut être réglée avec le forfait acheté",
+        }),
     )
     .min(1, { error: "Le panier est vide" })
     .max(50),

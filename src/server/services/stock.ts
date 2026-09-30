@@ -3,11 +3,27 @@ import { z } from "zod";
 import { nextCategoryColor } from "@/lib/domain/category-colors";
 import { STOCK_ADJUST_LABELS } from "@/lib/domain/constants";
 import { percentToBps } from "@/lib/domain/money";
-import { expenseCategories, productCategories, products, saleItems, stockMovements } from "@/server/db/schema";
-import { adjustStockSchema, productCategorySchema, productSchema, receiveStockSchema } from "@/lib/validators/stock";
+import {
+  expenseCategories,
+  productCategories,
+  products,
+  saleItems,
+  sales,
+  stockMovements,
+  supplierPayouts,
+  suppliers,
+} from "@/server/db/schema";
+import { expenseSchema, expenseStockSchema } from "@/lib/validators/expenses";
+import {
+  adjustStockSchema,
+  paySupplierSchema,
+  productCategorySchema,
+  productSchema,
+  receiveStockSchema,
+} from "@/lib/validators/stock";
 import { audit } from "./audit";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
-import { createExpense } from "./expenses";
+import { createExpense, deleteExpense, type Attachment } from "./expenses";
 
 /* ───────────── Rayons ───────────── */
 
@@ -67,6 +83,11 @@ export async function saveProduct(ctx: ServiceContext, raw: z.input<typeof produ
     sku: input.sku,
     commissionRate: input.commissionPercent === null ? null : percentToBps(input.commissionPercent),
     isActive: input.isActive,
+    consignment: input.consignment,
+    supplierId: input.consignment ? await findOrCreateSupplier(ctx, input.supplierName!) : null,
+    supplierShareAmount: input.consignment && input.supplierShareType === "AMOUNT" ? input.supplierShareValue : null,
+    supplierShareRate:
+      input.consignment && input.supplierShareType === "PERCENT" ? percentToBps(input.supplierShareValue) : null,
   };
   if (id) {
     const [before] = await ctx.db
@@ -153,19 +174,15 @@ async function moveStock(
 export async function receiveStock(ctx: ServiceContext, raw: z.input<typeof receiveStockSchema>) {
   const input = receiveStockSchema.parse(raw);
   const product = await lockProduct(ctx, input.productId);
+  // Dépôt-vente : rien à payer maintenant, le fournisseur touche sa part à chaque vente.
+  const unitCost = product.consignment ? 0 : input.unitCost;
 
   let expenseId: string | null = null;
-  if (input.asExpense) {
-    const cats = await ctx.db
-      .select()
-      .from(expenseCategories)
-      .where(eq(expenseCategories.salonId, ctx.salonId))
-      .orderBy(asc(expenseCategories.sortOrder));
-    const category = cats.find((c) => c.code === "PRODUCTS") ?? cats.find((c) => c.name === "Produits") ?? cats[0];
-    if (!category) throw new DomainError("Aucune catégorie de dépense : créez-en une dans Dépenses.");
+  if (unitCost > 0) {
+    const category = await productsExpenseCategory(ctx);
     const expense = await createExpense(ctx, {
       categoryId: category.id,
-      amount: input.quantity * input.unitCost,
+      amount: input.quantity * unitCost,
       date: input.date,
       description: `Réception : ${product.name} × ${input.quantity}${input.supplier ? ` (${input.supplier})` : ""}`,
       paymentMethod: input.paymentMethod,
@@ -177,21 +194,178 @@ export async function receiveStock(ctx: ServiceContext, raw: z.input<typeof rece
   const movement = await moveStock(ctx, product.id, {
     type: "PURCHASE",
     quantity: input.quantity,
-    unitCost: input.unitCost,
+    unitCost: product.consignment ? null : unitCost,
     supplier: input.supplier,
     expenseId,
   });
-  if (input.unitCost > 0 && input.unitCost !== product.purchasePrice) {
-    await ctx.db.update(products).set({ purchasePrice: input.unitCost }).where(eq(products.id, product.id));
+  if (unitCost > 0 && unitCost !== product.purchasePrice) {
+    await ctx.db.update(products).set({ purchasePrice: unitCost }).where(eq(products.id, product.id));
   }
   await audit(ctx, "stock.receive", "product", product.id, {
     name: product.name,
     quantity: input.quantity,
-    unitCost: input.unitCost,
+    unitCost,
     supplier: input.supplier,
     expense: !!expenseId,
+    consignment: product.consignment,
   });
   return movement;
+}
+
+/** Catégorie de dépense des achats de marchandise. */
+async function productsExpenseCategory(ctx: ServiceContext) {
+  const cats = await ctx.db
+    .select()
+    .from(expenseCategories)
+    .where(eq(expenseCategories.salonId, ctx.salonId))
+    .orderBy(asc(expenseCategories.sortOrder));
+  const category = cats.find((c) => c.code === "PRODUCTS") ?? cats.find((c) => c.name === "Produits") ?? cats[0];
+  if (!category) throw new DomainError("Aucune catégorie de dépense : créez-en une dans Dépenses.");
+  return category;
+}
+
+async function findOrCreateSupplier(ctx: ServiceContext, name: string) {
+  const [existing] = await ctx.db
+    .select({ id: suppliers.id })
+    .from(suppliers)
+    .where(
+      and(
+        eq(suppliers.salonId, ctx.salonId),
+        isNull(suppliers.deletedAt),
+        sql`lower(${suppliers.name}) = lower(${name})`,
+      ),
+    );
+  if (existing) return existing.id;
+  const [row] = await ctx.db.insert(suppliers).values({ salonId: ctx.salonId, name }).returning({ id: suppliers.id });
+  return row.id;
+}
+
+/* ───────────── Dépôt-vente : part des fournisseurs ───────────── */
+
+/** Solde dû à un fournisseur : sa part sur les ventes non annulées, moins les versements. */
+export async function supplierBalance(ctx: Pick<ServiceContext, "db" | "salonId">, supplierId: string) {
+  const [[owed], [paid]] = await Promise.all([
+    ctx.db
+      .select({ v: sql<number>`coalesce(sum(${saleItems.supplierShare}), 0)`.mapWith(Number) })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(
+        and(
+          eq(saleItems.salonId, ctx.salonId),
+          eq(saleItems.supplierId, supplierId),
+          sql`${sales.status} <> 'CANCELLED'`,
+          sql`${saleItems.refundedAmount} < ${saleItems.lineTotal}`,
+        ),
+      ),
+    ctx.db
+      .select({ v: sql<number>`coalesce(sum(${supplierPayouts.amount}), 0)`.mapWith(Number) })
+      .from(supplierPayouts)
+      .where(and(eq(supplierPayouts.salonId, ctx.salonId), eq(supplierPayouts.supplierId, supplierId))),
+  ]);
+  return { owed: owed.v, paid: paid.v, balance: owed.v - paid.v };
+}
+
+/** Verse au fournisseur tout ou partie de son solde ; le versement est une dépense « Produits ». */
+export async function paySupplier(ctx: ServiceContext, raw: z.input<typeof paySupplierSchema>) {
+  const input = paySupplierSchema.parse(raw);
+  const [supplier] = await ctx.db
+    .select()
+    .from(suppliers)
+    .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.salonId, ctx.salonId)))
+    .for("update");
+  if (!supplier) throw new DomainError("Fournisseur introuvable.");
+  const { balance } = await supplierBalance(ctx, supplier.id);
+  if (input.amount > balance) {
+    throw new DomainError(`Le solde dû à ${supplier.name} n'est que de ${balance} FCFA.`);
+  }
+  const category = await productsExpenseCategory(ctx);
+  const expense = await createExpense(ctx, {
+    categoryId: category.id,
+    amount: input.amount,
+    date: input.date,
+    description: `Dépôt-vente : versement à ${supplier.name}`,
+    paymentMethod: input.paymentMethod,
+    paidFromRegister: input.paidFromRegister,
+  });
+  const [payout] = await ctx.db
+    .insert(supplierPayouts)
+    .values({
+      salonId: ctx.salonId,
+      supplierId: supplier.id,
+      amount: input.amount,
+      expenseId: expense.id,
+      createdById: ctx.userId,
+    })
+    .returning();
+  await audit(ctx, "supplier.payout", "supplier", supplier.id, { name: supplier.name, amount: input.amount });
+  return payout;
+}
+
+/**
+ * Dépense saisie dans Dépenses pour un achat de marchandise : si un produit est indiqué,
+ * la quantité entre en stock (même mouvement qu'une réception, relié à la dépense).
+ */
+export async function createExpenseWithStock(
+  ctx: ServiceContext,
+  raw: z.input<typeof expenseSchema>,
+  rawStock: z.input<typeof expenseStockSchema>,
+  attachment: Attachment | null = null,
+  opts: EffectiveAt = {},
+) {
+  const stock = expenseStockSchema.parse(rawStock);
+  if (!stock) return createExpense(ctx, raw, attachment, opts);
+  const product = await lockProduct(ctx, stock.productId);
+  const expense = await createExpense(
+    ctx,
+    { ...raw, description: raw.description || `Achat : ${product.name} × ${stock.quantity}` },
+    attachment,
+    opts,
+  );
+  const unitCost = Math.round(expense.amount / stock.quantity);
+  await moveStock(ctx, product.id, {
+    type: "PURCHASE",
+    quantity: stock.quantity,
+    unitCost,
+    expenseId: expense.id,
+    ...(opts.at ? { createdAt: opts.at } : {}),
+  });
+  if (unitCost > 0 && unitCost !== product.purchasePrice) {
+    await ctx.db.update(products).set({ purchasePrice: unitCost }).where(eq(products.id, product.id));
+  }
+  await audit(ctx, "stock.receive", "product", product.id, {
+    name: product.name,
+    quantity: stock.quantity,
+    unitCost,
+    expense: true,
+  });
+  return expense;
+}
+
+/** Supprime une dépense ; la marchandise qu'elle avait fait entrer en stock en ressort. */
+export async function deleteExpenseWithStock(ctx: ServiceContext, expenseId: string, reason: string) {
+  await deleteExpense(ctx, expenseId, reason);
+  const linked = await ctx.db
+    .select({ productId: stockMovements.productId, quantity: stockMovements.quantity })
+    .from(stockMovements)
+    .where(
+      and(
+        eq(stockMovements.salonId, ctx.salonId),
+        eq(stockMovements.expenseId, expenseId),
+        eq(stockMovements.type, "PURCHASE"),
+      ),
+    );
+  for (const m of linked) {
+    await moveStock(ctx, m.productId, {
+      type: "ADJUSTMENT",
+      quantity: -m.quantity,
+      note: `Dépense supprimée : ${reason}`.slice(0, 200),
+    });
+  }
+  // Un versement fournisseur supprimé : la somme redevient due.
+  await ctx.db
+    .delete(supplierPayouts)
+    .where(and(eq(supplierPayouts.salonId, ctx.salonId), eq(supplierPayouts.expenseId, expenseId)));
+  return { reversed: linked.length };
 }
 
 /** Perte, usage au salon ou inventaire compté : toujours tracé avec son motif. */

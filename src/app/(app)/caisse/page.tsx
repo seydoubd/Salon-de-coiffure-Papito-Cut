@@ -126,7 +126,8 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
           expense={
             expenseCategories.length > 0
               ? {
-                  categories: expenseCategories.map((c) => ({ id: c.id, name: c.name })),
+                  categories: expenseCategories.map((c) => ({ id: c.id, name: c.name, code: c.code })),
+                  products: products.map((p) => ({ id: p.id, name: p.name, stockQuantity: p.stockQuantity })),
                   today: toYmd(new Date(), salon.timezone),
                 }
               : undefined

@@ -64,6 +64,7 @@ export type StockAdminMovement = {
   note: string | null;
   saleId: string | null;
   saleNumber: number | null;
+  expenseId: string | null;
   productName: string;
   userName: string | null;
 };
@@ -89,6 +90,7 @@ export function StockAdmin({
   tz,
   today,
   registerOpen,
+  initialTab = "products",
 }: {
   products: StockAdminProduct[];
   categories: StockAdminCategory[];
@@ -99,6 +101,7 @@ export function StockAdmin({
   tz: string;
   today: string;
   registerOpen: boolean;
+  initialTab?: "products" | "movements";
 }) {
   const { pending, run } = useServerAction();
   const [dialog, setDialog] = useState<Dialogs>(null);
@@ -186,7 +189,7 @@ export function StockAdmin({
         </button>
       </div>
 
-      <Tabs defaultValue="products">
+      <Tabs defaultValue={initialTab}>
         <TabsList>
           <TabsTrigger value="products">Produits</TabsTrigger>
           <TabsTrigger value="movements">Mouvements</TabsTrigger>
@@ -368,6 +371,11 @@ export function StockAdmin({
                           {m.note && <> · {m.note}</>}
                         </div>
                       </div>
+                      {m.expenseId && (
+                        <Link href="/depenses" className="text-brand shrink-0 text-xs font-bold">
+                          Dépense
+                        </Link>
+                      )}
                       {m.saleId && m.saleNumber !== null && (
                         <Link href={`/ventes/${m.saleId}`} className="text-brand shrink-0 text-xs font-bold">
                           {formatSaleNumber(m.saleNumber)}
