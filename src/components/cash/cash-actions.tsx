@@ -1,7 +1,8 @@
 "use client";
-import { ArrowDownToLine, ArrowUpFromLine, LockKeyhole } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, LockKeyhole, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Numpad } from "@/components/pos/numpad";
+import { AmountEntry } from "@/components/shared/amount-entry";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +18,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { cashMovementAction, closeRegisterAction } from "@/server/actions/cash";
+import { cashMovementAction, closeRegisterAction, correctOpeningFloatAction } from "@/server/actions/cash";
 
 export function CashMovementButton({
   type,
@@ -215,6 +216,65 @@ export function CloseRegisterButton({
               data-testid="confirm-close"
             >
               Confirmer la fermeture
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Correction du fond de caisse après l'ouverture (gérant ou propriétaire). */
+export function CorrectFloatButton({ openingFloat, currency }: { openingFloat: number; currency: string }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(openingFloat);
+  const { pending, run } = useServerAction();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setAmount(openingFloat);
+          setOpen(true);
+        }}
+        className="text-foreground -m-1.5 p-1.5 font-bold underline decoration-dotted underline-offset-2"
+        aria-label="Corriger le fond de caisse"
+        data-testid="correct-float"
+      >
+        <Pencil className="inline size-3.5 align-[-2px] sm:mr-0.5 sm:size-3" />
+        <span className="hidden sm:inline">Fond {formatNumber(openingFloat)}</span>
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Corriger le fond de caisse</DialogTitle>
+            <DialogDescription>
+              Le montant saisi à l&apos;ouverture était de {formatNumber(openingFloat)} {currency}. La correction est
+              enregistrée dans le journal d&apos;activité.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <AmountEntry
+              label="Fond de caisse"
+              value={amount}
+              onChange={setAmount}
+              currency={currency}
+              testId="float-amount"
+            />
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              size="lg"
+              disabled={pending || amount === openingFloat}
+              onClick={() =>
+                run(() => correctOpeningFloatAction({ openingFloat: amount }), {
+                  success: "Fond de caisse corrigé",
+                  onSuccess: () => setOpen(false),
+                })
+              }
+              data-testid="save-float"
+            >
+              Enregistrer
             </Button>
           </DialogFooter>
         </DialogContent>

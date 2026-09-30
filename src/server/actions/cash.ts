@@ -1,5 +1,5 @@
 "use server";
-import { addCashMovement, closeRegister, openRegister } from "@/server/services/cash";
+import { addCashMovement, closeRegister, correctOpeningFloat, openRegister } from "@/server/services/cash";
 import { runAction } from "./run";
 
 export async function openRegisterAction(input: { openingFloat: number }) {
@@ -20,5 +20,12 @@ export async function closeRegisterAction(input: { countedAmount: number; note: 
   return runAction("cash.operate", async (ctx) => {
     const row = await closeRegister(ctx, input);
     return { id: row.id, variance: row.variance ?? 0 };
+  });
+}
+
+export async function correctOpeningFloatAction(input: { openingFloat: number }) {
+  return runAction("cash.history", async (ctx) => {
+    await correctOpeningFloat(ctx, input);
+    return null;
   });
 }

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { CustomerPicker } from "./customer-picker";
 import { DiscountControl } from "./discount-control";
 import type { CartApi, PosEmployee } from "./use-cart";
+import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 
 /** Panier de la caisse : client, lignes avec coiffeur, réduction, total, encaissement. */
 export function CartPanel({
@@ -305,12 +306,13 @@ export function CartPanel({
                     onClick={() => onMethodChange(m)}
                     data-testid={`method-${m}`}
                     className={cn(
-                      "flex h-11 items-center justify-center rounded-lg border px-1 text-center text-[12px] leading-tight font-bold transition active:scale-95",
+                      "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border px-1 text-center text-[11px] leading-tight font-bold transition active:scale-95",
                       selected
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-card hover:border-foreground/30",
                     )}
                   >
+                    <PaymentMethodIcon method={m} className="size-6" />
                     {m === "MIXED" ? "Mixte" : m === "ORANGE_MONEY" ? "OM" : PAYMENT_METHOD_LABELS[m]}
                   </button>
                 );

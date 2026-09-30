@@ -74,6 +74,35 @@ export async function openRegister(
   return row;
 }
 
+/** Fond de caisse suggéré à l'ouverture : montant compté à la dernière fermeture, sinon 0. */
+export async function getSuggestedOpeningFloat(ctx: Pick<ServiceContext, "db" | "salonId">) {
+  const [last] = await ctx.db
+    .select({ counted: cashRegisters.countedAmount })
+    .from(cashRegisters)
+    .where(and(eq(cashRegisters.salonId, ctx.salonId), eq(cashRegisters.status, "CLOSED")))
+    .orderBy(desc(cashRegisters.closedAt))
+    .limit(1);
+  return last?.counted ?? 0;
+}
+
+/** Correction du fond de caisse de la session ouverte (gérant ou propriétaire), tracée dans le journal d'audit. */
+export async function correctOpeningFloat(ctx: ServiceContext, raw: z.input<typeof openRegisterSchema>) {
+  const input = openRegisterSchema.parse(raw);
+  const register = await getOpenRegisterRow(ctx);
+  if (!register) throw new DomainError("La caisse est fermée.");
+  if (register.openingFloat === input.openingFloat) return register;
+  const [row] = await ctx.db
+    .update(cashRegisters)
+    .set({ openingFloat: input.openingFloat })
+    .where(eq(cashRegisters.id, register.id))
+    .returning();
+  await audit(ctx, "cash.float.correct", "cash_register", register.id, {
+    before: register.openingFloat,
+    after: input.openingFloat,
+  });
+  return row;
+}
+
 export async function addCashMovement(ctx: ServiceContext, raw: z.input<typeof cashMovementSchema>) {
   const input = cashMovementSchema.parse(raw);
   const register = await getOpenRegisterRow(ctx);

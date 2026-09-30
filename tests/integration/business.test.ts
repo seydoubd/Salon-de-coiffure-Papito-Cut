@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { resolvePeriod } from "@/lib/domain/dates";
 import { db } from "@/server/db";
-import { cashMovements, commissions, sales, saleItems, services } from "@/server/db/schema";
+import { auditLogs, cashMovements, commissions, sales, saleItems, services } from "@/server/db/schema";
 import {
   getEmployeePerformance,
   getPaymentsByMethod,
@@ -14,9 +14,11 @@ import { saveAppointment } from "@/server/services/appointments";
 import {
   addCashMovement,
   closeRegister,
+  correctOpeningFloat,
   getOpenRegisterRow,
   getRegisterDetail,
   openRegister,
+  getSuggestedOpeningFloat,
 } from "@/server/services/cash";
 import { saveService } from "@/server/services/catalog";
 import { DomainError } from "@/server/services/context";
@@ -51,6 +53,23 @@ describe("workflow complet de caisse", () => {
     const cash = await getCurrentCash(scope());
     expect(cash?.expected).toBe(50000);
     await expect(inTx(f.cashierCtx, (ctx) => openRegister(ctx, { openingFloat: 1000 }))).rejects.toThrow(DomainError);
+  });
+
+  it("le propriétaire corrige le fond de caisse, avec une trace dans l'audit", async () => {
+    await inTx(f.ownerCtx, (ctx) => correctOpeningFloat(ctx, { openingFloat: 45000 }));
+    expect((await getCurrentCash(scope()))?.expected).toBe(45000);
+    await inTx(f.ownerCtx, (ctx) => correctOpeningFloat(ctx, { openingFloat: 50000 }));
+    expect((await getCurrentCash(scope()))?.expected).toBe(50000);
+    const logs = await db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.salonId, f.salon.id), eq(auditLogs.action, "cash.float.correct")));
+    expect(logs.map((l) => l.metadata)).toEqual(
+      expect.arrayContaining([
+        { before: 50000, after: 45000 },
+        { before: 45000, after: 50000 },
+      ]),
+    );
   });
 
   let firstSaleId = "";
@@ -320,6 +339,8 @@ describe("dépenses, caisse et commissions", () => {
     expect(await getCurrentCash(scope())).toBeNull();
     const movements = await db.select().from(cashMovements).where(eq(cashMovements.cashRegisterId, register.id));
     expect(movements.length).toBeGreaterThan(0);
+    // Le fond suggéré à la prochaine ouverture est le montant compté.
+    expect(await getSuggestedOpeningFloat({ db, salonId: f.salon.id })).toBe(66500);
   });
 
   it("statistiques clients", async () => {

@@ -54,8 +54,31 @@ test("le tiroir se gère depuis l'écran de caisse : entrée d'argent, fermeture
   await expect(page.getByTestId("variance")).toContainText("0");
   await page.getByTestId("confirm-close").click();
 
-  // Caisse fermée : le même écran propose d'ouvrir la journée.
+  // Caisse fermée : le même écran propose d'ouvrir la journée, avec le montant compté pré-rempli.
   await expect(page.getByTestId("open-register")).toBeVisible();
+  const openingValue = async () => Number((await page.getByTestId("opening-float").inputValue()).replace(/\D/g, ""));
+  await expect.poll(openingValue).toBe(expected);
+  // La première touche remplace le montant proposé.
+  for (const key of ["2", "0", "000"]) await page.getByRole("button", { name: key, exact: true }).click();
+  await expect
+    .poll(async () => Number((await page.getByTestId("opening-float").inputValue()).replace(/\D/g, "")))
+    .toBe(20000);
+  // Le champ se tape aussi au clavier.
+  await page.getByTestId("opening-float").fill("30000");
   await page.getByTestId("open-register").click();
-  await expect(page.getByTestId("expected-cash")).toBeVisible();
+  await expect.poll(() => readAmount(page, "expected-cash")).toBe(30000);
+});
+
+test("le propriétaire corrige le fond de caisse après l'ouverture", async ({ page }) => {
+  await login(page, "proprietaire@salon.demo");
+  await page.goto("/caisse");
+  await ensureRegisterOpen(page);
+  const before = await readAmount(page, "expected-cash");
+  const float = await readAmount(page, "correct-float");
+  await page.getByTestId("correct-float").click();
+  const dialog = page.getByRole("dialog");
+  for (const key of ["4", "5", "000"]) await dialog.getByRole("button", { name: key, exact: true }).click();
+  await page.getByTestId("save-float").click();
+  await expect(page.getByText("Fond de caisse corrigé")).toBeVisible();
+  await expect.poll(() => readAmount(page, "expected-cash")).toBe(before - float + 45000);
 });

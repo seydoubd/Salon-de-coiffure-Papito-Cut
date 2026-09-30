@@ -1,19 +1,9 @@
 "use client";
-import {
-  ArrowLeft,
-  Banknote,
-  Check,
-  CreditCard,
-  Printer,
-  Receipt,
-  ShoppingBag,
-  Smartphone,
-  Split,
-  Ticket,
-} from "lucide-react";
+import { ArrowLeft, Check, Printer, Receipt, ShoppingBag, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,13 +30,6 @@ import { toDiscountInput, type CartApi, type PosEmployee } from "./use-cart";
 
 type Step = "method" | "cash" | "mobile" | "mixed" | "done";
 type Done = { id: string; number: number; total: number; methods: string };
-
-const METHOD_ICONS: Record<PaymentMethod, React.ComponentType<{ className?: string }>> = {
-  CASH: Banknote,
-  WAVE: Smartphone,
-  ORANGE_MONEY: Smartphone,
-  CARD: CreditCard,
-};
 
 /** Encaissement : choix du moyen, pavé numérique, paiement mixte, confirmation. */
 export function PaymentDialog({
@@ -280,7 +263,6 @@ export function PaymentDialog({
               {step === "method" && !coveredByCard && (
                 <div className="grid grid-cols-2 gap-3">
                   {PAYMENT_METHODS.map((m) => {
-                    const Icon = METHOD_ICONS[m];
                     return (
                       <button
                         key={m}
@@ -292,16 +274,7 @@ export function PaymentDialog({
                         className="rounded-asym-sm border-border bg-card hover:border-brand flex h-28 flex-col items-center justify-center gap-2 border-2 text-lg font-extrabold tracking-wide uppercase transition active:scale-[0.97]"
                         data-testid={`pay-${m}`}
                       >
-                        <Icon
-                          className={cn(
-                            "size-8",
-                            m === "WAVE"
-                              ? "text-[#1dc8f2]"
-                              : m === "ORANGE_MONEY"
-                                ? "text-[#ff7900]"
-                                : "text-foreground",
-                          )}
-                        />
+                        <PaymentMethodIcon method={m} className="size-9" />
                         {PAYMENT_METHOD_LABELS[m]}
                       </button>
                     );
@@ -311,7 +284,7 @@ export function PaymentDialog({
                     className="rounded-asym-sm border-border bg-card hover:border-brand col-span-2 flex h-20 items-center justify-center gap-3 border-2 border-dashed text-lg font-extrabold tracking-wide uppercase transition active:scale-[0.98]"
                     data-testid="pay-MIXED"
                   >
-                    <Split className="size-7" /> Paiement mixte
+                    <PaymentMethodIcon method="MIXED" className="size-7" /> Paiement mixte
                   </button>
                 </div>
               )}
@@ -345,7 +318,10 @@ export function PaymentDialog({
                   <Amount label="Montant" value={total} currency={currency} highlight />
                   <div className="rounded-asym-sm border-border border p-4">
                     <div className="kicker-muted">Moyen</div>
-                    <div className="mt-1 text-xl font-extrabold">{PAYMENT_METHOD_LABELS[method]}</div>
+                    <div className="mt-1 flex items-center gap-2 text-xl font-extrabold">
+                      <PaymentMethodIcon method={method} className="size-7" />
+                      {PAYMENT_METHOD_LABELS[method]}
+                    </div>
                   </div>
                   {method !== "CARD" && (
                     <label className="flex flex-col gap-2 text-sm font-semibold">
@@ -374,7 +350,10 @@ export function PaymentDialog({
                         )}
                         data-testid={`split-${m}`}
                       >
-                        <span className="font-bold">{PAYMENT_METHOD_LABELS[m]}</span>
+                        <span className="flex items-center gap-2 font-bold">
+                          <PaymentMethodIcon method={m} />
+                          {PAYMENT_METHOD_LABELS[m]}
+                        </span>
                         <span className="tabular text-lg font-extrabold">{formatNumber(split[m])}</span>
                       </button>
                     ))}

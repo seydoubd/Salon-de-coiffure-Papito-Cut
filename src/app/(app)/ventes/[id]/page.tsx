@@ -12,6 +12,7 @@ import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber, formatPercentBps, formatPhone, formatSaleNumber } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { getPosCatalog, getSaleDetail } from "@/server/queries/records";
+import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 
 const statusVariant = {
   COMPLETED: "success",
@@ -175,7 +176,8 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
             <ul className="divide-border divide-y">
               {sale.payments.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-3 py-3 text-[15px]">
-                  <div>
+                  <PaymentMethodIcon method={p.method} className="mt-0.5 size-7" />
+                  <div className="flex-1">
                     <div className="font-bold">
                       {p.kind === "REFUND" ? "Remboursement · " : ""}
                       {PAYMENT_METHOD_LABELS[p.method]}
