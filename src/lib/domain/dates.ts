@@ -153,3 +153,14 @@ export function lastMonths(count: number, tz: string, now?: Date): { range: Date
   const months = Array.from({ length: count }, (_, i) => format(addMonths(first, i), "yyyy-MM"));
   return { range: plain({ start: first, end: addMonths(current, 1) }), months };
 }
+
+export const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export const WEEKDAY_LABELS: Record<(typeof WEEKDAY_KEYS)[number], string> = {
+  mon: "Lundi",
+  tue: "Mardi",
+  wed: "Mercredi",
+  thu: "Jeudi",
+  fri: "Vendredi",
+  sat: "Samedi",
+  sun: "Dimanche",
+};

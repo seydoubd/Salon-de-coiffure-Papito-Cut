@@ -11,9 +11,16 @@ import {
   users,
   type OpeningHours,
 } from "@/server/db/schema";
-import { resetPasswordSchema, salonSettingsSchema, setupSchema, userCreateSchema, userUpdateSchema } from "@/lib/validators/settings";
+import {
+  resetPasswordSchema,
+  salonSettingsSchema,
+  setupSchema,
+  userCreateSchema,
+  userUpdateSchema,
+} from "@/lib/validators/settings";
 import { hashPassword } from "@/server/auth/password";
 import { audit } from "./audit";
+import { storeFile } from "./expenses";
 import { DomainError, type ServiceContext } from "./context";
 
 export const DEFAULT_OPENING_HOURS: OpeningHours = {
@@ -44,12 +51,14 @@ export async function setupSalon(db: Executor, raw: z.input<typeof setupSchema>)
       openingHours: DEFAULT_OPENING_HOURS,
     })
     .returning();
-  await db.insert(serviceCategories).values(
-    DEFAULT_SERVICE_CATEGORIES.map((name, i) => ({ salonId: salon.id, name, sortOrder: i })),
-  );
-  await db.insert(expenseCategories).values(
-    DEFAULT_EXPENSE_CATEGORIES.map((c, i) => ({ salonId: salon.id, name: c.name, code: c.code, sortOrder: i })),
-  );
+  await db
+    .insert(serviceCategories)
+    .values(DEFAULT_SERVICE_CATEGORIES.map((name, i) => ({ salonId: salon.id, name, sortOrder: i })));
+  await db
+    .insert(expenseCategories)
+    .values(
+      DEFAULT_EXPENSE_CATEGORIES.map((c, i) => ({ salonId: salon.id, name: c.name, code: c.code, sortOrder: i })),
+    );
   const [owner] = await db
     .insert(users)
     .values({
@@ -61,7 +70,15 @@ export async function setupSalon(db: Executor, raw: z.input<typeof setupSchema>)
     })
     .returning();
   await audit(
-    { db, salonId: salon.id, userId: owner.id, userName: owner.fullName, role: "OWNER", employeeId: null, timezone: salon.timezone },
+    {
+      db,
+      salonId: salon.id,
+      userId: owner.id,
+      userName: owner.fullName,
+      role: "OWNER",
+      employeeId: null,
+      timezone: salon.timezone,
+    },
     "salon.setup",
     "salon",
     salon.id,
@@ -69,7 +86,11 @@ export async function setupSalon(db: Executor, raw: z.input<typeof setupSchema>)
   return { salon, owner };
 }
 
-export async function updateSalonSettings(ctx: ServiceContext, raw: z.input<typeof salonSettingsSchema>, logoFileId?: string | null) {
+export async function updateSalonSettings(
+  ctx: ServiceContext,
+  raw: z.input<typeof salonSettingsSchema>,
+  logoFileId?: string | null,
+) {
   const input = salonSettingsSchema.parse(raw);
   await ctx.db
     .update(salons)
@@ -143,7 +164,9 @@ export async function updateUser(ctx: ServiceContext, raw: z.input<typeof userUp
     const [{ value }] = await ctx.db
       .select({ value: count() })
       .from(users)
-      .where(and(eq(users.salonId, ctx.salonId), eq(users.role, "OWNER"), eq(users.isActive, true), ne(users.id, before.id)));
+      .where(
+        and(eq(users.salonId, ctx.salonId), eq(users.role, "OWNER"), eq(users.isActive, true), ne(users.id, before.id)),
+      );
     if (value === 0) throw new DomainError("Le salon doit conserver au moins un propriétaire actif.");
   }
   await ctx.db
@@ -169,4 +192,18 @@ export async function resetUserPassword(ctx: ServiceContext, raw: z.input<typeof
   if (!row) throw new DomainError("Utilisateur introuvable.");
   if (row.id !== ctx.userId) await ctx.db.delete(sessions).where(eq(sessions.userId, row.id));
   await audit(ctx, "user.password_reset", "user", row.id);
+}
+
+/** Remplace (ou retire, avec null) le logo imprimé sur les tickets. */
+export async function setSalonLogo(
+  ctx: ServiceContext,
+  file: { filename: string; mimeType: string; data: Buffer } | null,
+) {
+  if (file && !["image/png", "image/jpeg", "image/webp"].includes(file.mimeType)) {
+    throw new DomainError("Le logo doit être une image PNG, JPG ou WebP.");
+  }
+  const logoFileId = file ? await storeFile(ctx, file) : null;
+  await ctx.db.update(salons).set({ logoFileId }).where(eq(salons.id, ctx.salonId));
+  await audit(ctx, "salon.update", "salon", ctx.salonId, { logo: logoFileId ? "remplacé" : "retiré" });
+  return { id: logoFileId };
 }

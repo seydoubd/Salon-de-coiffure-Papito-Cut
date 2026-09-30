@@ -40,3 +40,17 @@ describe("exports", () => {
     expect(exportFileName("complet", "2026-09-30", "2026-09-30", "pdf")).toBe("rapport-complet-2026-09-30.pdf");
   });
 });
+
+describe("journal d'audit", () => {
+  it("affiche des détails lisibles en français", async () => {
+    const { formatAuditDetails, auditEntityHref } = await import("@/lib/audit-format");
+    expect(formatAuditDetails({ report: "ventes", format: "pdf", period: "month" })).toBe(
+      "rapport : ventes · format : pdf · période : ce mois",
+    );
+    expect(formatAuditDetails({ role: { from: "CASHIER", to: "MANAGER" }, isActive: true })).toBe(
+      "rôle : CASHIER → MANAGER · actif : oui",
+    );
+    expect(auditEntityHref("sale", "abc")).toBe("/ventes/abc");
+    expect(auditEntityHref("salon", "abc")).toBeNull();
+  });
+});
