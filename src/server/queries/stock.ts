@@ -2,7 +2,16 @@ import "server-only";
 import { aliasedTable, and, asc, desc, eq, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { DateRange } from "@/lib/domain/dates";
 import { db } from "@/server/db";
-import { productCategories, products, saleItems, sales, stockMovements, users } from "@/server/db/schema";
+import {
+  productCategories,
+  products,
+  saleItems,
+  sales,
+  stockMovements,
+  supplierPayouts,
+  suppliers,
+  users,
+} from "@/server/db/schema";
 import type { Scope } from "./analytics";
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -38,9 +47,14 @@ export async function listProducts(salonId: string, opts: { activeOnly?: boolean
       alertThreshold: products.alertThreshold,
       commissionRate: products.commissionRate,
       isActive: products.isActive,
+      consignment: products.consignment,
+      supplierName: suppliers.name,
+      supplierShareAmount: products.supplierShareAmount,
+      supplierShareRate: products.supplierShareRate,
     })
     .from(products)
     .leftJoin(productCategories, eq(productCategories.id, products.categoryId))
+    .leftJoin(suppliers, eq(suppliers.id, products.supplierId))
     .where(
       and(
         eq(products.salonId, salonId),
@@ -80,7 +94,11 @@ export async function getStockSummary(salonId: string) {
     .select({
       products: sql`count(*)`.mapWith(n),
       units: sql`coalesce(sum(greatest(${products.stockQuantity}, 0)), 0)`.mapWith(n),
-      costValue: sql`coalesce(sum(greatest(${products.stockQuantity}, 0) * ${products.purchasePrice}), 0)`.mapWith(n),
+      // Le dépôt-vente appartient au fournisseur : il ne compte pas dans la valeur d'achat du stock.
+      costValue:
+        sql`coalesce(sum(case when ${products.consignment} then 0 else greatest(${products.stockQuantity}, 0) * ${products.purchasePrice} end), 0)`.mapWith(
+          n,
+        ),
       saleValue:
         sql`coalesce(sum(greatest(${products.stockQuantity}, 0) * coalesce(${products.salePrice}, 0)), 0)`.mapWith(n),
       low: sql`count(*) filter (where ${products.isActive} and (${products.stockQuantity} <= 0 or ${products.stockQuantity} <= ${products.alertThreshold}))`.mapWith(
@@ -164,3 +182,75 @@ export async function getProductSales({ salonId, db: x = db }: Scope, range: Dat
   );
   return { lines, totals };
 }
+
+/**
+ * Dépôt-vente : pour chaque fournisseur, sa part sur les ventes (hors ventes annulées
+ * et lignes entièrement remboursées), les versements déjà faits et le solde à reverser.
+ */
+export async function listSupplierBalances(salonId: string) {
+  const [owed, paid, withProducts, lastPayouts] = await Promise.all([
+    db
+      .select({
+        supplierId: saleItems.supplierId,
+        units: sql`coalesce(sum(${saleItems.quantity}), 0)`.mapWith(Number),
+        revenue: sql`coalesce(sum(${saleItems.lineTotal}), 0)`.mapWith(Number),
+        owed: sql`coalesce(sum(${saleItems.supplierShare}), 0)`.mapWith(Number),
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(
+        and(
+          eq(saleItems.salonId, salonId),
+          sql`${saleItems.supplierId} is not null`,
+          ne(sales.status, "CANCELLED"),
+          sql`${saleItems.refundedAmount} < ${saleItems.lineTotal}`,
+        ),
+      )
+      .groupBy(saleItems.supplierId),
+    db
+      .select({
+        supplierId: supplierPayouts.supplierId,
+        paid: sql`coalesce(sum(${supplierPayouts.amount}), 0)`.mapWith(Number),
+      })
+      .from(supplierPayouts)
+      .where(eq(supplierPayouts.salonId, salonId))
+      .groupBy(supplierPayouts.supplierId),
+    db
+      .select({ supplierId: products.supplierId, count: sql`count(*)`.mapWith(Number) })
+      .from(products)
+      .where(and(eq(products.salonId, salonId), eq(products.consignment, true), isNull(products.deletedAt)))
+      .groupBy(products.supplierId),
+    db
+      .select({
+        supplierId: supplierPayouts.supplierId,
+        at: sql<Date>`max(${supplierPayouts.createdAt})`.mapWith((v) => new Date(v)),
+      })
+      .from(supplierPayouts)
+      .where(eq(supplierPayouts.salonId, salonId))
+      .groupBy(supplierPayouts.supplierId),
+  ]);
+  const ids = new Set([...owed, ...paid, ...withProducts].map((r) => r.supplierId).filter((v): v is string => !!v));
+  if (!ids.size) return [];
+  const rows = await db
+    .select({ id: suppliers.id, name: suppliers.name, phone: suppliers.phone })
+    .from(suppliers)
+    .where(eq(suppliers.salonId, salonId));
+  return rows
+    .filter((s) => ids.has(s.id))
+    .map((s) => {
+      const o = owed.find((r) => r.supplierId === s.id);
+      const p = paid.find((r) => r.supplierId === s.id)?.paid ?? 0;
+      return {
+        ...s,
+        products: withProducts.find((r) => r.supplierId === s.id)?.count ?? 0,
+        units: o?.units ?? 0,
+        revenue: o?.revenue ?? 0,
+        owed: o?.owed ?? 0,
+        paid: p,
+        balance: (o?.owed ?? 0) - p,
+        lastPayoutAt: lastPayouts.find((r) => r.supplierId === s.id)?.at ?? null,
+      };
+    })
+    .sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+}
+export type SupplierBalance = Awaited<ReturnType<typeof listSupplierBalances>>[number];

@@ -3,8 +3,11 @@ import { useMemo, useReducer } from "react";
 import { computeCart, type DiscountInput } from "@/lib/domain/cart";
 import { percentToBps } from "@/lib/domain/money";
 import {
+  applyNewPlan,
   newKey,
+  planCovers,
   serviceLine,
+  syncNewCardLines,
   type CartLine,
   type PosCardPlan,
   type PosCustomer,
@@ -41,6 +44,7 @@ type Action =
   | { type: "addPlan"; plan: PosCardPlan }
   | { type: "addProduct"; product: PosProduct }
   | { type: "useCard"; key: string; cardId: string | null }
+  | { type: "useNewCard"; key: string; planId: string | null }
   | { type: "remove"; key: string }
   | { type: "quantity"; key: string; delta: number }
   | { type: "employee"; key: string; employeeId: string | null }
@@ -60,6 +64,11 @@ const empty: State = {
 };
 
 function reducer(state: State, action: Action): State {
+  const next = baseReducer(state, action);
+  return next.lines === state.lines ? next : { ...next, lines: syncNewCardLines(next.lines) };
+}
+
+function baseReducer(state: State, action: Action): State {
   switch (action.type) {
     case "add": {
       // Un second clic sur la dernière prestation ajoutée (même coiffeur) augmente la quantité.
@@ -76,7 +85,15 @@ function reducer(state: State, action: Action): State {
         };
       }
       const line = serviceLine(action.service, action.employeeId ?? null);
-      return { ...state, lines: [...state.lines, line], lastAddedKey: line.key };
+      // Forfait acheté dans ce panier et pas encore utilisé : il règle d'office la prestation.
+      const plan = state.lines.find(
+        (l) =>
+          l.kind === "CARD" &&
+          planCovers(l, line.serviceId) &&
+          !state.lines.some((x) => x.newCardPlanId === l.cardPlanId),
+      );
+      const lines = [...state.lines, line];
+      return { ...state, lines: plan ? applyNewPlan(lines, plan.cardPlanId!) : lines, lastAddedKey: line.key };
     }
     case "addPlan": {
       const existing = state.lines.find((l) => l.kind === "CARD" && l.cardPlanId === action.plan.id);
@@ -92,13 +109,15 @@ function reducer(state: State, action: Action): State {
         serviceId: null,
         cardPlanId: action.plan.id,
         customerCardId: null,
+        planServiceIds: action.plan.serviceIds,
+        planSessions: action.plan.sessions,
         name: action.plan.name,
         listPrice: action.plan.price,
         unitPrice: action.plan.price,
         quantity: 1,
         employeeId: null,
       };
-      return { ...state, lines: [...state.lines, line], lastAddedKey: null };
+      return { ...state, lines: applyNewPlan([...state.lines, line], action.plan.id), lastAddedKey: null };
     }
     case "addProduct": {
       const existing = state.lines.find((l) => l.kind === "PRODUCT" && l.productId === action.product.id);
@@ -131,7 +150,22 @@ function reducer(state: State, action: Action): State {
         ...state,
         lines: state.lines.map((l) =>
           l.key === action.key
-            ? { ...l, customerCardId: action.cardId, unitPrice: action.cardId ? 0 : l.listPrice }
+            ? {
+                ...l,
+                customerCardId: action.cardId,
+                newCardPlanId: null,
+                unitPrice: action.cardId ? 0 : l.listPrice,
+              }
+            : l,
+        ),
+        lastAddedKey: null,
+      };
+    case "useNewCard":
+      return {
+        ...state,
+        lines: state.lines.map((l) =>
+          l.key === action.key
+            ? { ...l, newCardPlanId: action.planId, customerCardId: null, unitPrice: action.planId ? 0 : l.listPrice }
             : l,
         ),
         lastAddedKey: null,

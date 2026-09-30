@@ -1,5 +1,6 @@
 import type { Receipt } from "@/lib/printing/receipt";
 import { cn } from "@/lib/utils";
+import { QrCode } from "./qr-code";
 
 /** Rendu HTML du ticket, à la largeur du papier (58 ou 80 mm). */
 export function ReceiptView({ receipt }: { receipt: Receipt }) {
@@ -17,6 +18,9 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
       )}
       {receipt.lines.map((l, i) => {
         if (l.kind === "rule") return <hr key={i} className="my-2 border-dashed border-black" />;
+        if (l.kind === "qr") {
+          return <QrCode key={i} value={l.data} className={cn("mx-auto my-2", narrow ? "w-[30mm]" : "w-[36mm]")} />;
+        }
         const size = l.large ? (narrow ? "text-[13px]" : "text-[15px]") : undefined;
         if (l.kind === "text") {
           return (

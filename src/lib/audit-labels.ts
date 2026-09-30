@@ -36,4 +36,6 @@ export const AUDIT_LABELS: Record<string, string> = {
   "product_category.save": "Rayon de produits modifié",
   "stock.receive": "Réception de stock",
   "stock.adjust": "Ajustement de stock",
+  "card.adjust": "Séances d'un forfait corrigées",
+  "supplier.payout": "Versement à un fournisseur (dépôt-vente)",
 };

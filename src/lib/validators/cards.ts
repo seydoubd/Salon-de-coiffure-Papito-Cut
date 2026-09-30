@@ -12,3 +12,11 @@ export const cardPlanSchema = z.object({
   isActive: z.boolean(),
 });
 export type CardPlanInput = z.input<typeof cardPlanSchema>;
+
+/** Correction manuelle des séances restantes d'une carte (patron ou gérant). */
+export const adjustCardSessionsSchema = z.object({
+  cardId: uuid,
+  remainingSessions: z.coerce.number({ error: "Nombre invalide" }).int().min(0, { error: "Minimum 0" }).max(999),
+  reason: z.string().trim().min(3, { error: "Indiquez le motif de la correction" }).max(300),
+});
+export type AdjustCardSessionsInput = z.input<typeof adjustCardSessionsSchema>;

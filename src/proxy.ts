@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const SESSION_COOKIE = "salon_session";
-const PUBLIC_PATHS = ["/login", "/setup"];
+const PUBLIC_PATHS = ["/login", "/setup", "/carte"];
 
 /**
  * Contrôle optimiste : redirige vers /login en l'absence de cookie de session.

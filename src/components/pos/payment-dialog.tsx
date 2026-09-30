@@ -129,6 +129,7 @@ export function PaymentDialog({
                   quantity: l.quantity,
                   employeeId: l.employeeId,
                   customerCardId: l.customerCardId,
+                  newCardPlanId: l.newCardPlanId ?? null,
                 },
         ),
         discount: toDiscountInput(state.discount),

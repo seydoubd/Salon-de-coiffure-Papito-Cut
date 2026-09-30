@@ -298,9 +298,34 @@ export const customerCards = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     status: customerCardStatus("status").notNull().default("ACTIVE"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /** Jeton du lien personnel envoyé au client (page publique en lecture seule). */
+    shareToken: text("share_token")
+      .notNull()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
     createdAt: createdAt(),
   },
-  (t) => [index("customer_cards_customer_idx").on(t.salonId, t.customerId)],
+  (t) => [
+    index("customer_cards_customer_idx").on(t.salonId, t.customerId),
+    uniqueIndex("customer_cards_share_token_unique").on(t.shareToken),
+  ],
+);
+
+/** Correction manuelle du nombre de séances restantes (patron ou gérant, avec motif). */
+export const cardAdjustments = pgTable(
+  "card_adjustments",
+  {
+    id: id(),
+    salonId: salonRef(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => customerCards.id),
+    previousSessions: integer("previous_sessions").notNull(),
+    newSessions: integer("new_sessions").notNull(),
+    reason: text("reason").notNull(),
+    createdById: uuid("created_by_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("card_adjustments_card_idx").on(t.cardId)],
 );
 
 /** Séance consommée sur une carte, rattachée à la ligne de vente qui l'utilise. */
@@ -412,6 +437,9 @@ export const saleItems = pgTable(
     productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
     /** Coût d'achat unitaire au moment de la vente (produits) : sert au calcul de la marge. */
     unitCost: integer("unit_cost"),
+    /** Dépôt-vente : fournisseur et part qui lui revient sur la ligne. */
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    supplierShare: integer("supplier_share"),
     /** Instantanés : le prix et les noms vendus sont figés dans la vente. */
     name: text("name").notNull(),
     categoryName: text("category_name"),
@@ -658,6 +686,23 @@ export const suppliers = pgTable("suppliers", {
   deletedAt: deletedAt(),
 });
 
+/** Versement au fournisseur de sa part sur les ventes en dépôt-vente (enregistré en dépense). */
+export const supplierPayouts = pgTable(
+  "supplier_payouts",
+  {
+    id: id(),
+    salonId: salonRef(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id),
+    amount: integer("amount").notNull(),
+    expenseId: uuid("expense_id").references(() => expenses.id),
+    createdById: uuid("created_by_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("supplier_payouts_supplier_idx").on(t.salonId, t.supplierId)],
+);
+
 /** Rayons des produits vendus : produits coiffure, boissons, autres… */
 export const productCategories = pgTable(
   "product_categories",
@@ -691,6 +736,12 @@ export const products = pgTable(
     alertThreshold: integer("alert_threshold").notNull().default(0),
     /** Commission du vendeur sur ce produit (points de base). Null = aucune. */
     commissionRate: integer("commission_rate"),
+    /** Dépôt-vente : la marchandise appartient au fournisseur, payé à la vente. */
+    consignment: boolean("consignment").notNull().default(false),
+    /** Part du fournisseur par unité vendue : montant fixe (FCFA)… */
+    supplierShareAmount: integer("supplier_share_amount"),
+    /** …ou pourcentage du prix de vente (points de base). */
+    supplierShareRate: integer("supplier_share_rate"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -752,3 +803,4 @@ export type Product = typeof products.$inferSelect;
 export type ProductCategory = typeof productCategories.$inferSelect;
 export type StockMovement = typeof stockMovements.$inferSelect;
 export type StockMovementType = (typeof stockMovementType.enumValues)[number];
+export type Supplier = typeof suppliers.$inferSelect;

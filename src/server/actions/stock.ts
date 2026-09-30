@@ -1,6 +1,13 @@
 "use server";
-import type { AdjustStockInput, ProductInput, ReceiveStockInput } from "@/lib/validators/stock";
-import { adjustStock, archiveProduct, receiveStock, saveProduct, saveProductCategory } from "@/server/services/stock";
+import type { AdjustStockInput, PaySupplierInput, ProductInput, ReceiveStockInput } from "@/lib/validators/stock";
+import {
+  adjustStock,
+  archiveProduct,
+  paySupplier,
+  receiveStock,
+  saveProduct,
+  saveProductCategory,
+} from "@/server/services/stock";
 import { runAction } from "./run";
 
 const revalidate = ["/stock", "/caisse", "/"];
@@ -57,5 +64,17 @@ export async function adjustStockAction(input: AdjustStockInput) {
       return null;
     },
     { revalidate },
+  );
+}
+
+/** Dépôt-vente : versement au fournisseur (enregistré en dépense). */
+export async function paySupplierAction(input: PaySupplierInput) {
+  return runAction(
+    "stock.manage",
+    async (ctx) => {
+      const p = await paySupplier(ctx, input);
+      return { id: p.id };
+    },
+    { revalidate: [...revalidate, "/depenses"] },
   );
 }

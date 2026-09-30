@@ -26,7 +26,15 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { adjustStockAction, receiveStockAction } from "@/server/actions/stock";
 
-export type StockProduct = { id: string; name: string; stockQuantity: number; purchasePrice: number };
+export type StockProduct = {
+  id: string;
+  name: string;
+  stockQuantity: number;
+  purchasePrice: number;
+  /** Dépôt-vente : pas de dépense à la réception. */
+  consignment: boolean;
+  supplierName: string | null;
+};
 
 const digits = (v: string) => Number(v.replace(/\D/g, "") || 0);
 
@@ -54,8 +62,10 @@ export function ReceiveDialog({
   const product = products.find((p) => p.id === productId) ?? fixed ?? null;
   const [quantity, setQuantity] = useState("");
   const [unitCost, setUnitCost] = useState(fixed?.purchasePrice ? String(fixed.purchasePrice) : "");
-  const [supplier, setSupplier] = useState("");
-  const [asExpense, setAsExpense] = useState(true);
+  const [supplier, setSupplier] = useState(fixed?.supplierName ?? "");
+  const consignment = !!product?.consignment;
+  // Tout achat payé est une dépense du salon ; le dépôt-vente se paie à la vente.
+  const asExpense = !consignment && digits(unitCost) > 0;
   const [method, setMethod] = useState<ExpensePaymentMethod>("CASH");
   const [fromRegister, setFromRegister] = useState(registerOpen);
   const total = digits(quantity) * digits(unitCost);
@@ -64,6 +74,7 @@ export function ReceiveDialog({
     setProductId(id);
     const p = products.find((x) => x.id === id);
     if (p?.purchasePrice) setUnitCost(String(p.purchasePrice));
+    if (p?.supplierName) setSupplier(p.supplierName);
   }
 
   return (
@@ -88,7 +99,6 @@ export function ReceiveDialog({
                     quantity: digits(quantity),
                     unitCost: digits(unitCost),
                     supplier,
-                    asExpense,
                     paymentMethod: method,
                     paidFromRegister: method === "CASH" && fromRegister && registerOpen,
                     date: today,
@@ -123,29 +133,27 @@ export function ReceiveDialog({
                   onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ""))}
                 />
               </Field>
-              <Field label={`Prix d'achat (${currency})`} htmlFor="r-cost" hint="Par unité">
-                <Input
-                  id="r-cost"
-                  inputMode="numeric"
-                  value={unitCost}
-                  onChange={(e) => setUnitCost(e.target.value.replace(/\D/g, ""))}
-                />
-              </Field>
+              {!consignment && (
+                <Field label={`Prix d'achat (${currency})`} htmlFor="r-cost" hint="Par unité">
+                  <Input
+                    id="r-cost"
+                    inputMode="numeric"
+                    value={unitCost}
+                    onChange={(e) => setUnitCost(e.target.value.replace(/\D/g, ""))}
+                  />
+                </Field>
+              )}
             </div>
             <Field label="Fournisseur (facultatif)" htmlFor="r-supplier">
               <Input id="r-supplier" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
             </Field>
-            <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
-              <span>
-                <span className="block text-sm font-semibold">Enregistrer aussi en dépense</span>
-                <span className="text-muted-foreground block text-sm">
-                  {total > 0
-                    ? `${formatNumber(total)} ${currency} dans Dépenses (Produits).`
-                    : "Dans Dépenses (Produits)."}
-                </span>
-              </span>
-              <Switch checked={asExpense} onCheckedChange={setAsExpense} aria-label="Enregistrer en dépense" />
-            </label>
+            <p className="bg-muted rounded-[10px] p-3 text-sm" data-testid="reception-expense-note">
+              {consignment
+                ? "Dépôt-vente : aucune dépense maintenant. La part du fournisseur s'ajoute à chaque vente."
+                : total > 0
+                  ? `${formatNumber(total)} ${currency} seront enregistrés dans Dépenses (Produits).`
+                  : "Sans prix d'achat, aucune dépense n'est enregistrée (échantillon, cadeau…)."}
+            </p>
             {asExpense && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Payé par">

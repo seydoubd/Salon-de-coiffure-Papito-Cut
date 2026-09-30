@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PrintActions } from "@/components/printing/print-actions";
 import { ReceiptView } from "@/components/printing/receipt-view";
 import { buildReceipt } from "@/lib/printing/receipt";
+import { appBaseUrl, cardUrl } from "@/server/app-url";
 import { requirePageAuth } from "@/server/auth/guard";
 import { param } from "@/server/period";
 import { getSaleDetail, getSalonProfile } from "@/server/queries/records";
@@ -17,6 +18,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const [sale, info] = await Promise.all([getSaleDetail(salon.id, id), getSalonProfile(salon.id)]);
   if (!sale || !info) notFound();
 
+  const base = await appBaseUrl();
   const receipt = buildReceipt({
     width: info.settings.receiptWidth,
     salon: {
@@ -28,7 +30,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
       footer: info.settings.receiptFooter,
       logoFileId: info.logoFileId,
     },
-    sale,
+    sale: { ...sale, cards: sale.cards.map((c) => ({ ...c, url: cardUrl(base, c.shareToken) })) },
   });
 
   return (

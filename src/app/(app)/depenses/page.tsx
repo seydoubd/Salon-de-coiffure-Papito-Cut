@@ -1,5 +1,6 @@
-import { Paperclip, Wallet } from "lucide-react";
+import { Package, Paperclip, Wallet } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { BarList } from "@/components/charts/bar-list";
 import { DeleteExpenseButton, NewExpenseButton } from "@/components/expenses/expense-dialogs";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -20,6 +21,7 @@ import { requirePageAuth } from "@/server/auth/guard";
 import { param, periodFromParams } from "@/server/period";
 import { getCurrentCash, getExpensesByCategory, getSummary } from "@/server/queries/analytics";
 import { listExpenseCategories, listExpenses } from "@/server/queries/records";
+import { listProducts } from "@/server/queries/stock";
 
 export const metadata: Metadata = { title: "Dépenses" };
 
@@ -33,7 +35,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
   const page = Number(param(sp, "page") ?? 1) || 1;
   const scope = { salonId: salon.id, tz };
 
-  const [categories, result, cash, byCategory, current, previous] = await Promise.all([
+  const [categories, result, cash, byCategory, current, previous, products] = await Promise.all([
     listExpenseCategories(salon.id),
     listExpenses(salon.id, {
       from: p.fromYmd,
@@ -47,6 +49,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
     seeAll ? getExpensesByCategory(scope, p.range) : Promise.resolve([]),
     seeAll ? getSummary(scope, p.range) : Promise.resolve(null),
     seeAll ? getSummary(scope, p.previous) : Promise.resolve(null),
+    listProducts(salon.id),
   ]);
   const canDelete = can(user.role, "expenses.delete");
 
@@ -58,7 +61,8 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
         description={seeAll ? "Toutes les sorties d'argent du salon." : "Vos dépenses payées depuis la caisse."}
         actions={
           <NewExpenseButton
-            categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+            categories={categories.map((c) => ({ id: c.id, name: c.name, code: c.code }))}
+            products={products.map((p) => ({ id: p.id, name: p.name, stockQuantity: p.stockQuantity }))}
             today={toYmd(new Date(), tz)}
             cashierMode={!seeAll}
             registerOpen={!!cash}
@@ -144,6 +148,16 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
                         {formatDate(`${x.date}T12:00:00`, "d MMM yyyy")}
                         {x.description && <> · {x.description}</>}
                       </div>
+                      {x.stock.length > 0 && (
+                        <Link
+                          href="/stock?onglet=mouvements"
+                          className="text-brand mt-1 mr-3 inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                          data-testid="expense-stock"
+                        >
+                          <Package className="size-3" /> Entré en stock :{" "}
+                          {x.stock.map((m) => `${m.productName} × ${m.quantity}`).join(", ")}
+                        </Link>
+                      )}
                       {x.attachmentId && (
                         <a
                           href={`/api/files/${x.attachmentId}`}

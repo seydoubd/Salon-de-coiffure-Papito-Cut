@@ -1,7 +1,11 @@
 "use client";
 import { ArrowDownToLine, ArrowUpFromLine, Landmark, LockKeyhole, Pencil, Receipt } from "lucide-react";
 import { useState } from "react";
-import { ExpenseForm } from "@/components/expenses/expense-dialogs";
+import {
+  ExpenseForm,
+  type ExpenseCategoryOption,
+  type ExpenseProductOption,
+} from "@/components/expenses/expense-dialogs";
 import { Numpad } from "@/components/pos/numpad";
 import { AmountEntry } from "@/components/shared/amount-entry";
 import { Field } from "@/components/shared/field";
@@ -40,7 +44,7 @@ export function CashMovementButton({
   /** Version courte pour la barre du tiroir en caisse. */
   compact?: boolean;
   /** Sortie : permet d'enregistrer une dépense payée avec la caisse. */
-  expense?: { categories: { id: string; name: string }[]; today: string };
+  expense?: { categories: ExpenseCategoryOption[]; products: ExpenseProductOption[]; today: string };
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("movement");
@@ -107,6 +111,7 @@ export function CashMovementButton({
               </DialogHeader>
               <ExpenseForm
                 categories={expense.categories}
+                products={expense.products}
                 today={expense.today}
                 cashierMode
                 registerOpen

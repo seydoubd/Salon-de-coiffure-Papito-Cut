@@ -6,16 +6,19 @@ import {
   appointments,
   auditLogs,
   commissions,
+  customerCards,
   customers,
   employees,
   expenseCategories,
   expenses,
   payments,
+  products,
   saleItems,
   sales,
   salons,
   serviceCategories,
   services,
+  stockMovements,
   users,
   type PaymentMethod,
   type SaleStatus,
@@ -162,6 +165,30 @@ export async function listSales(salonId: string, f: SaleFilters) {
   };
 }
 
+/** Forfaits vendus ou utilisés dans une vente, pour le suivi remis au client. */
+async function saleCards(saleId: string, items: Array<{ customerCardId: string | null }>) {
+  const usedIds = items.map((i) => i.customerCardId).filter((v): v is string => !!v);
+  return db
+    .select({
+      id: customerCards.id,
+      name: customerCards.name,
+      remainingSessions: customerCards.remainingSessions,
+      totalSessions: customerCards.totalSessions,
+      expiresAt: customerCards.expiresAt,
+      shareToken: customerCards.shareToken,
+    })
+    .from(customerCards)
+    .where(
+      and(
+        eq(customerCards.status, "ACTIVE"),
+        usedIds.length
+          ? or(eq(customerCards.saleId, saleId), inArray(customerCards.id, usedIds))
+          : eq(customerCards.saleId, saleId),
+      ),
+    )
+    .orderBy(asc(customerCards.createdAt));
+}
+
 export async function getSaleDetail(salonId: string, saleId: string) {
   const [sale] = await db
     .select({
@@ -197,6 +224,7 @@ export async function getSaleDetail(salonId: string, saleId: string) {
     customerPhone: sale.customerPhone,
     cancelledByName: cancelledBy[0]?.name ?? null,
     items,
+    cards: await saleCards(saleId, items),
     payments: pays.map((p) => ({ ...p.payment, userName: p.userName })),
     history,
   };
@@ -513,7 +541,33 @@ export async function listExpenses(
       .from(expenses)
       .where(where),
   ]);
-  return { rows, total, sum, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  // Achats de marchandise : ce que chaque dépense a fait entrer en stock.
+  const stockRows = rows.length
+    ? await db
+        .select({
+          expenseId: stockMovements.expenseId,
+          productName: products.name,
+          quantity: stockMovements.quantity,
+        })
+        .from(stockMovements)
+        .innerJoin(products, eq(products.id, stockMovements.productId))
+        .where(
+          and(
+            eq(stockMovements.type, "PURCHASE"),
+            inArray(
+              stockMovements.expenseId,
+              rows.map((r) => r.id),
+            ),
+          ),
+        )
+    : [];
+  const withStock = rows.map((r) => ({
+    ...r,
+    stock: stockRows
+      .filter((m) => m.expenseId === r.id)
+      .map((m) => ({ productName: m.productName, quantity: m.quantity })),
+  }));
+  return { rows: withStock, total, sum, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
 /* ─────────────────────────── Rendez-vous ─────────────────────────── */

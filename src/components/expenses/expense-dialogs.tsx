@@ -23,7 +23,15 @@ import {
   type ExpensePaymentMethod,
 } from "@/lib/domain/constants";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES } from "@/lib/validators/expenses";
+import { formatNumber } from "@/lib/format";
 import { createExpenseAction, deleteExpenseAction } from "@/server/actions/expenses";
+
+export type ExpenseCategoryOption = { id: string; name: string; code: string };
+export type ExpenseProductOption = { id: string; name: string; stockQuantity: number };
+
+/** Catégorie des achats de marchandise (reliée au stock). */
+const isProductsCategory = (c: ExpenseCategoryOption | undefined) =>
+  !!c && (c.code === "PRODUCTS" || c.name.toLowerCase() === "produits");
 
 /** Réduit une photo de justificatif (JPEG, 1600 px max) pour l'envoyer rapidement. */
 async function compressImage(file: File): Promise<File> {
@@ -41,11 +49,13 @@ async function compressImage(file: File): Promise<File> {
 
 export function NewExpenseButton({
   categories,
+  products,
   today,
   cashierMode,
   registerOpen,
 }: {
-  categories: { id: string; name: string }[];
+  categories: ExpenseCategoryOption[];
+  products: ExpenseProductOption[];
   today: string;
   /** Caissier : dépense payée en espèces depuis la caisse uniquement. */
   cashierMode: boolean;
@@ -70,6 +80,7 @@ export function NewExpenseButton({
           {open && (
             <ExpenseForm
               categories={categories}
+              products={products}
               today={today}
               cashierMode={cashierMode}
               registerOpen={registerOpen}
@@ -84,12 +95,14 @@ export function NewExpenseButton({
 
 export function ExpenseForm({
   categories,
+  products,
   today,
   cashierMode,
   registerOpen,
   onDone,
 }: {
-  categories: { id: string; name: string }[];
+  categories: ExpenseCategoryOption[];
+  products: ExpenseProductOption[];
   today: string;
   cashierMode: boolean;
   registerOpen: boolean;
@@ -105,6 +118,13 @@ export function ExpenseForm({
   const [fromRegister, setFromRegister] = useState(cashierMode || registerOpen);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [toStock, setToStock] = useState(false);
+  const [productId, setProductId] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const stockable = isProductsCategory(categories.find((c) => c.id === categoryId)) && products.length > 0;
+  const withStock = stockable && toStock;
+  const qty = Number(quantity || 0);
+  const unitCost = qty > 0 ? Math.round(Number(amount || 0) / qty) : 0;
 
   const paidFromRegister = method === "CASH" && (cashierMode || fromRegister);
 
@@ -131,6 +151,10 @@ export function ExpenseForm({
     form.set("description", description);
     form.set("paymentMethod", method);
     form.set("paidFromRegister", String(paidFromRegister));
+    if (withStock) {
+      form.set("stockProductId", productId);
+      form.set("stockQuantity", quantity);
+    }
     if (file) form.set("attachment", file);
     run(() => createExpenseAction(form), {
       success: "Dépense enregistrée",
@@ -180,6 +204,50 @@ export function ExpenseForm({
             </SelectContent>
           </Select>
         </Field>
+        {stockable && (
+          <div className="border-border flex flex-col gap-4 rounded-[10px] border p-4">
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                <span className="block text-sm font-semibold">Ajouter au stock</span>
+                <span className="text-muted-foreground block text-sm">
+                  Marchandise achetée : la quantité entre dans le stock.
+                </span>
+              </span>
+              <Switch checked={toStock} onCheckedChange={setToStock} aria-label="Ajouter au stock" />
+            </label>
+            {toStock && (
+              <div className="grid grid-cols-[1fr_7rem] gap-3">
+                <Field label="Produit" error={errors["stock.productId"]}>
+                  <Select value={productId} onValueChange={setProductId}>
+                    <SelectTrigger aria-label="Produit acheté">
+                      <SelectValue placeholder="Choisir…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {products.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Quantité" htmlFor="x-qty" error={errors["stock.quantity"]}>
+                  <Input
+                    id="x-qty"
+                    inputMode="numeric"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ""))}
+                  />
+                </Field>
+                {unitCost > 0 && (
+                  <p className="text-muted-foreground col-span-2 -mt-1 text-sm">
+                    Soit {formatNumber(unitCost)} FCFA l&apos;unité.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <Field label="Description" htmlFor="x-desc" error={errors.description}>
           <Textarea
             id="x-desc"
@@ -257,7 +325,13 @@ export function ExpenseForm({
           type="submit"
           size="lg"
           className="w-full"
-          disabled={pending || !amount || !categoryId || (cashierMode && !registerOpen)}
+          disabled={
+            pending ||
+            !amount ||
+            !categoryId ||
+            (cashierMode && !registerOpen) ||
+            (withStock && (!productId || qty <= 0))
+          }
         >
           {pending ? "Enregistrement…" : "Enregistrer la dépense"}
         </Button>

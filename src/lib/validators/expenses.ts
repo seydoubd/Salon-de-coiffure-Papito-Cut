@@ -12,6 +12,13 @@ export const expenseSchema = z.object({
 });
 export type ExpenseInput = z.input<typeof expenseSchema>;
 
+/** Achat de marchandise saisi en dépense : la quantité entre aussi en stock. */
+export const expenseStockSchema = z
+  .object({ productId: uuid, quantity: z.number().int().min(1, { error: "Quantité reçue" }).max(100_000) })
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+
 export const payCommissionsSchema = z.object({
   employeeId: uuid,
   from: ymd,

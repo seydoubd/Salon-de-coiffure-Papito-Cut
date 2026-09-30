@@ -54,6 +54,11 @@ export type CartLine = {
   stock?: number;
   commissionable?: boolean;
   customerCardId: string | null;
+  /** Prestation réglée avec le forfait acheté dans ce même panier. */
+  newCardPlanId?: string | null;
+  /** Ligne CARD : conditions du forfait (prestations incluses, nombre de séances). */
+  planServiceIds?: string[];
+  planSessions?: number;
   name: string;
   /** Prix catalogue. */
   listPrice: number;
@@ -85,4 +90,37 @@ export function serviceLine(
 let seq = 0;
 export function newKey() {
   return `l${Date.now().toString(36)}${(seq++).toString(36)}`;
+}
+
+/** Le forfait (ligne CARD) couvre-t-il cette prestation ? */
+export function planCovers(plan: Pick<CartLine, "planServiceIds">, serviceId: string | null): boolean {
+  if (!serviceId) return false;
+  return !plan.planServiceIds?.length || plan.planServiceIds.includes(serviceId);
+}
+
+/**
+ * Garde les prestations « réglées par le forfait acheté » cohérentes avec le panier :
+ * si le forfait est retiré ou n'a plus assez de séances, la prestation repasse au prix normal.
+ */
+export function syncNewCardLines(lines: CartLine[]): CartLine[] {
+  const left = new Map<string, number>();
+  for (const l of lines) if (l.kind === "CARD" && l.cardPlanId) left.set(l.cardPlanId, l.planSessions ?? 0);
+  return lines.map((l) => {
+    if (!l.newCardPlanId) return l;
+    const remaining = left.get(l.newCardPlanId) ?? 0;
+    if (remaining < l.quantity) return { ...l, newCardPlanId: null, unitPrice: l.listPrice };
+    left.set(l.newCardPlanId, remaining - l.quantity);
+    return l;
+  });
+}
+
+/** Première séance comptée d'office : le forfait acheté règle une prestation couverte du panier. */
+export function applyNewPlan(lines: CartLine[], planId: string): CartLine[] {
+  const plan = lines.find((l) => l.kind === "CARD" && l.cardPlanId === planId);
+  if (!plan) return lines;
+  const target = lines.find(
+    (l) => l.kind === "SERVICE" && !l.customerCardId && !l.newCardPlanId && planCovers(plan, l.serviceId),
+  );
+  if (!target) return lines;
+  return syncNewCardLines(lines.map((l) => (l.key === target.key ? { ...l, newCardPlanId: planId, unitPrice: 0 } : l)));
 }

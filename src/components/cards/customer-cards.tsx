@@ -7,6 +7,7 @@ import { CARD_STATE_LABELS, type CardState } from "@/lib/domain/cards";
 import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CustomerCardRow } from "@/server/queries/cards";
+import { AdjustSessionsButton, ShareCardButton } from "./card-actions";
 
 const STATE_BADGE: Record<CardState, "success" | "default" | "warning" | "destructive"> = {
   ACTIVE: "success",
@@ -22,12 +23,20 @@ export function CustomerCards({
   currency,
   customerId,
   canSell,
+  canAdjust,
+  baseUrl,
+  customer,
+  salonName,
 }: {
   cards: CustomerCardRow[];
   tz: string;
   currency: string;
   customerId: string;
   canSell: boolean;
+  canAdjust: boolean;
+  baseUrl: string;
+  customer: { firstName: string; phone: string | null };
+  salonName: string;
 }) {
   if (cards.length === 0) {
     return (
@@ -97,6 +106,32 @@ export function CustomerCards({
                   <span key={i} className={cn("h-2 flex-1 rounded-full", i < used ? "bg-brand" : "bg-muted")} />
                 ))}
               </div>
+              {card.state !== "CANCELLED" && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <ShareCardButton
+                    card={card}
+                    url={`${baseUrl}/carte/${card.shareToken}`}
+                    customerFirstName={customer.firstName}
+                    customerPhone={customer.phone}
+                    salonName={salonName}
+                  />
+                  {canAdjust && <AdjustSessionsButton card={card} />}
+                </div>
+              )}
+              {card.adjustments.length > 0 && (
+                <ul
+                  className="border-border mt-4 flex flex-col gap-1.5 border-t pt-3 text-sm"
+                  data-testid="card-adjustments"
+                >
+                  {card.adjustments.map((a) => (
+                    <li key={a.id} className="text-muted-foreground">
+                      <span className="text-foreground font-semibold">{formatDate(a.createdAt, "d MMM", tz)}</span> ·
+                      Correction {a.previousSessions} → {a.newSessions} : {a.reason}
+                      {a.userName && <span className="italic"> · {a.userName}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {card.uses.length > 0 && (
                 <ul className="border-border mt-4 flex flex-col gap-1.5 border-t pt-3 text-sm">
                   {card.uses.map((u) => (

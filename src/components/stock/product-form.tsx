@@ -40,15 +40,25 @@ export function ProductForm({
       commissionPercent: null,
       isActive: true,
       initialStock: 0,
+      consignment: false,
+      supplierName: "",
+      supplierShareType: "AMOUNT",
+      supplierShareValue: 0,
       ...defaultValues,
     },
   });
   const e = form.formState.errors;
-  const [isActive, salePrice, purchasePrice] = useWatch({
+  const [isActive, salePrice, purchasePrice, consignment, shareType, shareValue] = useWatch({
     control: form.control,
-    name: ["isActive", "salePrice", "purchasePrice"],
+    name: ["isActive", "salePrice", "purchasePrice", "consignment", "supplierShareType", "supplierShareValue"],
   });
-  const margin = Number(salePrice) - Number(purchasePrice);
+  // Dépôt-vente : le « coût » d'une unité est la part reversée au fournisseur.
+  const unitCost = consignment
+    ? shareType === "PERCENT"
+      ? Math.round((Number(salePrice) * Number(shareValue)) / 100)
+      : Number(shareValue)
+    : Number(purchasePrice);
+  const margin = Number(salePrice) - unitCost;
 
   const onSubmit = form.handleSubmit((values) =>
     run(() => saveProductAction(values, productId), {
@@ -94,13 +104,78 @@ export function ProductForm({
         <Field label={`Prix de vente (${currency})`} htmlFor="p-price" error={e.salePrice?.message}>
           <Input id="p-price" type="number" inputMode="numeric" min={0} step={100} {...form.register("salePrice")} />
         </Field>
-        <Field label={`Prix d'achat (${currency})`} htmlFor="p-cost" error={e.purchasePrice?.message}>
-          <Input id="p-cost" type="number" inputMode="numeric" min={0} step={50} {...form.register("purchasePrice")} />
-        </Field>
+        {!consignment && (
+          <Field label={`Prix d'achat (${currency})`} htmlFor="p-cost" error={e.purchasePrice?.message}>
+            <Input
+              id="p-cost"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={50}
+              {...form.register("purchasePrice")}
+            />
+          </Field>
+        )}
       </div>
-      {Number(salePrice) > 0 && Number(purchasePrice) > 0 && (
+      <div className="border-border flex flex-col gap-4 rounded-[10px] border p-4">
+        <label className="flex items-center justify-between gap-4">
+          <span>
+            <span className="block text-sm font-semibold">Dépôt-vente</span>
+            <span className="text-muted-foreground block text-sm">
+              Le fournisseur est payé quand le produit est vendu, pas à la réception.
+            </span>
+          </span>
+          <Switch
+            checked={consignment}
+            onCheckedChange={(v) => form.setValue("consignment", v)}
+            aria-label="Dépôt-vente"
+          />
+        </label>
+        {consignment && (
+          <>
+            <Field label="Fournisseur" htmlFor="p-supplier" error={e.supplierName?.message}>
+              <Input id="p-supplier" placeholder="Nom du fournisseur" {...form.register("supplierName")} />
+            </Field>
+            <div className="grid grid-cols-[1fr_8rem] gap-3">
+              <Field
+                label={shareType === "PERCENT" ? "Part du fournisseur (%)" : `Part du fournisseur (${currency})`}
+                htmlFor="p-share"
+                error={e.supplierShareValue?.message}
+                hint={shareType === "PERCENT" ? "Du prix de vente." : "Par unité vendue."}
+              >
+                <Input
+                  id="p-share"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={shareType === "PERCENT" ? 1 : 50}
+                  {...form.register("supplierShareValue")}
+                />
+              </Field>
+              <Field label="En">
+                <Controller
+                  control={form.control}
+                  name="supplierShareType"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger aria-label="Type de part">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="AMOUNT">{currency}</SelectItem>
+                        <SelectItem value="PERCENT">%</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+            </div>
+          </>
+        )}
+      </div>
+      {Number(salePrice) > 0 && unitCost > 0 && (
         <p className="text-muted-foreground -mt-2 text-sm">
-          Marge par unité :{" "}
+          {consignment ? "Reste au salon par unité :" : "Marge par unité :"}{" "}
           <span className={margin < 0 ? "text-destructive font-bold" : "text-foreground font-bold"}>
             {formatNumber(margin)} {currency}
           </span>

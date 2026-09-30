@@ -9,6 +9,7 @@ import {
   sessionValue,
   sessionsByCard,
 } from "@/lib/domain/cards";
+import { supplierSharePer } from "@/lib/domain/consignment";
 import { computeCommission, resolveCommissionRate, resolveProductCommissionRate } from "@/lib/domain/commissions";
 import { allocateProportionally, applyRate } from "@/lib/domain/money";
 import { cashPortion, settlePayments } from "@/lib/domain/payments";
@@ -30,6 +31,7 @@ import {
   sales,
   serviceCategories,
   services,
+  type CustomerCard,
 } from "@/server/db/schema";
 import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
@@ -104,6 +106,22 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   if (planIds.length && !input.customerId) {
     throw new DomainError("Choisissez le client qui paie le forfait prépayé.");
   }
+  // Première séance réglée avec le forfait acheté dans cette même vente.
+  const newCardUsage = new Map<string, number>();
+  for (const item of input.items) {
+    if (!item.newCardPlanId) continue;
+    const plan = planMap.get(item.newCardPlanId);
+    if (!plan) throw new DomainError("Ajoutez le forfait au panier pour l'utiliser dans cette vente.");
+    if (plan.serviceIds.length && !plan.serviceIds.includes(item.serviceId!)) {
+      throw new DomainError(`Cette prestation n'est pas incluse dans le forfait « ${plan.name} ».`);
+    }
+    newCardUsage.set(plan.id, (newCardUsage.get(plan.id) ?? 0) + item.quantity);
+  }
+  for (const [planId, used] of newCardUsage) {
+    const plan = planMap.get(planId)!;
+    if (used > plan.sessions)
+      throw new DomainError(`Le forfait « ${plan.name} » ne compte que ${plan.sessions} séance(s).`);
+  }
 
   // Cartes utilisées pour régler des prestations : verrouillées le temps de la vente.
   const usage = sessionsByCard(input.items);
@@ -144,6 +162,10 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
           commissionRate: products.commissionRate,
           isActive: products.isActive,
           categoryName: productCategories.name,
+          consignment: products.consignment,
+          supplierId: products.supplierId,
+          supplierShareAmount: products.supplierShareAmount,
+          supplierShareRate: products.supplierShareRate,
         })
         .from(products)
         .leftJoin(productCategories, eq(productCategories.id, products.categoryId))
@@ -182,10 +204,11 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     const service = item.serviceId ? serviceMap.get(item.serviceId)! : null;
     const plan = item.cardPlanId ? planMap.get(item.cardPlanId)! : null;
     const card = item.customerCardId ? cardMap.get(item.customerCardId)! : null;
+    const newPlan = item.newCardPlanId ? planMap.get(item.newCardPlanId)! : null;
     const product = item.productId ? productMap.get(item.productId)! : null;
     // Une prestation réglée par carte est facturée 0 : la carte a été payée à l'achat.
-    const unitPrice = plan ? plan.price : product ? product.salePrice! : card ? 0 : service!.price;
-    return { ...item, service, plan, card, product, unitPrice };
+    const unitPrice = plan ? plan.price : product ? product.salePrice! : card || newPlan ? 0 : service!.price;
+    return { ...item, service, plan, card, newPlan, product, unitPrice };
   });
   const totals = computeCart(
     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
@@ -194,6 +217,17 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   const travelFee = input.home?.travelFee ?? 0;
   const total = totals.total + travelFee;
   const settled = settlePayments(total, input.payments);
+
+  // Valeur d'une séance des forfaits vendus ici (prix payé de la première carte ÷ séances).
+  const newPlanSessionValue = new Map<string, number>();
+  lines.forEach((l, i) => {
+    if (!l.plan || newPlanSessionValue.has(l.plan.id)) return;
+    const [first] = allocateProportionally(
+      totals.lines[i].lineTotal,
+      Array.from({ length: l.quantity }, () => 1),
+    );
+    newPlanSessionValue.set(l.plan.id, sessionValue(first, l.plan.sessions));
+  });
 
   const number = await nextCounter(ctx, "sale");
   const [sale] = await ctx.db
@@ -244,11 +278,15 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     const employee = l.employeeId ? employeeMap.get(l.employeeId)! : null;
     if (l.product) {
       const rate = resolveProductCommissionRate(employee, l.product.commissionRate);
+      // Dépôt-vente : la part du fournisseur tient lieu de coût d'achat.
+      const share = l.product.consignment ? supplierSharePer(l.product, l.unitPrice) : null;
       return {
         ...common,
         itemType: "PRODUCT" as const,
         productId: l.product.id,
-        unitCost: l.product.purchasePrice,
+        unitCost: share ?? l.product.purchasePrice,
+        supplierId: share !== null ? l.product.supplierId : null,
+        supplierShare: share !== null ? share * l.quantity : null,
         name: l.product.name,
         categoryName: l.product.categoryName,
         employeeId: employee?.id ?? null,
@@ -259,7 +297,11 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       };
     }
     const rate = resolveCommissionRate(employee, l.service!.commissionRate);
-    const base = l.card ? sessionValue(l.card.pricePaid, l.card.totalSessions) * l.quantity : t.lineTotal;
+    const base = l.card
+      ? sessionValue(l.card.pricePaid, l.card.totalSessions) * l.quantity
+      : l.newPlan
+        ? newPlanSessionValue.get(l.newPlan.id)! * l.quantity
+        : t.lineTotal;
     return {
       ...common,
       serviceId: l.service!.id,
@@ -278,6 +320,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   await applySaleStock(ctx, sale.id, insertedItems, opts);
 
   // Cartes vendues : une carte par unité, prix payé réparti si plusieurs.
+  const firstCardByPlan = new Map<string, CustomerCard>();
   for (const [i, it] of insertedItems.entries()) {
     const plan = lines[i].plan;
     if (!plan) continue;
@@ -285,23 +328,36 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       it.lineTotal,
       Array.from({ length: it.quantity }, () => 1),
     );
-    await ctx.db.insert(customerCards).values(
-      shares.map((pricePaid) => ({
-        salonId: ctx.salonId,
-        customerId: input.customerId!,
-        planId: plan.id,
-        name: plan.name,
-        pricePaid,
-        totalSessions: plan.sessions,
-        remainingSessions: plan.sessions,
-        serviceIds: plan.serviceIds,
-        saleId: sale.id,
-        saleItemId: it.id,
-        purchasedAt: at,
-        expiresAt: computeExpiry(at, plan.validityDays),
-        ...stamp,
-      })),
-    );
+    const created = await ctx.db
+      .insert(customerCards)
+      .values(
+        shares.map((pricePaid) => ({
+          salonId: ctx.salonId,
+          customerId: input.customerId!,
+          planId: plan.id,
+          name: plan.name,
+          pricePaid,
+          totalSessions: plan.sessions,
+          remainingSessions: plan.sessions,
+          serviceIds: plan.serviceIds,
+          saleId: sale.id,
+          saleItemId: it.id,
+          purchasedAt: at,
+          expiresAt: computeExpiry(at, plan.validityDays),
+          ...stamp,
+        })),
+      )
+      .returning();
+    if (!firstCardByPlan.has(plan.id)) firstCardByPlan.set(plan.id, created[0]);
+  }
+  // Prestations réglées avec le forfait tout juste acheté : rattachées à la nouvelle carte.
+  for (const [i, it] of insertedItems.entries()) {
+    const newPlan = lines[i].newPlan;
+    if (!newPlan) continue;
+    const card = firstCardByPlan.get(newPlan.id)!;
+    await ctx.db.update(saleItems).set({ customerCardId: card.id }).where(eq(saleItems.id, it.id));
+    it.customerCardId = card.id;
+    lines[i].card = card;
   }
 
   // Séances consommées.

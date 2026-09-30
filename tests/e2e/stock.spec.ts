@@ -17,15 +17,17 @@ test("stock : produit créé, réception, vente en caisse et mouvement tracé", 
   await dialog.getByTestId("save-product").click();
   await expect(row().getByTestId("stock-qty")).toHaveText("4");
 
-  // Réception de 6 unités, sans dépense.
+  // Réception de 6 unités : la dépense est créée d'office.
   await row()
     .getByRole("button", { name: `Réception de ${name}` })
     .click();
   const reception = page.getByRole("dialog");
   await reception.getByLabel("Quantité reçue").fill("6");
-  await reception.getByLabel("Enregistrer en dépense").click();
+  await expect(reception.getByTestId("reception-expense-note")).toContainText("Dépenses (Produits)");
   await reception.getByTestId("save-reception").click();
   await expect(row().getByTestId("stock-qty")).toHaveText("10");
+  await page.goto("/depenses");
+  await expect(page.getByTestId("expense-stock").filter({ hasText: name })).toBeVisible();
 
   // Vente en caisse, onglet Produits.
   await page.goto("/caisse");
@@ -41,6 +43,7 @@ test("stock : produit créé, réception, vente en caisse et mouvement tracé", 
 
   await page.goto("/stock");
   await expect(row().getByTestId("stock-qty")).toHaveText("9");
+  await expect(page.getByTestId("low-count")).toBeVisible();
   await page.getByRole("tab", { name: "Mouvements" }).click();
   await expect(page.getByTestId("movement-list").locator("li", { hasText: name }).first()).toContainText("Vente");
 });
