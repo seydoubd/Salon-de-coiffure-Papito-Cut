@@ -1,6 +1,6 @@
 "use server";
 import type { CreateTicketInput } from "@/lib/validators/queue";
-import { callNext, createTicket, setTicketStatus, startTicket } from "@/server/services/queue";
+import { createTicket, setTicketStatus, startTicket } from "@/server/services/queue";
 import { runAction } from "./run";
 
 const revalidate = ["/file-attente"];
@@ -16,18 +16,7 @@ export async function createTicketAction(input: CreateTicketInput) {
   );
 }
 
-export async function callNextAction(employeeId: string) {
-  return runAction(
-    "queue.manage",
-    async (ctx) => {
-      const t = await callNext(ctx, employeeId);
-      return { id: t.id, number: t.number };
-    },
-    { revalidate },
-  );
-}
-
-export async function startTicketAction(id: string, employeeId: string) {
+export async function startTicketAction(id: string, employeeId: string | null) {
   return runAction(
     "queue.manage",
     async (ctx) => {

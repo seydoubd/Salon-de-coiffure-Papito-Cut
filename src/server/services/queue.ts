@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { toYmd } from "@/lib/domain/dates";
 import type { QueueStatus } from "@/lib/domain/constants";
 import { createTicketSchema, type CreateTicketInput } from "@/lib/validators/queue";
@@ -46,44 +46,19 @@ export async function createTicket(ctx: ServiceContext, raw: CreateTicketInput, 
   return row;
 }
 
-/** Le coiffeur appelle le prochain client : son client demandé en priorité, sinon le premier sans préférence. */
-export async function callNext(ctx: ServiceContext, employeeId: string, opts: EffectiveAt = {}) {
-  await assertEmployee(ctx, employeeId);
-  const day = queueDay(ctx, opts.at);
-  const [next] = await ctx.db
-    .select()
-    .from(queueTickets)
-    .where(
-      and(
-        eq(queueTickets.salonId, ctx.salonId),
-        eq(queueTickets.day, day),
-        eq(queueTickets.status, "WAITING"),
-        or(isNull(queueTickets.preferredEmployeeId), eq(queueTickets.preferredEmployeeId, employeeId)),
-      ),
-    )
-    .orderBy(
-      sql`case when ${queueTickets.preferredEmployeeId} = ${employeeId} then 0 else 1 end`,
-      asc(queueTickets.number),
-    )
-    .limit(1)
-    .for("update", { skipLocked: true });
-  if (!next) throw new DomainError("Personne n'attend pour ce coiffeur.");
-  return start(ctx, next.id, employeeId, opts);
-}
-
-/** Prise en charge d'un ticket précis par un coiffeur. */
-export async function startTicket(ctx: ServiceContext, id: string, employeeId: string, opts: EffectiveAt = {}) {
-  await assertEmployee(ctx, employeeId);
+/**
+ * La caissière passe un ticket « en cours », avec ou sans coiffeur précis.
+ * Sans choix, le coiffeur demandé à l'arrivée est repris.
+ */
+export async function startTicket(ctx: ServiceContext, id: string, employeeId: string | null, opts: EffectiveAt = {}) {
   const ticket = await getTicket(ctx, id);
   if (ticket.status !== "WAITING") throw new DomainError("Ce ticket n'est plus en attente.");
-  return start(ctx, id, employeeId, opts);
-}
-
-async function start(ctx: ServiceContext, id: string, employeeId: string, opts: EffectiveAt) {
+  const assigned = employeeId ?? ticket.preferredEmployeeId;
+  if (assigned) await assertEmployee(ctx, assigned);
   const at = opts.at ?? new Date();
   const [row] = await ctx.db
     .update(queueTickets)
-    .set({ status: "IN_PROGRESS", employeeId, calledAt: at, updatedAt: at })
+    .set({ status: "IN_PROGRESS", employeeId: assigned, calledAt: at, updatedAt: at })
     .where(and(eq(queueTickets.id, id), eq(queueTickets.salonId, ctx.salonId)))
     .returning();
   return row;

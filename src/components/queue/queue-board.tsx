@@ -1,5 +1,5 @@
 "use client";
-import { Check, Megaphone, MonitorPlay, Plus, Printer, ShoppingBag, Undo2, UserX } from "lucide-react";
+import { Check, Play, Plus, Printer, ShoppingBag, Undo2, UserX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -30,7 +30,7 @@ import { useServerAction } from "@/hooks/use-server-action";
 import { QUEUE_STATUS_LABELS } from "@/lib/domain/constants";
 import { formatWait } from "@/lib/domain/queue";
 import { cn } from "@/lib/utils";
-import { callNextAction, createTicketAction, setTicketStatusAction, startTicketAction } from "@/server/actions/queue";
+import { createTicketAction, setTicketStatusAction, startTicketAction } from "@/server/actions/queue";
 
 export type QueueTicket = {
   id: string;
@@ -50,7 +50,7 @@ export type QueueBarber = { id: string; firstName: string; color: string };
 
 const NONE = "none";
 
-/** Accueil des jours d'affluence : tickets numérotés, appel par coiffeur, encaissement. */
+/** Accueil des jours d'affluence, tenu par la caisse : tickets numérotés, suivi, encaissement. */
 export function QueueBoard({
   tickets,
   barbers,
@@ -81,18 +81,11 @@ export function QueueBoard({
       <PageHeader
         kicker="Jours d'affluence"
         title="File d'attente"
-        description="Donnez un numéro à chaque client, puis appelez-le quand un coiffeur se libère."
+        description="Donnez un numéro à chaque client, puis passez-le en cours quand son tour arrive."
         actions={
-          <>
-            <Button asChild variant="outline">
-              <Link href="/affichage-file" target="_blank">
-                <MonitorPlay /> Écran d&apos;affichage
-              </Link>
-            </Button>
-            <Button variant="brand" size="lg" onClick={() => setNewOpen(true)} data-testid="new-ticket">
-              <Plus /> Nouveau ticket
-            </Button>
-          </>
+          <Button variant="brand" size="lg" onClick={() => setNewOpen(true)} data-testid="new-ticket">
+            <Plus /> Nouveau ticket
+          </Button>
         }
       />
 
@@ -102,72 +95,57 @@ export function QueueBoard({
         <Stat label="Servis" value={tickets.filter((t) => t.status === "DONE").length} />
       </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="kicker">Coiffeurs</h2>
-        {barbers.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Ajoutez vos coiffeurs pour appeler les clients.</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {barbers.map((b) => {
-              const current = inProgress.filter((t) => t.employeeId === b.id);
-              const forHim = waiting.filter((t) => !t.preferredEmployeeId || t.preferredEmployeeId === b.id).length;
-              return (
-                <Card key={b.id} className="flex flex-col gap-3 p-4" data-testid={`barber-${b.firstName}`}>
-                  <div className="flex items-center gap-2">
-                    <span className="size-3 rounded-full" style={{ background: b.color }} aria-hidden />
-                    <span className="font-extrabold">{b.firstName}</span>
-                    <span className="text-muted-foreground ml-auto text-xs">{forHim} en attente pour lui</span>
+      {inProgress.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">En cours</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-border divide-y" data-testid="in-progress-list">
+              {inProgress.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center gap-3 py-3" data-testid="current-ticket">
+                  <span className="tabular w-12 text-3xl font-black">{t.number}</span>
+                  <div className="min-w-[12rem] flex-1">
+                    <div className="truncate font-semibold">
+                      {t.customerName ?? "Client"}
+                      {t.serviceName && <span className="text-muted-foreground font-normal"> · {t.serviceName}</span>}
+                    </div>
+                    <div className="text-muted-foreground text-xs">
+                      {t.employeeName ? `Avec ${t.employeeName}` : "Coiffeur non précisé"}
+                    </div>
                   </div>
-                  {current.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">Libre</p>
-                  ) : (
-                    current.map((t) => (
-                      <div
-                        key={t.id}
-                        className="bg-muted/60 flex flex-col gap-2 rounded-[10px] p-3"
-                        data-testid="current-ticket"
-                      >
-                        <div className="flex items-baseline gap-2">
-                          <span className="tabular text-2xl font-black">{t.number}</span>
-                          <span className="min-w-0 truncate text-sm font-semibold">
-                            {t.customerName ?? "Client"}
-                            {t.serviceName && <span className="text-muted-foreground"> · {t.serviceName}</span>}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {canCheckout && (
-                            <Button asChild size="sm" variant="brand">
-                              <Link href={`/caisse?ticket=${t.id}`}>
-                                <ShoppingBag /> Encaisser
-                              </Link>
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() => run(() => setTicketStatusAction(t.id, "DONE"), { success: "Terminé" })}
-                          >
-                            <Check /> Terminé
-                          </Button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                  <Button
-                    variant={current.length === 0 ? "default" : "outline"}
-                    disabled={pending || forHim === 0}
-                    onClick={() => run(() => callNextAction(b.id))}
-                    data-testid={`call-next-${b.firstName}`}
-                  >
-                    <Megaphone /> Appeler le suivant
-                  </Button>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                  <div className="ml-auto flex flex-wrap gap-2">
+                    {canCheckout && (
+                      <Button asChild size="sm" variant="brand">
+                        <Link href={`/caisse?ticket=${t.id}`}>
+                          <ShoppingBag /> Encaisser
+                        </Link>
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => run(() => setTicketStatusAction(t.id, "DONE"), { success: "Terminé" })}
+                    >
+                      <Check /> Terminé
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      disabled={pending}
+                      aria-label={`Remettre le ${t.number} en attente`}
+                      onClick={() => run(() => setTicketStatusAction(t.id, "WAITING"))}
+                    >
+                      <Undo2 />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -191,7 +169,7 @@ export function QueueBoard({
                       {t.serviceName && <span className="text-muted-foreground font-normal"> · {t.serviceName}</span>}
                     </div>
                     <div className="text-muted-foreground text-xs">
-                      {t.preferredName ? `Veut ${t.preferredName}` : "Premier disponible"} ·{" "}
+                      {t.preferredName ? `Veut ${t.preferredName}` : "Sans préférence"} ·{" "}
                       {i === 0 ? "prochain" : `${i} avant lui`}
                       {t.waitMinutes !== null && <> · attente {formatWait(t.waitMinutes)}</>}
                     </div>
@@ -199,16 +177,21 @@ export function QueueBoard({
                   <div className="ml-auto flex gap-1">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button size="sm" variant="outline" disabled={pending || barbers.length === 0}>
-                          <Megaphone /> Prendre
+                        <Button size="sm" variant="outline" disabled={pending} data-testid="start-ticket">
+                          <Play /> En cours
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {barbers.map((b) => (
-                          <DropdownMenuItem key={b.id} onSelect={() => run(() => startTicketAction(t.id, b.id))}>
-                            {b.firstName}
-                          </DropdownMenuItem>
-                        ))}
+                        <DropdownMenuItem onSelect={() => run(() => startTicketAction(t.id, null))}>
+                          {t.preferredName ? `Avec ${t.preferredName} (demandé)` : "Sans coiffeur précis"}
+                        </DropdownMenuItem>
+                        {barbers
+                          .filter((b) => b.id !== t.preferredEmployeeId)
+                          .map((b) => (
+                            <DropdownMenuItem key={b.id} onSelect={() => run(() => startTicketAction(t.id, b.id))}>
+                              Avec {b.firstName}
+                            </DropdownMenuItem>
+                          ))}
                       </DropdownMenuContent>
                     </DropdownMenu>
                     <Button asChild size="icon-sm" variant="ghost" aria-label={`Imprimer le ticket ${t.number}`}>
@@ -387,7 +370,7 @@ function NewTicketDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>Premier disponible</SelectItem>
+                    <SelectItem value={NONE}>Sans préférence</SelectItem>
                     {barbers.map((b) => (
                       <SelectItem key={b.id} value={b.id}>
                         {b.firstName}

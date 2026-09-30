@@ -161,7 +161,7 @@ export function buildQueueTicket({ width, salon, ticket, ahead, waitLabel }: Que
   ];
   if (ticket.customerName) lines.push({ kind: "row", left: "Client", right: ticket.customerName });
   if (ticket.serviceName) lines.push({ kind: "row", left: "Prestation", right: ticket.serviceName });
-  lines.push({ kind: "row", left: "Coiffeur", right: ticket.preferredName ?? "Premier disponible" });
+  lines.push({ kind: "row", left: "Coiffeur", right: ticket.preferredName ?? "Sans préférence" });
   lines.push({ kind: "row", left: "Avant vous", right: ahead === 0 ? "personne" : `${ahead} pers.` });
   if (waitLabel) lines.push({ kind: "row", left: "Attente estimée", right: waitLabel });
   lines.push(

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ensureRegisterOpen, isMobile, login } from "./helpers";
 
-test("jour d'affluence : ticket, appel du suivant, encaissement depuis la file", async ({ page }) => {
+test("jour d'affluence : ticket, suivi par la caisse, encaissement depuis la file", async ({ page }) => {
   await login(page, "caisse@salon.demo");
   await page.goto("/caisse");
   await ensureRegisterOpen(page);
@@ -32,19 +32,14 @@ test("jour d'affluence : ticket, appel du suivant, encaissement depuis la file",
   await expect(ticketPage.locator(".receipt")).toContainText("VOTRE NUMÉRO");
   await ticketPage.close();
 
-  // Awa appelle le suivant : son client demandé passe en cours.
-  await page.getByTestId("call-next-Awa").click();
-  const awa = page.getByTestId("barber-Awa");
-  await expect(awa).toContainText(name);
-
-  // L'écran d'affichage montre le numéro appelé.
-  const screen = await page.context().newPage();
-  await screen.goto("/affichage-file");
-  await expect(screen.getByTestId("display-number")).toHaveText(String(number));
-  await screen.close();
+  // La caissière passe le client en cours, avec le coiffeur qu'il a demandé.
+  await page.getByTestId("waiting-list").locator("li", { hasText: name }).getByTestId("start-ticket").click();
+  await page.getByRole("menuitem", { name: "Avec Awa (demandé)" }).click();
+  const current = page.getByTestId("current-ticket").filter({ hasText: name });
+  await expect(current).toContainText("Avec Awa");
 
   // Encaisser : la caisse s'ouvre avec la prestation et le coiffeur.
-  await awa.getByTestId("current-ticket").filter({ hasText: name }).getByRole("link", { name: "Encaisser" }).click();
+  await current.getByRole("link", { name: "Encaisser" }).click();
   await page.waitForURL(/\/caisse/);
   if (isMobile(page)) await page.getByTestId("mobile-cart").click();
   await expect(page.locator("[data-testid=cart-line]:visible")).toContainText("Brushing");

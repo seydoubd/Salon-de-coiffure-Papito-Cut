@@ -81,7 +81,6 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: Permission[
   { prefix: "/ventes", permissions: ["sales.view", "sales.viewOwn"] },
   { prefix: "/rendez-vous", permissions: ["appointments.view", "appointments.viewOwn"] },
   { prefix: "/file-attente", permissions: ["queue.manage"] },
-  { prefix: "/affichage-file", permissions: ["queue.manage"] },
   { prefix: "/ticket-file", permissions: ["queue.manage"] },
   { prefix: "/clients", permissions: ["customers.view"] },
   { prefix: "/coiffeurs", permissions: ["employees.view"] },

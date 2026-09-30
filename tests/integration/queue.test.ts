@@ -3,7 +3,7 @@ import { toYmd } from "@/lib/domain/dates";
 import { listQueue } from "@/server/queries/queue";
 import { openRegister } from "@/server/services/cash";
 import { DomainError } from "@/server/services/context";
-import { callNext, createTicket, getTicket, setTicketStatus, startTicket } from "@/server/services/queue";
+import { createTicket, getTicket, setTicketStatus, startTicket } from "@/server/services/queue";
 import { createSale } from "@/server/services/sales";
 import { db } from "@/server/db";
 import { createFixture, inTx, resetDatabase } from "./helpers";
@@ -35,14 +35,14 @@ describe("file d'attente", () => {
     expect(next.day).toBe(toYmd(tomorrow, tz));
   });
 
-  it("le coiffeur appelle d'abord son client demandé, sinon le premier sans préférence", async () => {
-    const fatou = await inTx(f.cashierCtx, (ctx) => callNext(ctx, f.employees.fatou.id));
-    expect(fatou.number).toBe(2);
-    const awa = await inTx(f.cashierCtx, (ctx) => callNext(ctx, f.employees.awa.id));
-    expect(awa.number).toBe(1);
-    // Le ticket 3 est pris par Mariama ; plus personne n'attend.
-    await inTx(f.cashierCtx, (ctx) => startTicket(ctx, ids[2], f.employees.mariama.id));
-    await expect(inTx(f.cashierCtx, (ctx) => callNext(ctx, f.employees.awa.id))).rejects.toThrow(DomainError);
+  it("la caissière passe un ticket en cours, avec le coiffeur demandé, un autre ou aucun", async () => {
+    const withPreferred = await inTx(f.cashierCtx, (ctx) => startTicket(ctx, ids[1], null));
+    expect(withPreferred.employeeId).toBe(f.employees.fatou.id);
+    const chosen = await inTx(f.cashierCtx, (ctx) => startTicket(ctx, ids[0], f.employees.awa.id));
+    expect(chosen.employeeId).toBe(f.employees.awa.id);
+    const nobody = await inTx(f.cashierCtx, (ctx) => startTicket(ctx, ids[2], null));
+    expect(nobody.employeeId).toBeNull();
+    await expect(inTx(f.cashierCtx, (ctx) => startTicket(ctx, ids[2], null))).rejects.toThrow(DomainError);
 
     const queue = await listQueue(f.salon.id, toYmd(new Date(), tz));
     expect(queue.tickets.filter((t) => t.status === "IN_PROGRESS")).toHaveLength(3);
