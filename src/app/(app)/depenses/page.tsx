@@ -68,7 +68,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
       <PeriodFilter value={p.period} from={p.from} to={p.to} />
 
       {seeAll && current && previous && (
-        <div className="grid gap-4 md:grid-cols-[1fr_1fr_1.4fr]">
+        <div className="grid gap-4 md:grid-cols-[1fr_1fr_1.4fr] md:items-start">
           <StatCard
             label="Total des dépenses"
             value={<Money amount={current.expenses} currency={salon.currency} />}

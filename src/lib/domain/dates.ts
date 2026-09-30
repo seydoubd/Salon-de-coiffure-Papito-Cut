@@ -145,3 +145,11 @@ export function weekdayKey(ymd: string): "mon" | "tue" | "wed" | "thu" | "fri" |
 }
 
 export { endOfDay };
+
+/** Les N derniers mois calendaires (mois courant inclus) : intervalle et clés "yyyy-MM". */
+export function lastMonths(count: number, tz: string, now?: Date): { range: DateRange; months: string[] } {
+  const current = startOfMonth(startOfDay(nowInTz(tz, now)));
+  const first = addMonths(current, -(count - 1));
+  const months = Array.from({ length: count }, (_, i) => format(addMonths(first, i), "yyyy-MM"));
+  return { range: plain({ start: first, end: addMonths(current, 1) }), months };
+}
