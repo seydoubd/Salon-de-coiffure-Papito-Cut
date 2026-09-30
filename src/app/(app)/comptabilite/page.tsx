@@ -49,7 +49,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
   const sumExpenses = (rows: { amount: number }[]) => rows.reduce((a, r) => a + r.amount, 0);
   const statement = buildIncomeStatement({ ...income, expenses: sumExpenses(byCategory) });
   const previous = buildIncomeStatement({ ...previousIncome, expenses: sumExpenses(prevByCategory) });
-  const treasury = buildTreasury(payIn, payOut.map((r) => ({ method: r.method, amount: r.amount })));
+  const treasury = buildTreasury(
+    payIn,
+    payOut.map((r) => ({ method: r.method, amount: r.amount })),
+  );
   const months = mergeMonthly(evolution.months, monthly.revenue, monthly.expenses).map((m) => {
     const date = new Date(`${m.month}-15T12:00:00Z`);
     return { ...m, label: formatDate(date, "MMM", "UTC"), fullLabel: formatDate(date, "MMMM yyyy", "UTC") };
@@ -78,7 +81,9 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
         <StatCard
           label="Dépenses"
           value={<Money amount={statement.expenses} currency={currency} />}
-          hint={<Trend current={statement.expenses} previous={previous.expenses} invert label="vs période précédente" />}
+          hint={
+            <Trend current={statement.expenses} previous={previous.expenses} invert label="vs période précédente" />
+          }
         />
         <StatCard
           label="Résultat estimé"
@@ -90,8 +95,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
             />
           }
           hint={
-            <span className="text-sm text-muted-foreground">
-              {statement.marginBps === null ? "Aucun chiffre d'affaires" : `Marge ${formatPercentBps(statement.marginBps)}`}
+            <span className="text-muted-foreground text-sm">
+              {statement.marginBps === null
+                ? "Aucun chiffre d'affaires"
+                : `Marge ${formatPercentBps(statement.marginBps)}`}
             </span>
           }
         />
@@ -109,13 +116,25 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
             <Line label="Remboursements" amount={-statement.refunds} currency={currency} muted />
             <Line label="Chiffre d'affaires net" amount={statement.netRevenue} currency={currency} total />
             {byCategory.map((c) => (
-              <Line key={c.code} label={c.category} sub={`${formatNumber(c.count)} dépense(s)`} amount={-c.amount} currency={currency} muted />
+              <Line
+                key={c.code}
+                label={c.category}
+                sub={`${formatNumber(c.count)} dépense(s)`}
+                amount={-c.amount}
+                currency={currency}
+                muted
+              />
             ))}
             {!byCategory.length && <Line label="Dépenses" amount={0} currency={currency} muted />}
             <Line label="Résultat après dépenses" amount={statement.operatingResult} currency={currency} total />
-            <Line label="Commissions dues non payées" amount={-statement.pendingCommissions} currency={currency} muted />
+            <Line
+              label="Commissions dues non payées"
+              amount={-statement.pendingCommissions}
+              currency={currency}
+              muted
+            />
             <Line label="Résultat estimé" amount={statement.estimatedResult} currency={currency} total strong />
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="text-muted-foreground mt-3 text-sm">
               Les commissions déjà payées aux coiffeurs figurent dans les dépenses (catégorie Salaires).
             </p>
           </CardContent>
@@ -125,7 +144,7 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Landmark className="size-[18px] text-faint" /> Trésorerie par moyen de paiement
+                <Landmark className="text-faint size-[18px]" /> Trésorerie par moyen de paiement
               </CardTitle>
               <CardDescription>Encaissements nets des remboursements, moins les dépenses payées.</CardDescription>
             </CardHeader>
@@ -144,8 +163,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                     {treasury.rows.map((r) => (
                       <TableRow key={r.method}>
                         <TableCell className="font-semibold">{EXPENSE_PAYMENT_METHOD_LABELS[r.method]}</TableCell>
-                        <TableCell className="tabular whitespace-nowrap text-right">{formatNumber(r.inflow)}</TableCell>
-                        <TableCell className="tabular whitespace-nowrap text-right">{formatNumber(r.outflow)}</TableCell>
+                        <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.inflow)}</TableCell>
+                        <TableCell className="tabular text-right whitespace-nowrap">
+                          {formatNumber(r.outflow)}
+                        </TableCell>
                         <TableCell className={cn("tabular text-right font-bold", r.balance < 0 && "text-destructive")}>
                           {formatNumber(r.balance)}
                         </TableCell>
@@ -155,8 +176,12 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                   <TableFooter>
                     <TableRow>
                       <TableCell>Total ({currency})</TableCell>
-                      <TableCell className="tabular whitespace-nowrap text-right">{formatNumber(treasury.inflow)}</TableCell>
-                      <TableCell className="tabular whitespace-nowrap text-right">{formatNumber(treasury.outflow)}</TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">
+                        {formatNumber(treasury.inflow)}
+                      </TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">
+                        {formatNumber(treasury.outflow)}
+                      </TableCell>
                       <TableCell className={cn("tabular text-right", treasury.balance < 0 && "text-destructive")}>
                         {formatNumber(treasury.balance)}
                       </TableCell>
@@ -164,7 +189,7 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                   </TableFooter>
                 </Table>
               ) : (
-                <p className="py-6 text-center text-sm text-muted-foreground">Aucun mouvement sur la période.</p>
+                <p className="text-muted-foreground py-6 text-center text-sm">Aucun mouvement sur la période.</p>
               )}
             </CardContent>
           </Card>
@@ -172,9 +197,11 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <TicketCheck className="size-[18px] text-faint" /> Forfaits prépayés
+                <TicketCheck className="text-faint size-[18px]" /> Forfaits prépayés
               </CardTitle>
-              <CardDescription>Les forfaits comptent dans le chiffre d&apos;affaires le jour où ils sont payés.</CardDescription>
+              <CardDescription>
+                Les forfaits comptent dans le chiffre d&apos;affaires le jour où ils sont payés.
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-4 text-[15px]">
               <div>
@@ -182,19 +209,21 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                 <div className="mt-1.5">
                   <Money amount={cards.sold.revenue} currency={currency} />
                 </div>
-                <div className="text-sm text-muted-foreground">{formatNumber(cards.sold.count)} forfait(s)</div>
+                <div className="text-muted-foreground text-sm">{formatNumber(cards.sold.count)} forfait(s)</div>
               </div>
               <div>
                 <div className="kicker-muted">Séances encore dues</div>
                 <div className="mt-1.5">
                   <Money amount={cards.outstanding.value} currency={currency} />
                 </div>
-                <div className="text-sm text-muted-foreground">
-                  {formatNumber(cards.outstanding.sessions)} séance(s), {formatNumber(cards.outstanding.cards)} cliente(s)
+                <div className="text-muted-foreground text-sm">
+                  {formatNumber(cards.outstanding.sessions)} séance(s), {formatNumber(cards.outstanding.cards)}{" "}
+                  cliente(s)
                 </div>
               </div>
-              <p className="col-span-2 text-sm text-muted-foreground">
-                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clientes, pas une recette à venir.
+              <p className="text-muted-foreground col-span-2 text-sm">
+                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clientes, pas une recette
+                à venir.
               </p>
             </CardContent>
           </Card>
@@ -213,7 +242,7 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
         <CardContent className="flex flex-col gap-5">
           <IncomeExpenseChart data={months} currency={currency} />
           <details className="group">
-            <summary className="cursor-pointer text-sm font-semibold text-muted-foreground">Voir le tableau</summary>
+            <summary className="text-muted-foreground cursor-pointer text-sm font-semibold">Voir le tableau</summary>
             <Table className="mt-3">
               <TableHeader>
                 <TableRow>
@@ -227,8 +256,8 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                 {[...months].reverse().map((m) => (
                   <TableRow key={m.month}>
                     <TableCell className="font-semibold capitalize">{m.fullLabel}</TableCell>
-                    <TableCell className="tabular whitespace-nowrap text-right">{formatNumber(m.revenue)}</TableCell>
-                    <TableCell className="tabular whitespace-nowrap text-right">{formatNumber(m.expenses)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(m.revenue)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(m.expenses)}</TableCell>
                     <TableCell className={cn("tabular text-right font-bold", m.result < 0 && "text-destructive")}>
                       {formatNumber(m.result)}
                     </TableCell>
@@ -240,12 +269,12 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
         </CardContent>
       </Card>
 
-      <div className="flex gap-3 rounded-asym border border-border bg-muted/60 p-4 text-sm text-muted-foreground">
+      <div className="rounded-asym border-border bg-muted/60 text-muted-foreground flex gap-3 border p-4 text-sm">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          Comptabilité de gestion interne, calculée automatiquement à partir des ventes et des dépenses. Elle ne remplace pas
-          une comptabilité certifiée ni les déclarations fiscales. Les exports détaillés sont dans{" "}
-          <Link href="/rapports" className="font-semibold text-foreground underline underline-offset-2">
+          Comptabilité de gestion interne, calculée automatiquement à partir des ventes et des dépenses. Elle ne
+          remplace pas une comptabilité certifiée ni les déclarations fiscales. Les exports détaillés sont dans{" "}
+          <Link href="/rapports" className="text-foreground font-semibold underline underline-offset-2">
             Rapports
           </Link>
           .
@@ -276,9 +305,9 @@ function Line({
     <div
       className={cn(
         "flex items-baseline justify-between gap-3 py-2",
-        total && "border-t border-border font-bold",
+        total && "border-border border-t font-bold",
         strong && "text-lg",
-        muted && "pl-3 text-muted-foreground",
+        muted && "text-muted-foreground pl-3",
       )}
     >
       <span className="min-w-0">

@@ -17,10 +17,18 @@ function compact(v: number) {
 }
 
 /** CA et dépenses par mois, sur un seul axe (même unité). */
-export function IncomeExpenseChart({ data, currency = "FCFA", height = 260 }: { data: MonthlyPoint[]; currency?: string; height?: number }) {
+export function IncomeExpenseChart({
+  data,
+  currency = "FCFA",
+  height = 260,
+}: {
+  data: MonthlyPoint[];
+  currency?: string;
+  height?: number;
+}) {
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-4 text-sm text-muted-foreground">
+      <div className="text-muted-foreground mb-3 flex flex-wrap gap-4 text-sm">
         {SERIES.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-2 font-semibold">
             <span className="size-2.5 rounded-[3px]" style={{ background: s.color }} />
@@ -32,7 +40,12 @@ export function IncomeExpenseChart({ data, currency = "FCFA", height = 260 }: { 
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 4, left: -8, bottom: 0 }} barCategoryGap="24%" barGap={2}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+            <XAxis
+              dataKey="label"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+            />
             <YAxis
               tickLine={false}
               axisLine={false}
@@ -46,8 +59,8 @@ export function IncomeExpenseChart({ data, currency = "FCFA", height = 260 }: { 
                 if (!active || !payload?.length) return null;
                 const p = payload[0].payload as MonthlyPoint;
                 return (
-                  <div className="rounded-[10px] border border-border bg-card px-3 py-2 text-sm shadow-lg">
-                    <div className="font-semibold capitalize text-muted-foreground">{p.fullLabel}</div>
+                  <div className="border-border bg-card rounded-[10px] border px-3 py-2 text-sm shadow-lg">
+                    <div className="text-muted-foreground font-semibold capitalize">{p.fullLabel}</div>
                     {SERIES.map((s) => (
                       <div key={s.key} className="mt-1 flex items-center justify-between gap-4">
                         <span className="inline-flex items-center gap-2">
@@ -57,7 +70,7 @@ export function IncomeExpenseChart({ data, currency = "FCFA", height = 260 }: { 
                         <span className="tabular font-bold">{formatMoney(p[s.key], currency)}</span>
                       </div>
                     ))}
-                    <div className="mt-1.5 flex justify-between gap-4 border-t border-border pt-1.5">
+                    <div className="border-border mt-1.5 flex justify-between gap-4 border-t pt-1.5">
                       <span>Résultat</span>
                       <span className={cn("tabular font-extrabold", p.result < 0 && "text-destructive")}>
                         {formatMoney(p.result, currency)}

@@ -16,6 +16,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "expense.create": "Dépense enregistrée",
   "expense.delete": "Dépense supprimée",
   "commission.payout": "Commissions payées",
+  "report.export": "Rapport exporté",
   "service.create": "Prestation créée",
   "service.update": "Prestation modifiée",
   "service.price_change": "Prix modifié",

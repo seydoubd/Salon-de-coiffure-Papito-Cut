@@ -3,7 +3,13 @@ import { buildIncomeStatement, buildTreasury, mergeMonthly } from "@/lib/domain/
 
 describe("comptabilité de gestion", () => {
   it("calcule le compte de résultat avec provision des commissions dues", () => {
-    const s = buildIncomeStatement({ gross: 500_000, discounts: 20_000, refunds: 10_000, expenses: 200_000, pendingCommissions: 45_000 });
+    const s = buildIncomeStatement({
+      gross: 500_000,
+      discounts: 20_000,
+      refunds: 10_000,
+      expenses: 200_000,
+      pendingCommissions: 45_000,
+    });
     expect(s.netRevenue).toBe(470_000);
     expect(s.operatingResult).toBe(270_000);
     expect(s.estimatedResult).toBe(225_000);
@@ -11,7 +17,9 @@ describe("comptabilité de gestion", () => {
   });
 
   it("n'affiche pas de marge sans chiffre d'affaires", () => {
-    expect(buildIncomeStatement({ gross: 0, discounts: 0, refunds: 0, expenses: 5000, pendingCommissions: 0 }).marginBps).toBeNull();
+    expect(
+      buildIncomeStatement({ gross: 0, discounts: 0, refunds: 0, expenses: 5000, pendingCommissions: 0 }).marginBps,
+    ).toBeNull();
   });
 
   it("regroupe la trésorerie par moyen de paiement", () => {
@@ -31,7 +39,11 @@ describe("comptabilité de gestion", () => {
   });
 
   it("complète les mois sans activité", () => {
-    const m = mergeMonthly(["2026-07", "2026-08"], [{ bucket: "2026-08", revenue: 900 }], [{ bucket: "2026-07", amount: 100 }]);
+    const m = mergeMonthly(
+      ["2026-07", "2026-08"],
+      [{ bucket: "2026-08", revenue: 900 }],
+      [{ bucket: "2026-07", amount: 100 }],
+    );
     expect(m).toEqual([
       { month: "2026-07", revenue: 0, expenses: 100, result: -100 },
       { month: "2026-08", revenue: 900, expenses: 0, result: 900 },
