@@ -25,8 +25,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useServerAction } from "@/hooks/use-server-action";
+import { CATEGORY_COLORS } from "@/lib/domain/category-colors";
 import { formatDuration, formatNumber, formatPercentBps } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ServiceInput } from "@/lib/validators/services";
@@ -49,7 +51,7 @@ export type AdminService = {
   isActive: boolean;
   soldCount: number;
 };
-export type AdminCategory = { id: string; name: string; sortOrder: number; isActive: boolean };
+export type AdminCategory = { id: string; name: string; color: string; sortOrder: number; isActive: boolean };
 
 function toInput(s: AdminService): ServiceInput {
   return {
@@ -83,12 +85,14 @@ export function ServiceAdmin({
     ...categories.map((c) => ({
       key: c.id,
       name: c.name,
+      color: c.color as string | null,
       inactive: !c.isActive,
       items: services.filter((s) => s.categoryId === c.id),
     })),
     {
       key: "none",
       name: "Sans catégorie",
+      color: null,
       inactive: false,
       items: services.filter((s) => !s.categoryId || !categories.some((c) => c.id === s.categoryId)),
     },
@@ -119,6 +123,7 @@ export function ServiceAdmin({
         groups.map((g) => (
           <section key={g.key} className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
+              {g.color && <span className="size-3 rounded-full" style={{ background: g.color }} aria-hidden />}
               <h2 className="kicker">{g.name}</h2>
               <span className="text-muted-foreground text-xs">{g.items.length}</span>
               {g.inactive && <Badge variant="outline">Catégorie masquée</Badge>}
@@ -128,7 +133,17 @@ export function ServiceAdmin({
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {g.items.map((s) => (
-                  <Card key={s.id} className={cn("flex flex-col gap-3 p-4", !s.isActive && "opacity-60")}>
+                  <Card
+                    key={s.id}
+                    className={cn("relative flex flex-col gap-3 overflow-hidden p-4", !s.isActive && "opacity-60")}
+                  >
+                    {g.color && (
+                      <span
+                        className="absolute inset-y-4 left-0 w-1 rounded-r-full"
+                        style={{ background: g.color }}
+                        aria-hidden
+                      />
+                    )}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="leading-tight font-extrabold tracking-[0.02em] uppercase">{s.name}</div>
@@ -257,7 +272,8 @@ function CategoriesDialog({
         <DialogHeader>
           <DialogTitle>Catégories</DialogTitle>
           <DialogDescription>
-            Elles servent d&apos;onglets dans la caisse. Une catégorie masquée n&apos;y apparaît plus.
+            Elles servent d&apos;onglets dans la caisse. Touchez la pastille pour changer la couleur. Une catégorie
+            masquée n&apos;y apparaît plus.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4 pb-6">
@@ -267,6 +283,46 @@ function CategoriesDialog({
               const used = services.filter((s) => s.categoryId === c.id).length;
               return (
                 <li key={c.id} className="flex items-center gap-3 p-3">
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="ring-border hover:ring-foreground/40 size-7 shrink-0 rounded-full ring-2 ring-offset-2 transition"
+                        style={{ background: c.color }}
+                        aria-label={`Couleur de ${c.name}`}
+                        data-testid="category-color"
+                      />
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto">
+                      <div className="kicker-muted mb-2">Couleur</div>
+                      <div className="grid grid-cols-4 gap-2">
+                        {CATEGORY_COLORS.map((col) => (
+                          <button
+                            key={col.hex}
+                            type="button"
+                            disabled={pending}
+                            title={col.name}
+                            aria-label={col.name}
+                            onClick={() =>
+                              run(
+                                () =>
+                                  saveCategoryAction(
+                                    { name: c.name, color: col.hex, sortOrder: c.sortOrder, isActive: c.isActive },
+                                    c.id,
+                                  ),
+                                { success: "Couleur mise à jour" },
+                              )
+                            }
+                            className={cn(
+                              "size-9 rounded-full transition active:scale-95",
+                              c.color.toUpperCase() === col.hex.toUpperCase() && "ring-foreground ring-2 ring-offset-2",
+                            )}
+                            style={{ background: col.hex }}
+                          />
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">{c.name}</div>
                     <div className="text-muted-foreground text-xs">{used} prestation(s)</div>
@@ -276,7 +332,9 @@ function CategoriesDialog({
                     disabled={pending}
                     aria-label={`Afficher ${c.name} en caisse`}
                     onCheckedChange={(v) =>
-                      run(() => saveCategoryAction({ name: c.name, sortOrder: c.sortOrder, isActive: v }, c.id))
+                      run(() =>
+                        saveCategoryAction({ name: c.name, color: c.color, sortOrder: c.sortOrder, isActive: v }, c.id),
+                      )
                     }
                   />
                   <Button

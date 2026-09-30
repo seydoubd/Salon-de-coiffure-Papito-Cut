@@ -211,6 +211,8 @@ export const serviceCategories = pgTable(
     id: id(),
     salonId: salonRef(),
     name: text("name").notNull(),
+    /** Couleur de repère en caisse (bande des tuiles, pastille des onglets). */
+    color: text("color").notNull().default("#8A7866"),
     sortOrder: integer("sort_order").notNull().default(0),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),

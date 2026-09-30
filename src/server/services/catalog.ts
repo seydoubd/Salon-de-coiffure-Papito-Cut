@@ -4,6 +4,7 @@ import { percentToBps } from "@/lib/domain/money";
 import { customers, employees, serviceCategories, services } from "@/server/db/schema";
 import { customerSchema } from "@/lib/validators/customers";
 import { employeeSchema } from "@/lib/validators/employees";
+import { nextCategoryColor } from "@/lib/domain/category-colors";
 import { categorySchema, serviceSchema } from "@/lib/validators/services";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
@@ -173,9 +174,20 @@ export async function saveCategory(ctx: ServiceContext, raw: z.input<typeof cate
     if (!row) throw new DomainError("Catégorie introuvable.");
     return row;
   }
+  // Nouvelle catégorie sans couleur choisie : première couleur libre de la palette.
+  const color =
+    input.color ??
+    nextCategoryColor(
+      (
+        await ctx.db
+          .select({ color: serviceCategories.color })
+          .from(serviceCategories)
+          .where(eq(serviceCategories.salonId, ctx.salonId))
+      ).map((c) => c.color),
+    );
   const [row] = await ctx.db
     .insert(serviceCategories)
-    .values({ ...input, salonId: ctx.salonId })
+    .values({ ...input, color, salonId: ctx.salonId })
     .returning();
   return row;
 }

@@ -15,6 +15,10 @@ export type ServiceInput = z.input<typeof serviceSchema>;
 
 export const categorySchema = z.object({
   name: requiredText("Nom", 40),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Couleur invalide")
+    .optional(),
   sortOrder: z.coerce.number().int().min(0).max(999).default(0),
   isActive: z.boolean().default(true),
 });
