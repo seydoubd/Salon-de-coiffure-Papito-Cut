@@ -3,10 +3,9 @@ import { LockKeyholeOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { AmountEntry } from "@/components/shared/amount-entry";
 import { Button } from "@/components/ui/button";
-import { formatNumber } from "@/lib/format";
 import { openRegisterAction } from "@/server/actions/cash";
-import { Numpad } from "./numpad";
 
 /** Ouverture de caisse : saisie du fond initial. */
 export function OpenRegister({ currency, suggested }: { currency: string; suggested: number }) {
@@ -28,19 +27,17 @@ export function OpenRegister({ currency, suggested }: { currency: string; sugges
       <div className="kicker mb-2">Début de journée</div>
       <h1 className="text-3xl font-bold tracking-[-0.02em]">Ouvrir la journée</h1>
       <p className="text-muted-foreground mt-2 text-[15px] italic">
-        Comptez les espèces du tiroir (fond de caisse), puis commencez à encaisser. Entrées, sorties et fermeture se
-        font ensuite depuis cet écran.
+        Comptez les espèces du tiroir et saisissez le montant (touchez le chiffre pour le modifier), puis commencez à
+        encaisser. Entrées, sorties et fermeture se font ensuite depuis cet écran.
       </p>
-      <div className="rounded-asym border-foreground bg-card mt-6 border p-5">
-        <div className="kicker-muted">Fond de caisse initial</div>
-        <div
-          className="tabular mt-2 text-[40px] leading-none font-extrabold tracking-[-0.03em]"
-          data-testid="opening-float"
-        >
-          {formatNumber(amount)} <span className="text-lg font-bold opacity-55">{currency}</span>
-        </div>
-      </div>
-      <Numpad value={amount} onChange={setAmount} className="mt-4" />
+      <AmountEntry
+        label="Fond de caisse initial"
+        value={amount}
+        onChange={setAmount}
+        currency={currency}
+        testId="opening-float"
+        className="mt-6"
+      />
       <Button size="xl" variant="brand" className="mt-4" onClick={open} disabled={pending} data-testid="open-register">
         <LockKeyholeOpen /> {pending ? "Ouverture…" : "Ouvrir la caisse"}
       </Button>

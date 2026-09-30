@@ -4,10 +4,13 @@ import { OpenRegister } from "@/components/pos/open-register";
 import { PosTerminal, type PosInitial } from "@/components/pos/pos-terminal";
 import { serviceLine } from "@/components/pos/use-cart";
 import { formatDate } from "@/lib/format";
+import { can } from "@/lib/domain/permissions";
 import { requirePageAuth } from "@/server/auth/guard";
+import { db } from "@/server/db";
 import { param } from "@/server/period";
 import { getCurrentCash } from "@/server/queries/analytics";
 import { listCardPlans } from "@/server/queries/cards";
+import { getSuggestedOpeningFloat } from "@/server/services/cash";
 import { getAppointment, getCustomerBrief, getPosCatalog, getSalonProfile } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Caisse" };
@@ -21,7 +24,10 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
     listCardPlans(salon.id, true),
     getSalonProfile(salon.id),
   ]);
-  if (!cash) return <OpenRegister currency={salon.currency} suggested={50000} />;
+  if (!cash) {
+    const suggested = await getSuggestedOpeningFloat({ db, salonId: salon.id });
+    return <OpenRegister currency={salon.currency} suggested={suggested} />;
+  }
 
   // Encaissement d'un rendez-vous : client, prestation et coiffeur pré-remplis.
   let initial: PosInitial = null;
@@ -75,6 +81,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
           openedAtLabel={formatDate(cash.openedAt, "HH:mm", salon.timezone)}
           currency={salon.currency}
           noteRequired={profile?.settings.varianceNoteRequiredFor.includes(user.role) ?? false}
+          openingFloat={can(user.role, "cash.history") ? cash.openingFloat : undefined}
         />
       }
       initial={initial}

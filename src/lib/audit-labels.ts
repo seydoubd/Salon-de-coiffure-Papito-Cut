@@ -11,6 +11,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "sale.refund": "Remboursement",
   "sale.correct": "Vente corrigée",
   "cash.open": "Ouverture de caisse",
+  "cash.float.correct": "Correction du fond de caisse",
   "cash.close": "Fermeture de caisse",
   "cash.movement": "Mouvement de caisse",
   "expense.create": "Dépense enregistrée",
