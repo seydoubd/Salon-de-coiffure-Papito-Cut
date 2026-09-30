@@ -23,6 +23,7 @@ import {
 } from "@/server/queries/analytics";
 import { comparisonRanges, dailySeries, last30Days } from "@/server/queries/dashboard";
 import { Hero } from "./hero";
+import { LowStockAlert } from "./low-stock-alert";
 import { RecentActivity } from "./recent-activity";
 
 const COMPARISON_LABELS = {
@@ -77,6 +78,8 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
           </Link>
         </Button>
       </div>
+
+      <LowStockAlert salonId={auth.salon.id} />
 
       <Hero
         kicker="Chiffre d'affaires · Aujourd'hui"

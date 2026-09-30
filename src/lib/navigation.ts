@@ -10,6 +10,7 @@ export type NavKey =
   | "customers"
   | "employees"
   | "services"
+  | "stock"
   | "expenses"
   | "accounting"
   | "reports"
@@ -31,6 +32,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "customers", href: "/clients", label: "Clients", permissions: ["customers.view"] },
   { key: "employees", href: "/coiffeurs", label: "Coiffeurs", permissions: ["employees.view"] },
   { key: "services", href: "/prestations", label: "Prestations", permissions: ["services.view"] },
+  { key: "stock", href: "/stock", label: "Stock", permissions: ["stock.view"] },
   { key: "expenses", href: "/depenses", label: "Dépenses", permissions: ["expenses.view", "expenses.create"] },
   { key: "accounting", href: "/comptabilite", label: "Comptabilité", permissions: ["accounting.view"] },
   { key: "reports", href: "/rapports", label: "Rapports", permissions: ["reports.view"] },

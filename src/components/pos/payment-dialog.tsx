@@ -122,12 +122,14 @@ export function PaymentDialog({
         items: state.lines.map((l) =>
           l.kind === "CARD"
             ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }
-            : {
-                serviceId: l.serviceId!,
-                quantity: l.quantity,
-                employeeId: l.employeeId,
-                customerCardId: l.customerCardId,
-              },
+            : l.kind === "PRODUCT"
+              ? { productId: l.productId!, quantity: l.quantity, employeeId: l.employeeId }
+              : {
+                  serviceId: l.serviceId!,
+                  quantity: l.quantity,
+                  employeeId: l.employeeId,
+                  customerCardId: l.customerCardId,
+                },
         ),
         discount: toDiscountInput(state.discount),
         payments,

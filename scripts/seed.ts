@@ -14,6 +14,7 @@ import {
   customers,
   employees,
   expenseCategories,
+  productCategories,
   salons,
   serviceCategories,
   services,
@@ -26,6 +27,7 @@ import type { ServiceContext } from "@/server/services/context";
 import { createExpense, payCommissions } from "@/server/services/expenses";
 import { createSale } from "@/server/services/sales";
 import { saveCardPlan } from "@/server/services/cards";
+import { saveProduct } from "@/server/services/stock";
 import { setupSalon } from "@/server/services/settings";
 import type { PaymentMethod } from "@/lib/domain/constants";
 import { computeCart } from "@/lib/domain/cart";
@@ -267,7 +269,31 @@ async function main() {
     .returning();
   const byName = Object.fromEntries(catalog.map((s) => [s.name, s]));
 
-  console.log("→ Clientes");
+  console.log("→ Produits en vente");
+  const productCats = Object.fromEntries(
+    (await db.select().from(productCategories)).map((c) => [c.name, c.id]),
+  ) as Record<string, string>;
+  for (const p of [
+    { name: "Gel coiffant", cat: "Produits coiffure", salePrice: 3500, purchasePrice: 2000, stock: 12, alert: 5 },
+    { name: "Huile à barbe", cat: "Produits coiffure", salePrice: 5000, purchasePrice: 3000, stock: 3, alert: 4 },
+    { name: "Bissap", cat: "Boissons", salePrice: 500, purchasePrice: 250, stock: 24, alert: 6 },
+    { name: "Jus de bouye", cat: "Boissons", salePrice: 1000, purchasePrice: 500, stock: 20, alert: 6 },
+    { name: "Eau minérale", cat: "Boissons", salePrice: 300, purchasePrice: 150, stock: 30, alert: 10 },
+  ]) {
+    await saveProduct(ownerCtx, {
+      name: p.name,
+      categoryId: productCats[p.cat],
+      salePrice: p.salePrice,
+      purchasePrice: p.purchasePrice,
+      alertThreshold: p.alert,
+      sku: null,
+      commissionPercent: null,
+      isActive: true,
+      initialStock: p.stock,
+    });
+  }
+
+  console.log("→ Clients");
   const clients = await db
     .insert(customers)
     .values(

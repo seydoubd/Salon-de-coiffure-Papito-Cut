@@ -82,7 +82,7 @@ export const cashMovementType = pgEnum("cash_movement_type", [
 ]);
 export const commissionStatus = pgEnum("commission_status", ["PENDING", "PAID", "CANCELLED"]);
 export const queueTicketStatus = pgEnum("queue_ticket_status", ["WAITING", "IN_PROGRESS", "DONE", "LEFT"]);
-export const stockMovementType = pgEnum("stock_movement_type", ["PURCHASE", "SALE", "USAGE", "ADJUSTMENT"]);
+export const stockMovementType = pgEnum("stock_movement_type", ["PURCHASE", "SALE", "USAGE", "ADJUSTMENT", "RETURN"]);
 
 /* ─────────────────────────────── Salon ─────────────────────────────── */
 
@@ -409,7 +409,9 @@ export const saleItems = pgTable(
     salonId: salonRef(),
     itemType: saleItemType("item_type").notNull().default("SERVICE"),
     serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
-    productId: uuid("product_id"),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    /** Coût d'achat unitaire au moment de la vente (produits) : sert au calcul de la marge. */
+    unitCost: integer("unit_cost"),
     /** Instantanés : le prix et les noms vendus sont figés dans la vente. */
     name: text("name").notNull(),
     categoryName: text("category_name"),
@@ -643,7 +645,7 @@ export const counters = pgTable(
   (t) => [primaryKey({ columns: [t.salonId, t.key] })],
 );
 
-/* ─────────────── Stock (architecture prête, pas encore d'interface) ─────────────── */
+/* ─────────────────────────────── Stock ─────────────────────────────── */
 
 export const suppliers = pgTable("suppliers", {
   id: id(),
@@ -656,38 +658,70 @@ export const suppliers = pgTable("suppliers", {
   deletedAt: deletedAt(),
 });
 
-export const products = pgTable("products", {
-  id: id(),
-  salonId: salonRef(),
-  supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
-  name: text("name").notNull(),
-  sku: text("sku"),
-  unit: text("unit").notNull().default("unité"),
-  purchasePrice: integer("purchase_price").notNull().default(0),
-  salePrice: integer("sale_price"),
-  stockQuantity: integer("stock_quantity").notNull().default(0),
-  alertThreshold: integer("alert_threshold").notNull().default(0),
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-  deletedAt: deletedAt(),
-});
+/** Rayons des produits vendus : produits coiffure, boissons, autres… */
+export const productCategories = pgTable(
+  "product_categories",
+  {
+    id: id(),
+    salonId: salonRef(),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("#8A7866"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("product_categories_salon_idx").on(t.salonId)],
+);
 
-export const stockMovements = pgTable("stock_movements", {
-  id: id(),
-  salonId: salonRef(),
-  productId: uuid("product_id")
-    .notNull()
-    .references(() => products.id),
-  type: stockMovementType("type").notNull(),
-  /** Quantité signée. */
-  quantity: integer("quantity").notNull(),
-  unitCost: integer("unit_cost"),
-  saleItemId: uuid("sale_item_id").references(() => saleItems.id),
-  note: text("note"),
-  createdById: uuid("created_by_id").references(() => users.id),
-  createdAt: createdAt(),
-});
+export const products = pgTable(
+  "products",
+  {
+    id: id(),
+    salonId: salonRef(),
+    categoryId: uuid("category_id").references(() => productCategories.id, { onDelete: "set null" }),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    /** Code-barres ou référence. */
+    sku: text("sku"),
+    unit: text("unit").notNull().default("unité"),
+    /** Dernier coût d'achat unitaire connu. */
+    purchasePrice: integer("purchase_price").notNull().default(0),
+    salePrice: integer("sale_price"),
+    stockQuantity: integer("stock_quantity").notNull().default(0),
+    alertThreshold: integer("alert_threshold").notNull().default(0),
+    /** Commission du vendeur sur ce produit (points de base). Null = aucune. */
+    commissionRate: integer("commission_rate"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [index("products_salon_idx").on(t.salonId, t.categoryId)],
+);
+
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: id(),
+    salonId: salonRef(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id),
+    type: stockMovementType("type").notNull(),
+    /** Quantité signée. */
+    quantity: integer("quantity").notNull(),
+    unitCost: integer("unit_cost"),
+    saleItemId: uuid("sale_item_id").references(() => saleItems.id),
+    saleId: uuid("sale_id").references(() => sales.id),
+    /** Réception enregistrée aussi en dépense. */
+    expenseId: uuid("expense_id").references(() => expenses.id),
+    supplier: text("supplier"),
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stock_movements_salon_idx").on(t.salonId, t.createdAt)],
+);
 
 /* ─────────────────────────────── Types ─────────────────────────────── */
 
@@ -714,3 +748,7 @@ export type SaleStatus = (typeof saleStatus.enumValues)[number];
 export type CardPlan = typeof cardPlans.$inferSelect;
 export type CustomerCard = typeof customerCards.$inferSelect;
 export type CardRedemption = typeof cardRedemptions.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type ProductCategory = typeof productCategories.$inferSelect;
+export type StockMovement = typeof stockMovements.$inferSelect;
+export type StockMovementType = (typeof stockMovementType.enumValues)[number];

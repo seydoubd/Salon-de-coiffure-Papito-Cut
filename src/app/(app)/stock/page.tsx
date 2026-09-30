@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { StockAdmin } from "@/components/stock/stock-admin";
+import { toYmd } from "@/lib/domain/dates";
+import { can } from "@/lib/domain/permissions";
+import { requirePageAuth } from "@/server/auth/guard";
+import { getCurrentCash } from "@/server/queries/analytics";
+import { getStockSummary, listProductCategories, listProducts, listStockMovements } from "@/server/queries/stock";
+
+export const metadata: Metadata = { title: "Stock" };
+
+export default async function StockPage() {
+  const { user, salon } = await requirePageAuth(["stock.view"]);
+  const tz = salon.timezone;
+  const [products, categories, movements, summary, cash] = await Promise.all([
+    listProducts(salon.id),
+    listProductCategories(salon.id),
+    listStockMovements(salon.id, { limit: 150 }),
+    getStockSummary(salon.id),
+    getCurrentCash({ salonId: salon.id, tz }),
+  ]);
+  return (
+    <StockAdmin
+      products={products}
+      categories={categories}
+      movements={movements.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))}
+      summary={summary}
+      canManage={can(user.role, "stock.manage")}
+      currency={salon.currency}
+      tz={tz}
+      today={toYmd(new Date(), tz)}
+      registerOpen={!!cash}
+    />
+  );
+}

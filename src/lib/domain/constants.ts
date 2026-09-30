@@ -87,3 +87,28 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
 ] as const;
 
 export const DEFAULT_SERVICE_CATEGORIES = ["Tresses", "Coiffure", "Soins", "Coloration", "Pose", "Autres"] as const;
+
+export const DEFAULT_PRODUCT_CATEGORIES = [
+  { name: "Produits coiffure", color: "#4F7196" },
+  { name: "Boissons", color: "#3F8A8C" },
+  { name: "Autres", color: "#8A7866" },
+] as const;
+
+export const STOCK_MOVEMENT_TYPES = ["PURCHASE", "SALE", "USAGE", "ADJUSTMENT", "RETURN"] as const;
+export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
+export const STOCK_MOVEMENT_LABELS: Record<StockMovementType, string> = {
+  PURCHASE: "Réception",
+  SALE: "Vente",
+  USAGE: "Utilisé au salon",
+  ADJUSTMENT: "Ajustement",
+  RETURN: "Retour en stock",
+};
+
+/** Sorties de stock hors vente. */
+export const STOCK_ADJUST_MODES = ["LOSS", "USAGE", "COUNT"] as const;
+export type StockAdjustMode = (typeof STOCK_ADJUST_MODES)[number];
+export const STOCK_ADJUST_LABELS: Record<StockAdjustMode, string> = {
+  LOSS: "Perte ou casse",
+  USAGE: "Utilisé au salon",
+  COUNT: "Inventaire (quantité comptée)",
+};

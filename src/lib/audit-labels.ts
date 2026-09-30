@@ -29,4 +29,11 @@ export const AUDIT_LABELS: Record<string, string> = {
   "card_plan.create": "Forfait prépayé créé",
   "card_plan.update": "Forfait prépayé modifié",
   "card_plan.archive": "Forfait prépayé archivé",
+  "product.create": "Produit créé",
+  "product.update": "Produit modifié",
+  "product.price_change": "Prix d'un produit modifié",
+  "product.archive": "Produit retiré",
+  "product_category.save": "Rayon de produits modifié",
+  "stock.receive": "Réception de stock",
+  "stock.adjust": "Ajustement de stock",
 };

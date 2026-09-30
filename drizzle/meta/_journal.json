@@ -50,6 +50,13 @@
       "when": 1790743000307,
       "tag": "0006_queue_and_home",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790763182845,
+      "tag": "0007_stock",
+      "breakpoints": true
     }
   ]
 }

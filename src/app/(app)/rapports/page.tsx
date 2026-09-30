@@ -23,6 +23,7 @@ const DESCRIPTIONS: Record<ReportKind, string> = {
   clients: "Nouveaux clients, fidélité et meilleurs clients.",
   depenses: "Détail des dépenses de la période.",
   forfaits: "Forfaits vendus, séances utilisées et séances dues.",
+  produits: "Produits vendus, coût d'achat, marge et valeur du stock.",
 };
 
 export default async function ReportsPage({ searchParams }: PageProps<"/rapports">) {
