@@ -25,6 +25,7 @@ import {
   type Scope,
 } from "./analytics";
 import { getCardsReport } from "./cards";
+import { getProductSales, getStockSummary } from "./stock";
 
 /** Nombre maximum de lignes détaillées exportées (transactions, dépenses). */
 export const MAX_EXPORT_ROWS = 20_000;
@@ -38,11 +39,12 @@ function wallClock(date: Date, tz: string): Date {
 type Ctx = Scope & { range: DateRange; fromYmd: string; toYmdExclusive: string };
 
 async function synthese(c: Ctx): Promise<ReportTable> {
-  const [summary, income, byCategory, cards] = await Promise.all([
+  const [summary, income, byCategory, cards, productSales] = await Promise.all([
     getSummary(c, c.range),
     getIncomeBreakdown(c, c.range),
     getExpensesByCategory(c, c.range),
     getCardsReport(c.salonId, c.range),
+    getProductSales(c, c.range),
   ]);
   const st = buildIncomeStatement({ ...income, expenses: summary.expenses });
   const rows = [
@@ -61,6 +63,8 @@ async function synthese(c: Ctx): Promise<ReportTable> {
     ["Forfaits vendus (montant)", cards.sold.revenue],
     ["Séances de forfait utilisées", cards.used.sessions],
     ["Séances de forfait encore dues", cards.outstanding.sessions],
+    ["Ventes de produits", productSales.totals.revenue],
+    ["Marge sur produits", productSales.totals.margin],
   ] as const;
   return {
     key: "synthese",
@@ -317,6 +321,42 @@ async function forfaits(c: Ctx): Promise<ReportTable> {
   };
 }
 
+async function produits(c: Ctx): Promise<ReportTable> {
+  const [{ lines, totals }, stock] = await Promise.all([getProductSales(c, c.range), getStockSummary(c.salonId)]);
+  const rows = lines.map((r) => ({
+    name: r.name,
+    category: r.category,
+    quantity: r.quantity,
+    revenue: r.revenue,
+    cost: r.cost,
+    margin: r.margin,
+  }));
+  return {
+    key: "produits",
+    title: REPORT_LABELS.produits,
+    columns: [
+      { key: "name", label: "Produit", type: "text", width: 28 },
+      { key: "category", label: "Rayon", type: "text", width: 18 },
+      { key: "quantity", label: "Vendus", type: "number", width: 10 },
+      { key: "revenue", label: "CA net", type: "money", width: 14 },
+      { key: "cost", label: "Coût d'achat", type: "money", width: 14 },
+      { key: "margin", label: "Marge", type: "money", width: 14 },
+    ],
+    rows: [
+      ...rows,
+      {
+        name: "Stock actuel (valeur d'achat)",
+        category: `${stock.units} unités`,
+        quantity: null,
+        revenue: null,
+        cost: stock.costValue,
+        margin: null,
+      },
+    ],
+    totals: { name: "Total des ventes", ...totals },
+  };
+}
+
 const BUILDERS: Record<ReportKind, (c: Ctx) => Promise<ReportTable>> = {
   synthese,
   ventes,
@@ -326,6 +366,7 @@ const BUILDERS: Record<ReportKind, (c: Ctx) => Promise<ReportTable>> = {
   clients,
   depenses,
   forfaits,
+  produits,
 };
 
 export function buildReport(kind: ReportKind, ctx: Ctx): Promise<ReportTable> {

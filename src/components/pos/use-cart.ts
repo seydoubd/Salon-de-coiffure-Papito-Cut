@@ -2,7 +2,15 @@
 import { useMemo, useReducer } from "react";
 import { computeCart, type DiscountInput } from "@/lib/domain/cart";
 import { percentToBps } from "@/lib/domain/money";
-import { newKey, serviceLine, type CartLine, type PosCardPlan, type PosCustomer, type PosService } from "./cart-model";
+import {
+  newKey,
+  serviceLine,
+  type CartLine,
+  type PosCardPlan,
+  type PosCustomer,
+  type PosProduct,
+  type PosService,
+} from "./cart-model";
 
 export {
   serviceLine,
@@ -10,6 +18,7 @@ export {
   type PosCardPlan,
   type PosCustomer,
   type PosEmployee,
+  type PosProduct,
   type PosService,
 } from "./cart-model";
 
@@ -30,6 +39,7 @@ type State = {
 type Action =
   | { type: "add"; service: PosService; employeeId?: string | null }
   | { type: "addPlan"; plan: PosCardPlan }
+  | { type: "addProduct"; product: PosProduct }
   | { type: "useCard"; key: string; cardId: string | null }
   | { type: "remove"; key: string }
   | { type: "quantity"; key: string; delta: number }
@@ -85,6 +95,32 @@ function reducer(state: State, action: Action): State {
         name: action.plan.name,
         listPrice: action.plan.price,
         unitPrice: action.plan.price,
+        quantity: 1,
+        employeeId: null,
+      };
+      return { ...state, lines: [...state.lines, line], lastAddedKey: null };
+    }
+    case "addProduct": {
+      const existing = state.lines.find((l) => l.kind === "PRODUCT" && l.productId === action.product.id);
+      if (existing) {
+        return {
+          ...state,
+          lines: state.lines.map((l) => (l === existing ? { ...l, quantity: Math.min(99, l.quantity + 1) } : l)),
+          lastAddedKey: null,
+        };
+      }
+      const line: CartLine = {
+        key: newKey(),
+        kind: "PRODUCT",
+        serviceId: null,
+        cardPlanId: null,
+        productId: action.product.id,
+        stock: action.product.stock,
+        commissionable: action.product.commissionable,
+        customerCardId: null,
+        name: action.product.name,
+        listPrice: action.product.price,
+        unitPrice: action.product.price,
         quantity: 1,
         employeeId: null,
       };

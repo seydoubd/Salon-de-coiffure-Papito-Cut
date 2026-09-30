@@ -17,6 +17,11 @@ export function resolveCommissionRate(employee: CommissionEmployee | null, servi
   return serviceRate ?? employee.commissionRate;
 }
 
+/** Produit vendu : seul le taux propre au produit compte (aucun par défaut), quel que soit le contrat. */
+export function resolveProductCommissionRate(employee: CommissionEmployee | null, productRate: number | null): number {
+  return employee ? (productRate ?? 0) : 0;
+}
+
 export function computeCommission(lineTotal: number, rate: number): number {
   return applyRate(lineTotal, rate);
 }

@@ -1,5 +1,5 @@
 "use client";
-import { AlertCircle, House, Minus, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
+import { AlertCircle, House, Minus, Package, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,14 +110,16 @@ export function CartPanel({
           <div className="text-muted-foreground flex h-full min-h-48 flex-col items-center justify-center text-center">
             <ShoppingBag className="text-faint mb-3 size-10" />
             <p className="text-foreground text-[15px] font-semibold">Le panier est vide</p>
-            <p className="mt-1 max-w-[16rem] text-sm">Touchez une prestation pour l&apos;ajouter.</p>
+            <p className="mt-1 max-w-[16rem] text-sm">Touchez une prestation ou un produit pour l&apos;ajouter.</p>
           </div>
         ) : (
           <ul className="flex flex-col gap-3 pt-2">
             {state.lines.map((line) => {
               const isPlan = line.kind === "CARD";
-              const missing = !isPlan && !line.employeeId;
-              const usable = isPlan ? [] : eligibleCards(line.serviceId, line.key);
+              const isProduct = line.kind === "PRODUCT";
+              const missing = line.kind === "SERVICE" && !line.employeeId;
+              const usable = line.kind === "SERVICE" ? eligibleCards(line.serviceId, line.key) : [];
+              const shortStock = isProduct && line.stock !== undefined && line.quantity > line.stock;
               const usedCard = cards.find((c) => c.id === line.customerCardId);
               return (
                 <li
@@ -132,6 +134,7 @@ export function CartPanel({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 truncate text-[15px] font-bold">
                         {isPlan && <Ticket className="text-brand size-4 shrink-0" />}
+                        {isProduct && <Package className="text-muted-foreground size-4 shrink-0" />}
                         {line.name}
                       </div>
                       <div className="tabular text-muted-foreground text-sm font-semibold">
@@ -212,7 +215,27 @@ export function CartPanel({
                       )}
                     </div>
                   )}
-                  {isPlan ? (
+                  {isProduct ? (
+                    <>
+                      {shortStock && (
+                        <p className="text-warning mt-2 flex items-center gap-1 text-xs font-semibold">
+                          <AlertCircle className="size-3.5" />
+                          {line.stock! <= 0 ? "Stock épuisé" : `Plus que ${line.stock} en stock`} : vérifiez le rayon.
+                        </p>
+                      )}
+                      {line.commissionable && employees.length > 0 && (
+                        <div className="mt-3">
+                          <div className="text-muted-foreground mb-1.5 text-xs font-bold">Vendu par (facultatif)</div>
+                          <EmployeeChips
+                            employees={employees}
+                            value={line.employeeId}
+                            label={`Vendeur pour ${line.name}`}
+                            onChange={(id) => dispatch({ type: "employee", key: line.key, employeeId: id })}
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : isPlan ? (
                     <p
                       className={cn(
                         "mt-2 text-xs font-semibold",
@@ -234,34 +257,12 @@ export function CartPanel({
                         {missing && <AlertCircle className="size-3.5" />}
                         {missing ? "Choisir le coiffeur" : "Coiffeur"}
                       </div>
-                      <div
-                        className="flex flex-wrap gap-1.5"
-                        role="radiogroup"
-                        aria-label={`Coiffeur pour ${line.name}`}
-                      >
-                        {employees.map((e) => {
-                          const selected = line.employeeId === e.id;
-                          return (
-                            <button
-                              key={e.id}
-                              role="radio"
-                              aria-checked={selected}
-                              onClick={() =>
-                                dispatch({ type: "employee", key: line.key, employeeId: selected ? null : e.id })
-                              }
-                              className={cn(
-                                "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
-                                selected
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-border bg-card hover:border-foreground/30",
-                              )}
-                            >
-                              <span className="size-2.5 rounded-full" style={{ background: e.color }} />
-                              {e.firstName}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <EmployeeChips
+                        employees={employees}
+                        value={line.employeeId}
+                        label={`Coiffeur pour ${line.name}`}
+                        onChange={(id) => dispatch({ type: "employee", key: line.key, employeeId: id })}
+                      />
                     </div>
                   )}
                 </li>
@@ -404,6 +405,43 @@ function HomeControl({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+function EmployeeChips({
+  employees,
+  value,
+  label,
+  onChange,
+}: {
+  employees: PosEmployee[];
+  value: string | null;
+  label: string;
+  onChange: (id: string | null) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
+      {employees.map((e) => {
+        const selected = value === e.id;
+        return (
+          <button
+            key={e.id}
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(selected ? null : e.id)}
+            className={cn(
+              "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
+              selected
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card hover:border-foreground/30",
+            )}
+          >
+            <span className="size-2.5 rounded-full" style={{ background: e.color }} />
+            {e.firstName}
+          </button>
+        );
+      })}
     </div>
   );
 }

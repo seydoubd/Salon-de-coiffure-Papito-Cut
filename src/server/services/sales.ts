@@ -9,7 +9,7 @@ import {
   sessionValue,
   sessionsByCard,
 } from "@/lib/domain/cards";
-import { computeCommission, resolveCommissionRate } from "@/lib/domain/commissions";
+import { computeCommission, resolveCommissionRate, resolveProductCommissionRate } from "@/lib/domain/commissions";
 import { allocateProportionally, applyRate } from "@/lib/domain/money";
 import { cashPortion, settlePayments } from "@/lib/domain/payments";
 import { formatSaleNumber, fullName } from "@/lib/format";
@@ -24,6 +24,8 @@ import {
   customers,
   employees,
   payments,
+  productCategories,
+  products,
   saleItems,
   sales,
   serviceCategories,
@@ -32,6 +34,7 @@ import {
 import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
 import { completeTicketWithSale } from "./queue";
+import { applySaleStock, restoreSaleStock } from "./stock";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
 import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
 
@@ -129,6 +132,30 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     throw e;
   }
 
+  // Produits : prix de vente et coût d'achat lus en base (le stock peut devenir négatif, il est signalé).
+  const productIds = [...new Set(input.items.map((i) => i.productId).filter((v): v is string => !!v))];
+  const productRows = productIds.length
+    ? await ctx.db
+        .select({
+          id: products.id,
+          name: products.name,
+          salePrice: products.salePrice,
+          purchasePrice: products.purchasePrice,
+          commissionRate: products.commissionRate,
+          isActive: products.isActive,
+          categoryName: productCategories.name,
+        })
+        .from(products)
+        .leftJoin(productCategories, eq(productCategories.id, products.categoryId))
+        .where(and(eq(products.salonId, ctx.salonId), inArray(products.id, productIds), isNull(products.deletedAt)))
+    : [];
+  const productMap = new Map(productRows.map((p) => [p.id, p]));
+  for (const id of productIds) {
+    const p = productMap.get(id);
+    if (!p) throw new DomainError("Un produit du panier n'existe plus.");
+    if (!p.isActive || p.salePrice === null) throw new DomainError(`Le produit « ${p.name} » n'est plus en vente.`);
+  }
+
   const employeeIds = [...new Set(input.items.map((i) => i.employeeId).filter((v): v is string => !!v))];
   const employeeRows = employeeIds.length
     ? await ctx.db
@@ -155,9 +182,10 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     const service = item.serviceId ? serviceMap.get(item.serviceId)! : null;
     const plan = item.cardPlanId ? planMap.get(item.cardPlanId)! : null;
     const card = item.customerCardId ? cardMap.get(item.customerCardId)! : null;
+    const product = item.productId ? productMap.get(item.productId)! : null;
     // Une prestation réglée par carte est facturée 0 : la carte a été payée à l'achat.
-    const unitPrice = plan ? plan.price : card ? 0 : service!.price;
-    return { ...item, service, plan, card, unitPrice };
+    const unitPrice = plan ? plan.price : product ? product.salePrice! : card ? 0 : service!.price;
+    return { ...item, service, plan, card, product, unitPrice };
   });
   const totals = computeCart(
     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
@@ -214,6 +242,22 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       };
     }
     const employee = l.employeeId ? employeeMap.get(l.employeeId)! : null;
+    if (l.product) {
+      const rate = resolveProductCommissionRate(employee, l.product.commissionRate);
+      return {
+        ...common,
+        itemType: "PRODUCT" as const,
+        productId: l.product.id,
+        unitCost: l.product.purchasePrice,
+        name: l.product.name,
+        categoryName: l.product.categoryName,
+        employeeId: employee?.id ?? null,
+        employeeName: employee ? fullName(employee) : null,
+        commissionBase: t.lineTotal,
+        commissionRate: rate,
+        commissionAmount: computeCommission(t.lineTotal, rate),
+      };
+    }
     const rate = resolveCommissionRate(employee, l.service!.commissionRate);
     const base = l.card ? sessionValue(l.card.pricePaid, l.card.totalSessions) * l.quantity : t.lineTotal;
     return {
@@ -230,6 +274,8 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     };
   });
   const insertedItems = await ctx.db.insert(saleItems).values(itemValues).returning();
+
+  await applySaleStock(ctx, sale.id, insertedItems, opts);
 
   // Cartes vendues : une carte par unité, prix payé réparti si plusieurs.
   for (const [i, it] of insertedItems.entries()) {
@@ -386,6 +432,7 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
 
   await reverseCommissions(ctx, sale.id);
   await reverseCardEffects(ctx, sale.id);
+  await restoreSaleStock(ctx, sale.id);
 
   await ctx.db
     .update(appointments)
@@ -531,6 +578,10 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
     if (item.itemType === "CARD" && item.refundedAmount + part >= item.lineTotal) {
       await cancelCards(ctx, and(eq(customerCards.saleItemId, item.id), eq(customerCards.status, "ACTIVE")));
     }
+    // Produit intégralement remboursé : il revient en rayon.
+    if (item.itemType === "PRODUCT" && item.refundedAmount + part >= item.lineTotal) {
+      await restoreSaleStock(ctx, sale.id, [item.id]);
+    }
     if (item.employeeId && item.commissionRate > 0) {
       await ctx.db.insert(commissions).values({
         salonId: ctx.salonId,
@@ -617,7 +668,16 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
             .from(services)
             .where(eq(services.id, item.serviceId))
         : [null];
-      const rate = resolveCommissionRate(employee ?? null, service?.commissionRate ?? null);
+      const [product] = item.productId
+        ? await ctx.db
+            .select({ commissionRate: products.commissionRate })
+            .from(products)
+            .where(eq(products.id, item.productId))
+        : [null];
+      const rate =
+        item.itemType === "PRODUCT"
+          ? resolveProductCommissionRate(employee ?? null, product?.commissionRate ?? null)
+          : resolveCommissionRate(employee ?? null, service?.commissionRate ?? null);
       // Séance de carte : la base reste la valeur des séances ; sinon le montant net encaissé.
       const net = item.customerCardId ? item.commissionBase : item.lineTotal - item.refundedAmount;
 

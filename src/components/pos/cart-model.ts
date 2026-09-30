@@ -9,6 +9,17 @@ export type PosService = {
   durationMinutes: number;
   categoryId: string | null;
 };
+/** Article vendu en boutique (produit de coiffure, boisson…), décompté du stock. */
+export type PosProduct = {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  categoryId: string | null;
+  categoryColor: string | null;
+  /** Le vendeur touche une commission : son nom est proposé sur la ligne. */
+  commissionable: boolean;
+};
 export type PosEmployee = { id: string; firstName: string; lastName: string; color: string };
 export type PosCustomer = {
   id: string;
@@ -30,13 +41,18 @@ export type PosCardPlan = {
 /**
  * Ligne de panier :
  * - SERVICE : prestation (réglée normalement, ou avec une carte si customerCardId est renseigné → prix 0) ;
- * - CARD : vente d'une carte d'abonnement.
+ * - CARD : vente d'une carte d'abonnement ;
+ * - PRODUCT : article de la boutique (coiffeur facultatif).
  */
 export type CartLine = {
   key: string;
-  kind: "SERVICE" | "CARD";
+  kind: "SERVICE" | "CARD" | "PRODUCT";
   serviceId: string | null;
   cardPlanId: string | null;
+  productId?: string | null;
+  /** Produit : stock disponible au chargement de la caisse (avertissement). */
+  stock?: number;
+  commissionable?: boolean;
   customerCardId: string | null;
   name: string;
   /** Prix catalogue. */

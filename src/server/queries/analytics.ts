@@ -103,19 +103,22 @@ export async function getRevenueSeries(
 }
 
 export async function getRevenueByService({ salonId, db: x = db }: Scope, range: DateRange, limit = 50) {
-  return x
-    .select({
-      name: saleItems.name,
-      category: sql`coalesce(${saleItems.categoryName}, 'Autres')`.mapWith(String),
-      quantity: sql`sum(${saleItems.quantity})`.mapWith(n),
-      revenue: sql`sum(${saleItems.lineTotal} - ${saleItems.refundedAmount})`.mapWith(n),
-    })
-    .from(saleItems)
-    .innerJoin(sales, eq(sales.id, saleItems.saleId))
-    .where(saleWindow(salonId, range))
-    .groupBy(saleItems.name, saleItems.categoryName)
-    .orderBy(desc(sql`sum(${saleItems.lineTotal} - ${saleItems.refundedAmount})`))
-    .limit(limit);
+  return (
+    x
+      .select({
+        name: saleItems.name,
+        category: sql`coalesce(${saleItems.categoryName}, 'Autres')`.mapWith(String),
+        quantity: sql`sum(${saleItems.quantity})`.mapWith(n),
+        revenue: sql`sum(${saleItems.lineTotal} - ${saleItems.refundedAmount})`.mapWith(n),
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      // Les produits de la boutique ont leur propre rapport (marge, stock).
+      .where(and(saleWindow(salonId, range), ne(saleItems.itemType, "PRODUCT")))
+      .groupBy(saleItems.name, saleItems.categoryName)
+      .orderBy(desc(sql`sum(${saleItems.lineTotal} - ${saleItems.refundedAmount})`))
+      .limit(limit)
+  );
 }
 
 export async function getRevenueByCategory({ salonId, db: x = db }: Scope, range: DateRange) {

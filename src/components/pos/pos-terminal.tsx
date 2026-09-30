@@ -1,5 +1,5 @@
 "use client";
-import { Search, ShoppingCart, Ticket, X } from "lucide-react";
+import { Package, Search, ShoppingCart, Ticket, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,10 +19,12 @@ import {
   type PosCardPlan,
   type PosCustomer,
   type PosEmployee,
+  type PosProduct,
   type PosService,
 } from "./use-cart";
 
 const CARDS_TAB = "__cards";
+const PRODUCTS_TAB = "__products";
 
 export type PosInitial = {
   customer: PosCustomer | null;
@@ -36,6 +38,7 @@ export function PosTerminal({
   categories,
   services,
   plans,
+  products = [],
   employees,
   currency,
   tz,
@@ -46,6 +49,8 @@ export function PosTerminal({
   categories: { id: string; name: string; color: string }[];
   services: PosService[];
   plans: PosCardPlan[];
+  /** Articles de la boutique (onglet Produits). */
+  products?: PosProduct[];
   employees: PosEmployee[];
   currency: string;
   tz: string;
@@ -82,7 +87,7 @@ export function PosTerminal({
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (category === CARDS_TAB) return [];
+    if (category === CARDS_TAB || category === PRODUCTS_TAB) return [];
     return services.filter(
       (s) => (category === "all" || s.categoryId === category) && (!q || s.name.toLowerCase().includes(q)),
     );
@@ -93,10 +98,16 @@ export function PosTerminal({
     return plans.filter((p) => !q || p.name.toLowerCase().includes(q));
   }, [plans, category, query]);
 
+  const visibleProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (category !== PRODUCTS_TAB && (category !== "all" || !q)) return [];
+    return products.filter((p) => !q || p.name.toLowerCase().includes(q));
+  }, [products, category, query]);
+
   const countByService = useMemo(() => {
     const m = new Map<string, number>();
     for (const l of cart.state.lines) {
-      const id = l.serviceId ?? l.cardPlanId!;
+      const id = l.serviceId ?? l.cardPlanId ?? l.productId!;
       m.set(id, (m.get(id) ?? 0) + l.quantity);
     }
     return m;
@@ -151,7 +162,7 @@ export function PosTerminal({
               ref={searchRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher une prestation…"
+              placeholder={products.length ? "Rechercher une prestation ou un produit…" : "Rechercher une prestation…"}
               className="h-12 pr-10 pl-11 text-base"
             />
             {query && (
@@ -173,6 +184,7 @@ export function PosTerminal({
               { id: "all", name: "Toutes", color: null as string | null },
               ...categories,
               ...(plans.length ? [{ id: CARDS_TAB, name: "Forfaits", color: null }] : []),
+              ...(products.length ? [{ id: PRODUCTS_TAB, name: "Produits", color: null }] : []),
             ].map((c) => (
               <button
                 key={c.id}
@@ -231,7 +243,60 @@ export function PosTerminal({
               })}
             </div>
           )}
-          {category === CARDS_TAB ? null : visible.length === 0 ? (
+          {visibleProducts.length > 0 && (
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
+              {visibleProducts.map((p) => {
+                const count = countByService.get(p.id) ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => dispatch({ type: "addProduct", product: p })}
+                    className={cn(
+                      "rounded-asym-sm bg-card relative flex min-h-[132px] flex-col justify-between border-2 p-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.03)] transition active:scale-[0.96]",
+                      count > 0 ? "border-brand" : "hover:border-border border-transparent",
+                    )}
+                    data-testid="product-tile"
+                  >
+                    {p.categoryColor && (
+                      <span
+                        className="absolute inset-y-4 left-0 w-1 rounded-r-full"
+                        style={{ background: p.categoryColor }}
+                        aria-hidden
+                      />
+                    )}
+                    {count > 0 && (
+                      <span className="bg-brand absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full text-sm font-extrabold text-white">
+                        {count}
+                      </span>
+                    )}
+                    <span className="text-muted-foreground flex items-center gap-1.5 pr-7 text-[11px] font-bold tracking-[0.12em] uppercase">
+                      <Package className="size-3.5" /> Produit
+                    </span>
+                    <span className="text-[15px] leading-tight font-extrabold tracking-[0.02em] uppercase">
+                      {p.name}
+                    </span>
+                    <span>
+                      <span className="tabular block text-xl font-extrabold tracking-[-0.02em]">
+                        {formatNumber(p.price)} <span className="text-xs font-bold opacity-55">F</span>
+                      </span>
+                      <span
+                        className={cn(
+                          "text-xs font-semibold",
+                          p.stock <= 0 || count > p.stock ? "text-warning" : "text-muted-foreground",
+                        )}
+                      >
+                        {p.stock <= 0 ? "Stock épuisé" : `${p.stock} en stock`}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {category === PRODUCTS_TAB && products.length > 0 && visibleProducts.length === 0 && (
+            <p className="text-muted-foreground py-16 text-center text-sm">Aucun produit trouvé.</p>
+          )}
+          {category === CARDS_TAB || category === PRODUCTS_TAB ? null : visible.length === 0 ? (
             <div className="text-muted-foreground py-16 text-center">
               <p className="text-foreground text-[15px] font-semibold">Aucune prestation trouvée</p>
               <p className="mt-1 text-sm">

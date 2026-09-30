@@ -1,11 +1,16 @@
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CATEGORY_COLORS } from "@/lib/domain/category-colors";
-import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_SERVICE_CATEGORIES } from "@/lib/domain/constants";
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_PRODUCT_CATEGORIES,
+  DEFAULT_SERVICE_CATEGORIES,
+} from "@/lib/domain/constants";
 import type { Executor } from "@/server/db";
 import {
   employees,
   expenseCategories,
+  productCategories,
   salons,
   serviceCategories,
   sessions,
@@ -64,6 +69,11 @@ export async function setupSalon(db: Executor, raw: z.input<typeof setupSchema>)
     .insert(expenseCategories)
     .values(
       DEFAULT_EXPENSE_CATEGORIES.map((c, i) => ({ salonId: salon.id, name: c.name, code: c.code, sortOrder: i })),
+    );
+  await db
+    .insert(productCategories)
+    .values(
+      DEFAULT_PRODUCT_CATEGORIES.map((c, i) => ({ salonId: salon.id, name: c.name, color: c.color, sortOrder: i })),
     );
   const [owner] = await db
     .insert(users)

@@ -11,6 +11,7 @@ import { db } from "@/server/db";
 import { param } from "@/server/period";
 import { getCurrentCash } from "@/server/queries/analytics";
 import { listCardPlans } from "@/server/queries/cards";
+import { listProducts } from "@/server/queries/stock";
 import { getSuggestedOpeningFloat } from "@/server/services/cash";
 import { getTicket } from "@/server/services/queue";
 import {
@@ -26,10 +27,11 @@ export const metadata: Metadata = { title: "Caisse" };
 export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
   const { user, salon } = await requirePageAuth(["pos.use"]);
   const sp = await searchParams;
-  const [cash, catalog, plans, profile, expenseCategories] = await Promise.all([
+  const [cash, catalog, plans, products, profile, expenseCategories] = await Promise.all([
     getCurrentCash({ salonId: salon.id, tz: salon.timezone }),
     getPosCatalog(salon.id),
     listCardPlans(salon.id, true),
+    listProducts(salon.id, { activeOnly: true }),
     getSalonProfile(salon.id),
     can(user.role, "expenses.create") ? listExpenseCategories(salon.id) : Promise.resolve([]),
   ]);
@@ -100,6 +102,17 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
         validityDays: p.validityDays,
         serviceIds: p.serviceIds,
       }))}
+      products={products
+        .filter((p) => p.salePrice !== null)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          price: p.salePrice!,
+          stock: p.stockQuantity,
+          categoryId: p.categoryId,
+          categoryColor: p.categoryColor,
+          commissionable: (p.commissionRate ?? 0) > 0,
+        }))}
       employees={catalog.employees}
       currency={salon.currency}
       tz={salon.timezone}

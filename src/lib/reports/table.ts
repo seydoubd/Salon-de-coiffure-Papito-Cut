@@ -23,6 +23,7 @@ export const REPORT_KINDS = [
   "clients",
   "depenses",
   "forfaits",
+  "produits",
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 export const REPORT_LABELS: Record<ReportKind, string> = {
@@ -34,6 +35,7 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
   clients: "Clients",
   depenses: "Dépenses",
   forfaits: "Forfaits prépayés",
+  produits: "Produits et stock",
 };
 
 export const EXPORT_FORMATS = ["csv", "xlsx", "pdf"] as const;
