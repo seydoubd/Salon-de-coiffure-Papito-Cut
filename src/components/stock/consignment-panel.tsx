@@ -4,7 +4,7 @@ import { useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogBody,
@@ -76,35 +76,33 @@ export function ConsignmentPanel({
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {suppliers.map((s) => (
-          <Card key={s.id} data-testid="supplier-balance">
-            <CardContent className="flex flex-col gap-3 p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate font-extrabold">{s.name}</div>
-                  <div className="text-muted-foreground text-xs">
-                    {s.products} produit{s.products > 1 ? "s" : ""} · {s.units} vendu{s.units > 1 ? "s" : ""} pour{" "}
-                    {formatNumber(s.revenue)} {currency}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="tabular text-2xl font-black" data-testid="supplier-due">
-                    {formatNumber(s.balance)}
-                  </div>
-                  <div className="text-muted-foreground text-xs">{currency} à reverser</div>
+          <Card key={s.id} data-testid="supplier-balance" className="flex flex-col gap-3 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="truncate font-extrabold">{s.name}</div>
+                <div className="text-muted-foreground text-xs">
+                  {s.products} produit{s.products > 1 ? "s" : ""} · {s.units} vendu{s.units > 1 ? "s" : ""} pour{" "}
+                  {formatNumber(s.revenue)} {currency}
                 </div>
               </div>
-              <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
-                <span>
-                  Part gagnée {formatNumber(s.owed)} · déjà versé {formatNumber(s.paid)}
-                </span>
-                {s.lastPayoutAt && <span>Dernier versement le {formatDate(s.lastPayoutAt, "d MMM", tz)}</span>}
+              <div className="text-right">
+                <div className="tabular text-2xl font-black" data-testid="supplier-due">
+                  {formatNumber(s.balance)}
+                </div>
+                <div className="text-muted-foreground text-xs">{currency} à reverser</div>
               </div>
-              {canManage && s.balance > 0 && (
-                <Button variant="outline" onClick={() => setPaying(s)} data-testid="pay-supplier">
-                  <HandCoins /> Payer le fournisseur
-                </Button>
-              )}
-            </CardContent>
+            </div>
+            <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
+              <span>
+                Part gagnée {formatNumber(s.owed)} · déjà versé {formatNumber(s.paid)}
+              </span>
+              {s.lastPayoutAt && <span>Dernier versement le {formatDate(s.lastPayoutAt, "d MMM", tz)}</span>}
+            </div>
+            {canManage && s.balance > 0 && (
+              <Button variant="outline" onClick={() => setPaying(s)} data-testid="pay-supplier">
+                <HandCoins /> Payer le fournisseur
+              </Button>
+            )}
           </Card>
         ))}
       </div>
