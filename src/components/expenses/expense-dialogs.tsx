@@ -82,7 +82,7 @@ export function NewExpenseButton({
   );
 }
 
-function ExpenseForm({
+export function ExpenseForm({
   categories,
   today,
   cashierMode,

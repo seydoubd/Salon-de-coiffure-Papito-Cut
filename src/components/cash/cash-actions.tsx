@@ -1,6 +1,7 @@
 "use client";
-import { ArrowDownToLine, ArrowUpFromLine, LockKeyhole, Pencil } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Landmark, LockKeyhole, Pencil, Receipt } from "lucide-react";
 import { useState } from "react";
+import { ExpenseForm } from "@/components/expenses/expense-dialogs";
 import { Numpad } from "@/components/pos/numpad";
 import { AmountEntry } from "@/components/shared/amount-entry";
 import { Field } from "@/components/shared/field";
@@ -20,21 +21,35 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cashMovementAction, closeRegisterAction, correctOpeningFloatAction } from "@/server/actions/cash";
 
+type Step = "choice" | "movement" | "expense";
+
+const WITHDRAWAL_REASONS = ["Dépôt en banque", "Retrait du propriétaire", "Mise au coffre"];
+
+/**
+ * Entrée ou sortie d'espèces depuis la barre du tiroir. Pour une sortie, on demande d'abord s'il
+ * s'agit d'une dépense (enregistrée dans Dépenses et payée avec la caisse) ou d'un simple retrait.
+ */
 export function CashMovementButton({
   type,
   currency,
   compact = false,
+  expense,
 }: {
   type: "IN" | "OUT";
   currency: string;
   /** Version courte pour la barre du tiroir en caisse. */
   compact?: boolean;
+  /** Sortie : permet d'enregistrer une dépense payée avec la caisse. */
+  expense?: { categories: { id: string; name: string }[]; today: string };
 }) {
   const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<Step>("movement");
   const [amount, setAmount] = useState(0);
   const [description, setDescription] = useState("");
   const { pending, run } = useServerAction();
   const Icon = type === "IN" ? ArrowDownToLine : ArrowUpFromLine;
+  const withChoice = type === "OUT" && !!expense;
+  const label = type === "IN" ? "Entrée" : withChoice ? "Dépense / Retrait" : "Sortie";
   return (
     <>
       <Button
@@ -43,14 +58,15 @@ export function CashMovementButton({
         onClick={() => {
           setAmount(0);
           setDescription("");
+          setStep(withChoice ? "choice" : "movement");
           setOpen(true);
         }}
-        aria-label={type === "IN" ? "Entrée d'argent" : "Sortie d'argent"}
+        aria-label={type === "IN" ? "Entrée d'argent" : withChoice ? "Dépense ou retrait" : "Sortie d'argent"}
         data-testid={`cash-${type.toLowerCase()}`}
       >
         <Icon />
         {compact ? (
-          <span className="hidden sm:inline">{type === "IN" ? "Entrée" : "Sortie"}</span>
+          <span className="hidden sm:inline">{label}</span>
         ) : type === "IN" ? (
           "Entrée d'argent"
         ) : (
@@ -59,48 +75,129 @@ export function CashMovementButton({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{type === "IN" ? "Entrée d'espèces" : "Sortie d'espèces"}</DialogTitle>
-            <DialogDescription>
-              {type === "IN"
-                ? "Ex. appoint de monnaie, dépôt du propriétaire."
-                : "Ex. retrait pour la banque, achat urgent."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
-            <div className="rounded-asym-sm border-foreground border p-4">
-              <div className="kicker-muted">Montant</div>
-              <div className="tabular mt-1 text-3xl font-extrabold">
-                {formatNumber(amount)} <span className="text-base opacity-55">{currency}</span>
-              </div>
-            </div>
-            <Numpad value={amount} onChange={setAmount} />
-            <Field label="Motif" htmlFor="mv-desc">
-              <Input
-                id="mv-desc"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                maxLength={200}
+          {step === "choice" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Sortie d&apos;espèces</DialogTitle>
+                <DialogDescription>De quoi s&apos;agit-il ?</DialogDescription>
+              </DialogHeader>
+              <DialogBody className="flex flex-col gap-3">
+                <ChoiceButton
+                  icon={Receipt}
+                  title="Une dépense"
+                  hint="Achat, facture, salaire payé en espèces. Elle est comptée dans les dépenses du salon."
+                  onClick={() => setStep("expense")}
+                  testId="out-expense"
+                />
+                <ChoiceButton
+                  icon={Landmark}
+                  title="Un retrait"
+                  hint="Dépôt en banque, argent pris par le propriétaire, mise au coffre. Ce n'est pas une dépense."
+                  onClick={() => setStep("movement")}
+                  testId="out-withdrawal"
+                />
+              </DialogBody>
+            </>
+          )}
+          {step === "expense" && expense && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Dépense payée avec la caisse</DialogTitle>
+                <DialogDescription>Elle apparaît dans Dépenses et le montant est retiré du tiroir.</DialogDescription>
+              </DialogHeader>
+              <ExpenseForm
+                categories={expense.categories}
+                today={expense.today}
+                cashierMode
+                registerOpen
+                onDone={() => setOpen(false)}
               />
-            </Field>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              size="lg"
-              disabled={pending || amount <= 0 || description.trim().length < 2}
-              onClick={() =>
-                run(() => cashMovementAction({ type, amount, description }), {
-                  success: "Mouvement enregistré",
-                  onSuccess: () => setOpen(false),
-                })
-              }
-            >
-              Enregistrer
-            </Button>
-          </DialogFooter>
+            </>
+          )}
+          {step === "movement" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{type === "IN" ? "Entrée d'espèces" : "Retrait d'espèces"}</DialogTitle>
+                <DialogDescription>
+                  {type === "IN"
+                    ? "Ex. appoint de monnaie, dépôt du propriétaire."
+                    : "L'argent quitte le tiroir sans être une dépense du salon."}
+                </DialogDescription>
+              </DialogHeader>
+              <DialogBody className="flex flex-col gap-4">
+                <div className="rounded-asym-sm border-foreground border p-4">
+                  <div className="kicker-muted">Montant</div>
+                  <div className="tabular mt-1 text-3xl font-extrabold">
+                    {formatNumber(amount)} <span className="text-base opacity-55">{currency}</span>
+                  </div>
+                </div>
+                <Numpad value={amount} onChange={setAmount} />
+                <Field label="Motif" htmlFor="mv-desc">
+                  <Input
+                    id="mv-desc"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    maxLength={200}
+                  />
+                </Field>
+                {type === "OUT" && (
+                  <div className="-mt-2 flex flex-wrap gap-2">
+                    {WITHDRAWAL_REASONS.map((r) => (
+                      <Button key={r} type="button" variant="secondary" size="sm" onClick={() => setDescription(r)}>
+                        {r}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </DialogBody>
+              <DialogFooter>
+                <Button
+                  size="lg"
+                  disabled={pending || amount <= 0 || description.trim().length < 2}
+                  onClick={() =>
+                    run(() => cashMovementAction({ type, amount, description }), {
+                      success: type === "IN" ? "Entrée enregistrée" : "Retrait enregistré",
+                      onSuccess: () => setOpen(false),
+                    })
+                  }
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function ChoiceButton({
+  icon: Icon,
+  title,
+  hint,
+  onClick,
+  testId,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  hint: string;
+  onClick: () => void;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid={testId}
+      className="rounded-asym-sm border-border bg-card hover:border-brand flex items-start gap-4 border-2 p-4 text-left transition active:scale-[0.98]"
+    >
+      <Icon className="mt-0.5 size-7 shrink-0" />
+      <span>
+        <span className="block text-lg font-extrabold">{title}</span>
+        <span className="text-muted-foreground block text-sm">{hint}</span>
+      </span>
+    </button>
   );
 }
 

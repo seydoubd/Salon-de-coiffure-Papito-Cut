@@ -82,3 +82,33 @@ test("le propriétaire corrige le fond de caisse après l'ouverture", async ({ p
   await expect(page.getByText("Fond de caisse corrigé")).toBeVisible();
   await expect.poll(() => readAmount(page, "expected-cash")).toBe(before - float + 45000);
 });
+
+test("une sortie du tiroir est soit une dépense (dans Dépenses), soit un retrait", async ({ page }) => {
+  await login(page, "caisse@salon.demo");
+  await page.goto("/caisse");
+  await ensureRegisterOpen(page);
+  const before = await readAmount(page, "expected-cash");
+
+  // Dépense payée avec la caisse.
+  await page.getByTestId("cash-out").click();
+  await page.getByTestId("out-expense").click();
+  const expenseDialog = page.getByRole("dialog");
+  await expenseDialog.getByLabel("Montant (FCFA)").fill("2000");
+  await expenseDialog.getByLabel("Description").fill("Lames de rasoir tiroir");
+  await expenseDialog.getByRole("button", { name: "Enregistrer la dépense" }).click();
+  await expect.poll(() => readAmount(page, "expected-cash")).toBe(before - 2000);
+
+  // Retrait : pas une dépense.
+  await page.getByTestId("cash-out").click();
+  await page.getByTestId("out-withdrawal").click();
+  const withdrawal = page.getByRole("dialog");
+  await withdrawal.getByRole("button", { name: "1", exact: true }).click();
+  await withdrawal.getByRole("button", { name: "000", exact: true }).click();
+  await withdrawal.getByRole("button", { name: "Dépôt en banque" }).click();
+  await withdrawal.getByRole("button", { name: "Enregistrer" }).click();
+  await expect.poll(() => readAmount(page, "expected-cash")).toBe(before - 3000);
+
+  await page.goto("/depenses");
+  await expect(page.getByText("Lames de rasoir tiroir").first()).toBeVisible();
+  await expect(page.getByText("Dépôt en banque")).toHaveCount(0);
+});
