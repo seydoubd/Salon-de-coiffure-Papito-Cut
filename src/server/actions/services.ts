@@ -17,7 +17,10 @@ export async function archiveServiceAction(id: string) {
   });
 }
 
-export async function saveCategoryAction(input: { name: string; sortOrder: number; isActive: boolean }, id?: string) {
+export async function saveCategoryAction(
+  input: { name: string; color?: string; sortOrder: number; isActive: boolean },
+  id?: string,
+) {
   return runAction("services.manage", async (ctx) => {
     const c = await saveCategory(ctx, input, id);
     return { id: c.id };

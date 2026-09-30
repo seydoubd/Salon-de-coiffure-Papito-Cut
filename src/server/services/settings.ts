@@ -1,5 +1,6 @@
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { CATEGORY_COLORS } from "@/lib/domain/category-colors";
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_SERVICE_CATEGORIES } from "@/lib/domain/constants";
 import type { Executor } from "@/server/db";
 import {
@@ -51,9 +52,14 @@ export async function setupSalon(db: Executor, raw: z.input<typeof setupSchema>)
       openingHours: DEFAULT_OPENING_HOURS,
     })
     .returning();
-  await db
-    .insert(serviceCategories)
-    .values(DEFAULT_SERVICE_CATEGORIES.map((name, i) => ({ salonId: salon.id, name, sortOrder: i })));
+  await db.insert(serviceCategories).values(
+    DEFAULT_SERVICE_CATEGORIES.map((name, i) => ({
+      salonId: salon.id,
+      name,
+      sortOrder: i,
+      color: CATEGORY_COLORS[i % CATEGORY_COLORS.length].hex,
+    })),
+  );
   await db
     .insert(expenseCategories)
     .values(

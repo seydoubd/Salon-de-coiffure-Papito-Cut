@@ -35,7 +35,7 @@ export function PosTerminal({
   drawer,
   initial,
 }: {
-  categories: { id: string; name: string }[];
+  categories: { id: string; name: string; color: string }[];
   services: PosService[];
   plans: PosCardPlan[];
   employees: PosEmployee[];
@@ -57,6 +57,7 @@ export function PosTerminal({
   const searchRef = useRef<HTMLInputElement>(null);
   const completedRef = useRef(false);
   const { dispatch } = cart;
+  const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
 
   // F2 : nouvelle vente (panier vidé).
   useEffect(() => {
@@ -158,9 +159,9 @@ export function PosTerminal({
             aria-label="Catégories"
           >
             {[
-              { id: "all", name: "Toutes" },
+              { id: "all", name: "Toutes", color: null as string | null },
               ...categories,
-              ...(plans.length ? [{ id: CARDS_TAB, name: "Forfaits" }] : []),
+              ...(plans.length ? [{ id: CARDS_TAB, name: "Forfaits", color: null }] : []),
             ].map((c) => (
               <button
                 key={c.id}
@@ -168,12 +169,19 @@ export function PosTerminal({
                 aria-selected={category === c.id}
                 onClick={() => setCategory(c.id)}
                 className={cn(
-                  "h-11 shrink-0 rounded-[10px] border px-5 text-sm font-bold tracking-[0.06em] uppercase transition active:scale-95",
+                  "flex h-11 shrink-0 items-center gap-2 rounded-[10px] border px-5 text-sm font-bold tracking-[0.06em] uppercase transition active:scale-95",
                   category === c.id
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
+                {c.color && (
+                  <span
+                    className="size-2.5 shrink-0 rounded-full ring-2 ring-white/70"
+                    style={{ background: c.color }}
+                    aria-hidden
+                  />
+                )}
                 {c.name}
               </button>
             ))}
@@ -244,6 +252,13 @@ export function PosTerminal({
                     )}
                     data-testid="service-tile"
                   >
+                    {s.categoryId && categoryColor.has(s.categoryId) && (
+                      <span
+                        className="absolute inset-y-4 left-0 w-1 rounded-r-full"
+                        style={{ background: categoryColor.get(s.categoryId) }}
+                        aria-hidden
+                      />
+                    )}
                     {count > 0 && (
                       <span className="bg-brand absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full text-sm font-extrabold text-white">
                         {count}

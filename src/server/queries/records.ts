@@ -29,7 +29,7 @@ export const PAGE_SIZE = 25;
 export async function getPosCatalog(salonId: string) {
   const [categories, serviceRows, staff] = await Promise.all([
     db
-      .select({ id: serviceCategories.id, name: serviceCategories.name })
+      .select({ id: serviceCategories.id, name: serviceCategories.name, color: serviceCategories.color })
       .from(serviceCategories)
       .where(and(eq(serviceCategories.salonId, salonId), eq(serviceCategories.isActive, true)))
       .orderBy(asc(serviceCategories.sortOrder), asc(serviceCategories.name)),
