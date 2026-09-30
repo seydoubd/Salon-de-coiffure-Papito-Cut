@@ -14,20 +14,20 @@ Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jou
 
 ## Modules
 
-| Module                                                       | Chemin                       | État                |
-| ------------------------------------------------------------ | ---------------------------- | ------------------- |
-| Tableau de bord                                              | `/`                          | ✅                  |
-| Caisse (POS) et caisse physique (ouverture, clôture, écarts) | `/caisse`, `/caisse/journal` | ✅                  |
-| Transactions : correction, remboursement, annulation         | `/ventes`                    | ✅                  |
-| Clientes (fiche, historique, forfaits)                       | `/clients`                   | ✅                  |
-| Coiffeurs (performances, commissions, paiement)              | `/coiffeurs`                 | ✅                  |
-| Prestations, catégories, forfaits prépayés                   | `/prestations`               | ✅                  |
-| Rendez-vous (jour par coiffeur, semaine, mobile)             | `/rendez-vous`               | ✅                  |
-| Dépenses (justificatif photo)                                | `/depenses`                  | ✅                  |
-| Impression des tickets 58/80 mm                              | `/recu/[id]`                 | ✅                  |
-| Comptabilité, rapports et exports CSV/XLSX/PDF               | `/comptabilite`, `/rapports` | 🚧 en cours         |
-| Paramètres, utilisateurs, journal d'audit                    | `/parametres`                | 🚧 en cours         |
-| Stock                                                        | —                            | architecture prévue |
+| Module                                                                                                       | Chemin                       | État                |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------- | ------------------- |
+| Tableau de bord                                                                                              | `/`                          | ✅                  |
+| Caisse (POS) avec tiroir sur le même écran (ouverture, entrées/sorties, clôture, écarts) ; journal de caisse | `/caisse`, `/caisse/journal` | ✅                  |
+| Transactions : correction, remboursement, annulation                                                         | `/ventes`                    | ✅                  |
+| Clientes (fiche, historique, forfaits)                                                                       | `/clients`                   | ✅                  |
+| Coiffeurs (performances, commissions, paiement)                                                              | `/coiffeurs`                 | ✅                  |
+| Prestations, catégories, forfaits prépayés                                                                   | `/prestations`               | ✅                  |
+| Rendez-vous (jour par coiffeur, semaine, mobile)                                                             | `/rendez-vous`               | ✅                  |
+| Dépenses (justificatif photo)                                                                                | `/depenses`                  | ✅                  |
+| Impression des tickets 58/80 mm                                                                              | `/recu/[id]`                 | ✅                  |
+| Comptabilité, rapports et exports CSV/XLSX/PDF                                                               | `/comptabilite`, `/rapports` | 🚧 en cours         |
+| Paramètres, utilisateurs, journal d'audit                                                                    | `/parametres`                | 🚧 en cours         |
+| Stock                                                                                                        | —                            | architecture prévue |
 
 ## Rôles
 

@@ -1,7 +1,6 @@
-import { History, ShoppingBag } from "lucide-react";
+import { ArrowLeft, History, ShoppingBag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CashMovementButton, CloseRegisterButton } from "@/components/cash/cash-actions";
 import { MovementsTable, RegisterSummary } from "@/components/cash/register-summary";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
@@ -14,20 +13,17 @@ import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { db } from "@/server/db";
-import { salons } from "@/server/db/schema";
 import { getOpenRegisterRow, getRegisterDetail, listRegisters } from "@/server/services/cash";
-import { eq } from "drizzle-orm";
 
-export const metadata: Metadata = { title: "Caisse physique" };
+export const metadata: Metadata = { title: "Journal de caisse" };
 
 export default async function CashJournalPage() {
   const { user, salon } = await requirePageAuth(["cash.operate"]);
   const scope = { db, salonId: salon.id };
   const open = await getOpenRegisterRow(scope);
-  const [detail, history, [settings]] = await Promise.all([
+  const [detail, history] = await Promise.all([
     open ? getRegisterDetail(scope, open.id) : null,
     can(user.role, "cash.history") ? listRegisters(scope, 30) : Promise.resolve([]),
-    db.select({ settings: salons.settings }).from(salons).where(eq(salons.id, salon.id)),
   ]);
   const tz = salon.timezone;
   const currency = salon.currency;
@@ -36,20 +32,14 @@ export default async function CashJournalPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         kicker="Tiroir-caisse"
-        title="Caisse physique"
-        description="Ouverture, mouvements d'espèces et fermeture avec contrôle d'écart."
+        title="Journal de caisse"
+        description="Mouvements d'espèces de la journée et historique des fermetures avec leurs écarts."
         actions={
-          detail ? (
-            <>
-              <CashMovementButton type="IN" currency={currency} />
-              <CashMovementButton type="OUT" currency={currency} />
-              <CloseRegisterButton
-                expected={detail.expected}
-                currency={currency}
-                noteRequired={settings.settings.varianceNoteRequiredFor.includes(user.role)}
-              />
-            </>
-          ) : null
+          <Button asChild variant="outline">
+            <Link href="/caisse">
+              <ArrowLeft /> Retour à la caisse
+            </Link>
+          </Button>
         }
       />
 

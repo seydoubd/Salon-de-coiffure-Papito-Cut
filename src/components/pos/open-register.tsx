@@ -26,9 +26,10 @@ export function OpenRegister({ currency, suggested }: { currency: string; sugges
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center px-5 py-8 lg:min-h-dvh">
       <div className="kicker mb-2">Début de journée</div>
-      <h1 className="text-3xl font-bold tracking-[-0.02em]">Ouvrir la caisse</h1>
+      <h1 className="text-3xl font-bold tracking-[-0.02em]">Ouvrir la journée</h1>
       <p className="text-muted-foreground mt-2 text-[15px] italic">
-        Comptez les espèces présentes dans le tiroir avant la première vente.
+        Comptez les espèces du tiroir (fond de caisse), puis commencez à encaisser. Entrées, sorties et fermeture se
+        font ensuite depuis cet écran.
       </p>
       <div className="rounded-asym border-foreground bg-card mt-6 border p-5">
         <div className="kicker-muted">Fond de caisse initial</div>
