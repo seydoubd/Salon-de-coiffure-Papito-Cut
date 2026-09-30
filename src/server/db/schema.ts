@@ -81,6 +81,7 @@ export const cashMovementType = pgEnum("cash_movement_type", [
   "EXPENSE",
 ]);
 export const commissionStatus = pgEnum("commission_status", ["PENDING", "PAID", "CANCELLED"]);
+export const queueTicketStatus = pgEnum("queue_ticket_status", ["WAITING", "IN_PROGRESS", "DONE", "LEFT"]);
 export const stockMovementType = pgEnum("stock_movement_type", ["PURCHASE", "SALE", "USAGE", "ADJUSTMENT"]);
 
 /* ─────────────────────────────── Salon ─────────────────────────────── */
@@ -97,6 +98,8 @@ export type SalonSettings = {
   receiptFooter: string;
   /** Largeur du rouleau de l'imprimante thermique, en mm (80 par défaut). */
   receiptWidth?: 58 | 80;
+  /** Frais de déplacement proposés pour une prestation à domicile (modifiables à chaque vente). */
+  homeTravelFee?: number;
 };
 
 export const salons = pgTable("salons", {
@@ -378,6 +381,10 @@ export const sales = pgTable(
     discountAmount: integer("discount_amount").notNull().default(0),
     total: integer("total").notNull(),
     refundedAmount: integer("refunded_amount").notNull().default(0),
+    /** Prestation à domicile : frais de déplacement inclus dans le total, hors commissions. */
+    atHome: boolean("at_home").notNull().default(false),
+    travelFee: integer("travel_fee").notNull().default(0),
+    homeAddress: text("home_address"),
     note: text("note"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelledById: uuid("cancelled_by_id").references(() => users.id),
@@ -560,6 +567,9 @@ export const appointments = pgTable(
     durationMinutes: integer("duration_minutes").notNull(),
     status: appointmentStatus("status").notNull().default("SCHEDULED"),
     notes: text("notes"),
+    /** Rendez-vous à domicile, avec l'adresse du client. */
+    atHome: boolean("at_home").notNull().default(false),
+    address: text("address"),
     saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
     /** Préparation des rappels WhatsApp / SMS. */
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
@@ -570,6 +580,38 @@ export const appointments = pgTable(
   (t) => [
     index("appointments_salon_start_idx").on(t.salonId, t.startsAt),
     index("appointments_employee_idx").on(t.employeeId, t.startsAt),
+  ],
+);
+
+/* ─────────────────────────── File d'attente ─────────────────────────── */
+
+/** Tickets numérotés des jours d'affluence ; la numérotation repart à 1 chaque jour. */
+export const queueTickets = pgTable(
+  "queue_tickets",
+  {
+    id: id(),
+    salonId: salonRef(),
+    /** Jour du ticket dans le fuseau du salon. */
+    day: date("day").notNull(),
+    number: integer("number").notNull(),
+    customerName: text("customer_name"),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
+    /** Coiffeur demandé par le client (facultatif). */
+    preferredEmployeeId: uuid("preferred_employee_id").references(() => employees.id, { onDelete: "set null" }),
+    /** Coiffeur qui a pris le client. */
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    status: queueTicketStatus("status").notNull().default("WAITING"),
+    calledAt: timestamp("called_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+    createdById: uuid("created_by_id").references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("queue_tickets_salon_day_number_unique").on(t.salonId, t.day, t.number),
+    index("queue_tickets_salon_day_idx").on(t.salonId, t.day),
   ],
 );
 

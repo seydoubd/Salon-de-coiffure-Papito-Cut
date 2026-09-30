@@ -68,6 +68,8 @@ export type SaleFilters = {
   serviceId?: string;
   method?: PaymentMethod;
   status?: SaleStatus;
+  /** Lieu de la prestation : au salon ou à domicile. */
+  place?: "salon" | "domicile";
   q?: string;
   page?: number;
 };
@@ -77,6 +79,7 @@ export async function listSales(salonId: string, f: SaleFilters) {
   if (f.range) conds.push(gte(sales.createdAt, f.range.start), lt(sales.createdAt, f.range.end));
   if (f.customerId) conds.push(eq(sales.customerId, f.customerId));
   if (f.status) conds.push(eq(sales.status, f.status));
+  if (f.place) conds.push(eq(sales.atHome, f.place === "domicile"));
   if (f.employeeId) {
     conds.push(
       sql`exists (select 1 from sale_items si where si.sale_id = "sales"."id" and si.employee_id = ${f.employeeId})`,
@@ -116,6 +119,7 @@ export async function listSales(salonId: string, f: SaleFilters) {
         total: sales.total,
         refundedAmount: sales.refundedAmount,
         status: sales.status,
+        atHome: sales.atHome,
       })
       .from(sales)
       .where(where)
@@ -522,6 +526,8 @@ export async function listAppointments(salonId: string, range: DateRange, employ
       durationMinutes: appointments.durationMinutes,
       status: appointments.status,
       notes: appointments.notes,
+      atHome: appointments.atHome,
+      address: appointments.address,
       saleId: appointments.saleId,
       saleNumber: sales.number,
       customerId: appointments.customerId,

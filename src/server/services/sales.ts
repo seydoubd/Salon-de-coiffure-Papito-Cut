@@ -31,6 +31,7 @@ import {
 } from "@/server/db/schema";
 import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
+import { completeTicketWithSale } from "./queue";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
 import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
 
@@ -162,7 +163,9 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
     input.discount,
   );
-  const settled = settlePayments(totals.total, input.payments);
+  const travelFee = input.home?.travelFee ?? 0;
+  const total = totals.total + travelFee;
+  const settled = settlePayments(total, input.payments);
 
   const number = await nextCounter(ctx, "sale");
   const [sale] = await ctx.db
@@ -179,7 +182,10 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       discountType: input.discount && totals.discountAmount > 0 ? input.discount.type : null,
       discountValue: input.discount && totals.discountAmount > 0 ? input.discount.value : 0,
       discountAmount: totals.discountAmount,
-      total: totals.total,
+      total,
+      atHome: !!input.home,
+      travelFee,
+      homeAddress: input.home?.address ?? null,
       note: input.note ?? null,
       ...stamp,
       updatedAt: at,
@@ -330,9 +336,11 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       .where(and(eq(appointments.id, input.appointmentId), eq(appointments.salonId, ctx.salonId)));
   }
 
-  await audit(ctx, "sale.create", "sale", sale.id, { number, total: totals.total }, at);
+  if (input.queueTicketId) await completeTicketWithSale(ctx, input.queueTicketId, sale.id, at);
 
-  return { id: sale.id, number, total: totals.total };
+  await audit(ctx, "sale.create", "sale", sale.id, { number, total }, at);
+
+  return { id: sale.id, number, total };
 }
 
 async function loadSaleForUpdate(ctx: ServiceContext, saleId: string) {
@@ -505,10 +513,13 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
 
   // Répartition du remboursement sur les lignes (au prorata du restant).
   const items = await ctx.db.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
-  const allocations = allocateProportionally(
-    input.amount,
-    items.map((i) => i.lineTotal - i.refundedAmount),
-  );
+  // Les frais de déplacement forment un poste à part : leur part n'est imputée à aucune ligne.
+  const itemsRefunded = items.reduce((a, i) => a + i.refundedAmount, 0);
+  const feeRemaining = Math.max(0, sale.travelFee - (sale.refundedAmount - itemsRefunded));
+  const allocations = allocateProportionally(input.amount, [
+    ...items.map((i) => i.lineTotal - i.refundedAmount),
+    feeRemaining,
+  ]);
   for (const [idx, item] of items.entries()) {
     const part = allocations[idx];
     if (part <= 0) continue;

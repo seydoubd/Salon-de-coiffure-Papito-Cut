@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { DrawerBar } from "@/components/pos/drawer-bar";
 import { OpenRegister } from "@/components/pos/open-register";
 import { PosTerminal, type PosInitial } from "@/components/pos/pos-terminal";
-import { serviceLine } from "@/components/pos/use-cart";
+import { serviceLine } from "@/components/pos/cart-model";
 import { formatDate } from "@/lib/format";
+import { toYmd } from "@/lib/domain/dates";
 import { can } from "@/lib/domain/permissions";
 import { requirePageAuth } from "@/server/auth/guard";
 import { db } from "@/server/db";
@@ -11,18 +12,26 @@ import { param } from "@/server/period";
 import { getCurrentCash } from "@/server/queries/analytics";
 import { listCardPlans } from "@/server/queries/cards";
 import { getSuggestedOpeningFloat } from "@/server/services/cash";
-import { getAppointment, getCustomerBrief, getPosCatalog, getSalonProfile } from "@/server/queries/records";
+import { getTicket } from "@/server/services/queue";
+import {
+  getAppointment,
+  getCustomerBrief,
+  getPosCatalog,
+  getSalonProfile,
+  listExpenseCategories,
+} from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Caisse" };
 
 export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
   const { user, salon } = await requirePageAuth(["pos.use"]);
   const sp = await searchParams;
-  const [cash, catalog, plans, profile] = await Promise.all([
+  const [cash, catalog, plans, profile, expenseCategories] = await Promise.all([
     getCurrentCash({ salonId: salon.id, tz: salon.timezone }),
     getPosCatalog(salon.id),
     listCardPlans(salon.id, true),
     getSalonProfile(salon.id),
+    can(user.role, "expenses.create") ? listExpenseCategories(salon.id) : Promise.resolve([]),
   ]);
   if (!cash) {
     const suggested = await getSuggestedOpeningFloat({ db, salonId: salon.id });
@@ -48,6 +57,25 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
             }
           : null,
         lines: [serviceLine(service, row.appointment.employeeId, "rdv")],
+        home: row.appointment.atHome
+          ? { travelFee: profile?.settings.homeTravelFee ?? 0, address: row.appointment.address ?? "" }
+          : null,
+      };
+    }
+  }
+
+  // Encaissement d'un ticket de la file d'attente : client, prestation et coiffeur pré-remplis.
+  const ticketId = param(sp, "ticket");
+  if (!initial && ticketId && /^[0-9a-f-]{36}$/.test(ticketId)) {
+    const ticket = await getTicket({ db, salonId: salon.id }, ticketId).catch(() => null);
+    if (ticket && !ticket.saleId) {
+      const service = catalog.services.find((s) => s.id === ticket.serviceId);
+      const customer = ticket.customerId ? await getCustomerBrief(salon.id, ticket.customerId) : null;
+      initial = {
+        appointmentId: null,
+        queueTicketId: ticket.id,
+        customer: customer ?? null,
+        lines: service ? [serviceLine(service, ticket.employeeId, "file")] : [],
       };
     }
   }
@@ -61,7 +89,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
 
   return (
     <PosTerminal
-      key={initial?.appointmentId ?? initial?.customer?.id ?? "pos"}
+      key={initial?.appointmentId ?? initial?.queueTicketId ?? initial?.customer?.id ?? "pos"}
       categories={catalog.categories}
       services={catalog.services}
       plans={plans.map((p) => ({
@@ -82,9 +110,18 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
           currency={salon.currency}
           noteRequired={profile?.settings.varianceNoteRequiredFor.includes(user.role) ?? false}
           openingFloat={can(user.role, "cash.history") ? cash.openingFloat : undefined}
+          expense={
+            expenseCategories.length > 0
+              ? {
+                  categories: expenseCategories.map((c) => ({ id: c.id, name: c.name })),
+                  today: toYmd(new Date(), salon.timezone),
+                }
+              : undefined
+          }
         />
       }
       initial={initial}
+      homeTravelFee={profile?.settings.homeTravelFee ?? 0}
     />
   );
 }

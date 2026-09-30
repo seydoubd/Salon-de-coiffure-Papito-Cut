@@ -15,6 +15,7 @@ import { PaymentDialog } from "./payment-dialog";
 import {
   useCart,
   type CartLine,
+  type HomeDraft,
   type PosCardPlan,
   type PosCustomer,
   type PosEmployee,
@@ -23,7 +24,13 @@ import {
 
 const CARDS_TAB = "__cards";
 
-export type PosInitial = { customer: PosCustomer | null; lines: CartLine[]; appointmentId: string | null } | null;
+export type PosInitial = {
+  customer: PosCustomer | null;
+  lines: CartLine[];
+  appointmentId: string | null;
+  queueTicketId?: string | null;
+  home?: HomeDraft;
+} | null;
 
 export function PosTerminal({
   categories,
@@ -34,6 +41,7 @@ export function PosTerminal({
   tz,
   drawer,
   initial,
+  homeTravelFee,
 }: {
   categories: { id: string; name: string; color: string }[];
   services: PosService[];
@@ -44,6 +52,8 @@ export function PosTerminal({
   /** Barre du tiroir-caisse (espèces, entrées/sorties, fermeture). */
   drawer: ReactNode;
   initial: PosInitial;
+  /** Frais de déplacement proposés pour une prestation à domicile. */
+  homeTravelFee: number;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -110,7 +120,7 @@ export function PosTerminal({
       completedRef.current = false;
       dispatch({ type: "reset" });
       setPayMethod("CASH");
-      if (initial?.appointmentId) router.replace("/caisse");
+      if (initial?.appointmentId || initial?.queueTicketId) router.replace("/caisse");
     }
   }
   const panel = (
@@ -119,6 +129,7 @@ export function PosTerminal({
       employees={employees}
       currency={currency}
       tz={tz}
+      homeTravelFee={homeTravelFee}
       method={payMethod}
       onMethodChange={setPayMethod}
       onCheckout={checkout}

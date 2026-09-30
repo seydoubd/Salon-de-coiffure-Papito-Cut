@@ -126,7 +126,7 @@ export function encodeReceipt(receipt: Receipt, opts: { cut?: boolean } = {}): U
   const line = (s: string) => bytes.push(...encodeText(s), LF);
   const setAlign = (a: "left" | "center") => bytes.push(ESC, 0x61, a === "center" ? 1 : 0);
   const setBold = (on: boolean) => bytes.push(ESC, 0x45, on ? 1 : 0);
-  const setLarge = (on: boolean) => bytes.push(GS, 0x21, on ? 0x11 : 0x00);
+  const setSize = (factor: 1 | 2 | 4) => bytes.push(GS, 0x21, factor === 4 ? 0x33 : factor === 2 ? 0x11 : 0x00);
 
   for (const l of receipt.lines) {
     if (l.kind === "rule") {
@@ -134,10 +134,10 @@ export function encodeReceipt(receipt: Receipt, opts: { cut?: boolean } = {}): U
       line("-".repeat(cols));
       continue;
     }
-    const large = !!l.large;
-    const width = large ? Math.floor(cols / 2) : cols;
+    const factor = l.kind === "text" && l.xl ? 4 : l.large ? 2 : 1;
+    const width = Math.floor(cols / factor);
     setBold(!!l.bold);
-    setLarge(large);
+    setSize(factor);
     if (l.kind === "text") {
       setAlign(l.align ?? "left");
       for (const part of wrap(l.text, width)) line(part);
@@ -146,7 +146,7 @@ export function encodeReceipt(receipt: Receipt, opts: { cut?: boolean } = {}): U
       for (const part of formatRow(l.left, l.right, width)) line(part);
     }
     setBold(false);
-    setLarge(false);
+    setSize(1);
   }
   setAlign("left");
   bytes.push(LF, LF, LF);

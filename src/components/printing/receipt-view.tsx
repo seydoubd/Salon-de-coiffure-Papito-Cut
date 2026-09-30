@@ -28,6 +28,7 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
                 l.small && (narrow ? "text-[9.5px]" : "text-[11px]"),
                 size,
                 l.large && i === 0 && "font-sans",
+                l.xl && "font-sans text-[64px] leading-none font-black",
                 "whitespace-pre-wrap",
               )}
             >

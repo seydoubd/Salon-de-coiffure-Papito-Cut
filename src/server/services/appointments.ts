@@ -60,6 +60,8 @@ export async function saveAppointment(ctx: ServiceContext, raw: z.input<typeof a
     durationMinutes: input.durationMinutes,
     status: input.status,
     notes: input.notes,
+    atHome: input.atHome,
+    address: input.atHome ? (input.address ?? null) : null,
   };
   if (id) {
     const [row] = await ctx.db

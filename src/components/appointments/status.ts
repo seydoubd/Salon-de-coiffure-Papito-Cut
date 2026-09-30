@@ -31,7 +31,7 @@ export const STATUS_ACTION_LABELS: Record<AppointmentStatus, string> = {
   ARRIVED: "Client arrivé",
   COMPLETED: "Terminer",
   CANCELLED: "Annuler le RDV",
-  NO_SHOW: "Absente",
+  NO_SHOW: "Client absent",
 };
 
 export function isInactive(status: AppointmentStatus) {

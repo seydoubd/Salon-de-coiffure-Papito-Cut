@@ -1,14 +1,16 @@
 "use client";
-import { AlertCircle, Minus, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
+import { AlertCircle, House, Minus, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useCustomerCards, type UsableCardDto } from "@/hooks/use-customer-cards";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CheckoutMethod } from "@/lib/domain/constants";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CustomerPicker } from "./customer-picker";
 import { DiscountControl } from "./discount-control";
-import type { CartApi, PosEmployee } from "./use-cart";
+import type { CartApi, HomeDraft, PosEmployee } from "./use-cart";
 import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 
 /** Panier de la caisse : client, lignes avec coiffeur, réduction, total, encaissement. */
@@ -20,6 +22,7 @@ export function CartPanel({
   method,
   onMethodChange,
   onCheckout,
+  homeTravelFee,
   className,
 }: {
   cart: CartApi;
@@ -30,6 +33,8 @@ export function CartPanel({
   method: CheckoutMethod;
   onMethodChange: (m: CheckoutMethod) => void;
   onCheckout: () => void;
+  /** Frais de déplacement proposés pour une prestation à domicile (Paramètres). */
+  homeTravelFee: number;
   className?: string;
 }) {
   const { state, dispatch, totals, missingStylist } = cart;
@@ -285,6 +290,12 @@ export function CartPanel({
             </span>
           )}
         </div>
+        <HomeControl
+          value={state.home}
+          defaultFee={homeTravelFee}
+          currency={currency}
+          onChange={(home) => dispatch({ type: "home", home })}
+        />
         <div className="border-border mt-2 flex items-baseline justify-between border-t border-dashed pt-3">
           <span className="kicker-muted">Total</span>
           <span className="tabular text-[30px] font-extrabold tracking-[-0.03em]" data-testid="cart-total">
@@ -338,6 +349,61 @@ export function CartPanel({
               }`}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Prestation à domicile : frais de déplacement (modifiables) et adresse du client. */
+function HomeControl({
+  value,
+  defaultFee,
+  currency,
+  onChange,
+}: {
+  value: HomeDraft;
+  defaultFee: number;
+  currency: string;
+  onChange: (v: HomeDraft) => void;
+}) {
+  return (
+    <div className="mt-1">
+      <label className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[15px] font-semibold">
+        <span className="inline-flex items-center gap-2">
+          <House className="size-4" /> À domicile
+        </span>
+        <span className="flex items-center gap-2">
+          {value && value.travelFee > 0 && (
+            <span className="tabular font-semibold">+ {formatNumber(value.travelFee)}</span>
+          )}
+          <Switch
+            checked={!!value}
+            onCheckedChange={(on) => onChange(on ? { travelFee: defaultFee, address: "" } : null)}
+            aria-label="Prestation à domicile"
+            data-testid="home-toggle"
+          />
+        </span>
+      </label>
+      {value && (
+        <div className="mt-1 grid grid-cols-[7.5rem_1fr] gap-2">
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            value={value.travelFee || ""}
+            placeholder="0"
+            onChange={(e) => onChange({ ...value, travelFee: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+            aria-label={`Frais de déplacement (${currency})`}
+            data-testid="travel-fee"
+          />
+          <Input
+            value={value.address}
+            onChange={(e) => onChange({ ...value, address: e.target.value })}
+            placeholder="Adresse ou quartier"
+            maxLength={200}
+            aria-label="Adresse du client"
+          />
+        </div>
+      )}
     </div>
   );
 }

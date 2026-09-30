@@ -1,13 +1,15 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { House } from "lucide-react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { CustomerPicker } from "@/components/pos/customer-picker";
 import type { PosCustomer, PosEmployee, PosService } from "@/components/pos/use-cart";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatNumber, fullName } from "@/lib/format";
 import { appointmentSchema, type AppointmentInput } from "@/lib/validators/appointments";
@@ -41,10 +43,13 @@ export function AppointmentForm({
       durationMinutes: services[0]?.durationMinutes ?? 30,
       status: "SCHEDULED",
       notes: "",
+      atHome: false,
+      address: "",
       ...defaultValues,
     },
   });
   const e = form.formState.errors;
+  const atHome = useWatch({ control: form.control, name: "atHome" });
 
   const onSubmit = form.handleSubmit((values) => {
     startTransition(async () => {
@@ -138,6 +143,23 @@ export function AppointmentForm({
           <Input id="a-dur" type="number" inputMode="numeric" min={5} step={5} {...form.register("durationMinutes")} />
         </Field>
       </div>
+      <Controller
+        control={form.control}
+        name="atHome"
+        render={({ field }) => (
+          <label className="border-border flex items-center justify-between gap-3 rounded-[10px] border p-3">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold">
+              <House className="size-4" /> À domicile
+            </span>
+            <Switch checked={!!field.value} onCheckedChange={field.onChange} aria-label="Rendez-vous à domicile" />
+          </label>
+        )}
+      />
+      {atHome && (
+        <Field label="Adresse du client" htmlFor="a-address" error={e.address?.message}>
+          <Input id="a-address" placeholder="Adresse ou quartier" maxLength={200} {...form.register("address")} />
+        </Field>
+      )}
       <Field label="Notes (facultatif)" htmlFor="a-notes" error={e.notes?.message}>
         <Textarea id="a-notes" rows={2} {...form.register("notes")} />
       </Field>

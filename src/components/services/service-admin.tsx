@@ -1,5 +1,5 @@
 "use client";
-import { Archive, FolderCog, PencilLine, Plus, Scissors, Trash2 } from "lucide-react";
+import { Archive, Check, FolderCog, PencilLine, Plus, Scissors, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Field } from "@/components/shared/field";
@@ -84,6 +84,7 @@ export function ServiceAdmin({
   const groups = [
     ...categories.map((c) => ({
       key: c.id,
+      category: c as AdminCategory | null,
       name: c.name,
       color: c.color as string | null,
       inactive: !c.isActive,
@@ -91,6 +92,7 @@ export function ServiceAdmin({
     })),
     {
       key: "none",
+      category: null,
       name: "Sans catégorie",
       color: null,
       inactive: false,
@@ -124,7 +126,9 @@ export function ServiceAdmin({
           <section key={g.key} className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               {g.color && <span className="size-3 rounded-full" style={{ background: g.color }} aria-hidden />}
-              <h2 className="kicker">{g.name}</h2>
+              <h2 className="kicker">
+                {g.category ? <CategoryName category={g.category} editable={canManage} /> : g.name}
+              </h2>
               <span className="text-muted-foreground text-xs">{g.items.length}</span>
               {g.inactive && <Badge variant="outline">Catégorie masquée</Badge>}
             </div>
@@ -151,10 +155,14 @@ export function ServiceAdmin({
                           {formatDuration(s.durationMinutes)} · {formatNumber(s.soldCount)} vendue(s)
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="tabular text-lg font-extrabold">{formatNumber(s.price)}</div>
-                        <div className="text-muted-foreground text-[11px] font-bold">{currency}</div>
-                      </div>
+                      {canManage ? (
+                        <PriceButton service={s} currency={currency} />
+                      ) : (
+                        <div className="text-right">
+                          <div className="tabular text-lg font-extrabold">{formatNumber(s.price)}</div>
+                          <div className="text-muted-foreground text-[11px] font-bold">{currency}</div>
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={s.commissionRate === null ? "outline" : "brand"}>
@@ -272,8 +280,8 @@ function CategoriesDialog({
         <DialogHeader>
           <DialogTitle>Catégories</DialogTitle>
           <DialogDescription>
-            Elles servent d&apos;onglets dans la caisse. Touchez la pastille pour changer la couleur. Une catégorie
-            masquée n&apos;y apparaît plus.
+            Elles servent d&apos;onglets dans la caisse. Touchez le nom pour le modifier, la pastille pour changer la
+            couleur. Une catégorie masquée n&apos;y apparaît plus.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4 pb-6">
@@ -324,7 +332,7 @@ function CategoriesDialog({
                     </PopoverContent>
                   </Popover>
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{c.name}</div>
+                    <CategoryName category={c} editable className="font-semibold" />
                     <div className="text-muted-foreground text-xs">{used} prestation(s)</div>
                   </div>
                   <Switch
@@ -387,5 +395,134 @@ function CategoriesDialog({
         </DialogBody>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Nom de catégorie modifiable sur place (crayon, Entrée pour valider, Échap pour annuler). */
+function CategoryName({
+  category,
+  className,
+  editable,
+}: {
+  category: AdminCategory;
+  className?: string;
+  editable: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(category.name);
+  const { pending, run } = useServerAction();
+  if (!editable) return <span className={className}>{category.name}</span>;
+  if (!editing)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(category.name);
+          setEditing(true);
+        }}
+        className={cn("group inline-flex items-center gap-1.5 text-left", className)}
+        aria-label={`Renommer ${category.name}`}
+      >
+        {category.name}
+        <PencilLine className="text-muted-foreground group-hover:text-foreground size-3.5 shrink-0" />
+      </button>
+    );
+  const save = () => {
+    const name = value.trim();
+    if (!name || name === category.name) return setEditing(false);
+    run(
+      () =>
+        saveCategoryAction(
+          { name, color: category.color, sortOrder: category.sortOrder, isActive: category.isActive },
+          category.id,
+        ),
+      { success: "Catégorie renommée", onSuccess: () => setEditing(false) },
+    );
+  };
+  return (
+    <form
+      className="flex min-w-0 flex-1 items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <Input
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        maxLength={40}
+        aria-label={`Nouveau nom de ${category.name}`}
+        className="h-9 min-w-0 flex-1"
+      />
+      <Button type="submit" size="icon-sm" disabled={pending || !value.trim()} aria-label="Enregistrer le nom">
+        <Check />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-sm" onClick={() => setEditing(false)} aria-label="Annuler">
+        <X />
+      </Button>
+    </form>
+  );
+}
+
+/** Prix d'une prestation : touchez-le pour le modifier. Les ventes passées gardent leur prix. */
+function PriceButton({ service, currency }: { service: AdminService; currency: string }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(String(service.price));
+  const { pending, run } = useServerAction();
+  const price = Number(value.replace(/\D/g, ""));
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (v) setValue(String(service.price));
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="hover:bg-muted -m-1 shrink-0 rounded-lg p-1 text-right whitespace-nowrap transition"
+          aria-label={`Modifier le prix de ${service.name}`}
+          data-testid="service-price"
+        >
+          <div className="tabular flex items-center justify-end gap-1 text-lg font-extrabold">
+            <PencilLine className="text-muted-foreground size-3.5" />
+            {formatNumber(service.price)}
+          </div>
+          <div className="text-muted-foreground text-[11px] font-bold">{currency}</div>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64" align="end">
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!price || price === service.price) return setOpen(false);
+            run(() => saveServiceAction({ ...toInput(service), price }, service.id), {
+              success: "Prix mis à jour",
+              onSuccess: () => setOpen(false),
+            });
+          }}
+        >
+          <Field label={`Prix de ${service.name} (${currency})`} htmlFor={`price-${service.id}`}>
+            <Input
+              id={`price-${service.id}`}
+              autoFocus
+              inputMode="numeric"
+              value={value}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setValue(e.target.value)}
+              className="text-lg font-bold"
+            />
+          </Field>
+          <p className="text-muted-foreground text-xs">Les ventes déjà enregistrées gardent leur ancien prix.</p>
+          <Button type="submit" disabled={pending || !price}>
+            Enregistrer
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }

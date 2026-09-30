@@ -14,6 +14,7 @@ export function DrawerBar({
   currency,
   noteRequired,
   openingFloat,
+  expense,
 }: {
   expected: number;
   openedAtLabel: string;
@@ -21,6 +22,8 @@ export function DrawerBar({
   noteRequired: boolean;
   /** Fond de caisse, affiché avec un bouton de correction pour le gérant et le propriétaire. */
   openingFloat?: number;
+  /** Catégories de dépenses : la sortie propose alors « dépense » ou « retrait ». */
+  expense?: { categories: { id: string; name: string }[]; today: string };
 }) {
   return (
     <div className="rounded-asym-sm border-border bg-muted/40 flex items-center justify-between gap-3 border px-3 py-2">
@@ -43,7 +46,7 @@ export function DrawerBar({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <CashMovementButton type="IN" currency={currency} compact />
-        <CashMovementButton type="OUT" currency={currency} compact />
+        <CashMovementButton type="OUT" currency={currency} compact expense={expense} />
         <Button asChild variant="ghost" size="sm" aria-label="Journal de caisse">
           <Link href="/caisse/journal">
             <History />

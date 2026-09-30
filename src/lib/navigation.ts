@@ -6,6 +6,7 @@ export type NavKey =
   | "pos"
   | "sales"
   | "appointments"
+  | "queue"
   | "customers"
   | "employees"
   | "services"
@@ -26,6 +27,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Rendez-vous",
     permissions: ["appointments.view", "appointments.viewOwn"],
   },
+  { key: "queue", href: "/file-attente", label: "File d'attente", permissions: ["queue.manage"] },
   { key: "customers", href: "/clients", label: "Clients", permissions: ["customers.view"] },
   { key: "employees", href: "/coiffeurs", label: "Coiffeurs", permissions: ["employees.view"] },
   { key: "services", href: "/prestations", label: "Prestations", permissions: ["services.view"] },

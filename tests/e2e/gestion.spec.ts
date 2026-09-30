@@ -36,3 +36,31 @@ test("la couleur d'une catégorie se change dans Prestations et apparaît en cai
   const chip = page.getByRole("tab", { name: "Tresses" });
   await expect(chip.locator("span[aria-hidden]")).toHaveCSS("background-color", "rgb(63, 138, 140)");
 });
+
+test("le propriétaire renomme une catégorie et change un prix depuis Prestations", async ({ page }) => {
+  await login(page, "proprietaire@salon.demo");
+  await page.goto("/prestations");
+
+  // Renommer depuis l'en-tête du groupe, puis remettre le nom d'origine.
+  await page.getByRole("button", { name: "Renommer Coloration" }).click();
+  await page.getByLabel("Nouveau nom de Coloration").fill("Couleurs");
+  await page.getByRole("button", { name: "Enregistrer le nom" }).click();
+  await expect(page.getByText("Catégorie renommée")).toBeVisible();
+  await page.goto("/caisse");
+  await expect(page.getByRole("tab", { name: "Couleurs" })).toBeVisible();
+  await page.goto("/prestations");
+  await page.getByRole("button", { name: "Renommer Couleurs" }).click();
+  await page.getByLabel("Nouveau nom de Couleurs").fill("Coloration");
+  await page.getByRole("button", { name: "Enregistrer le nom" }).click();
+  await expect(page.getByRole("button", { name: "Renommer Coloration" })).toBeVisible();
+
+  // Toucher le prix pour le modifier, puis le remettre.
+  for (const price of ["6000", "5000"]) {
+    await page.getByRole("button", { name: "Modifier le prix de Masque" }).click();
+    await page.getByLabel(/Prix de Masque/).fill(price);
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Modifier le prix de Masque" })).toContainText(
+      price === "6000" ? "6 000" : "5 000",
+    );
+  }
+});

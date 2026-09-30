@@ -43,6 +43,13 @@
       "when": 1790734532581,
       "tag": "0005_category_color",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790743000307,
+      "tag": "0006_queue_and_home",
+      "breakpoints": true
     }
   ]
 }

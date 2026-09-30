@@ -160,6 +160,28 @@ export function SalonSettingsForm({ defaultValues }: { defaultValues: SalonSetti
 
       <Card>
         <CardHeader>
+          <CardTitle>Prestations à domicile</CardTitle>
+          <CardDescription>
+            Frais de déplacement proposés quand une vente est marquée « À domicile ». Ils restent modifiables à chaque
+            vente et ne donnent pas de commission.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Field label="Frais de déplacement (FCFA)" htmlFor="s-travel" error={e.homeTravelFee?.message}>
+            <Input
+              id="s-travel"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              className="sm:max-w-48"
+              {...form.register("homeTravelFee")}
+            />
+          </Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Contrôle de caisse</CardTitle>
           <CardDescription>Rôles qui doivent justifier par écrit un écart à la fermeture de caisse.</CardDescription>
         </CardHeader>

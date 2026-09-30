@@ -12,7 +12,16 @@ export type ReceiptWidth = (typeof RECEIPT_WIDTHS)[number];
 export const RECEIPT_COLUMNS: Record<ReceiptWidth, number> = { 58: 32, 80: 48 };
 
 export type ReceiptLine =
-  | { kind: "text"; text: string; align?: "left" | "center"; bold?: boolean; large?: boolean; small?: boolean }
+  | {
+      kind: "text";
+      text: string;
+      align?: "left" | "center";
+      bold?: boolean;
+      large?: boolean;
+      small?: boolean;
+      /** Très grand (numéro de ticket de file d'attente). */
+      xl?: boolean;
+    }
   | { kind: "row"; left: string; right: string; bold?: boolean; large?: boolean }
   | { kind: "rule" };
 
@@ -37,6 +46,10 @@ export type ReceiptInput = {
     customerName: string | null;
     subtotal: number;
     discountAmount: number;
+    /** Prestation à domicile. */
+    atHome?: boolean;
+    travelFee?: number;
+    homeAddress?: string | null;
     total: number;
     items: Array<{
       name: string;
@@ -89,6 +102,10 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   rule();
   row("Sous-total", formatNumber(sale.subtotal));
   if (sale.discountAmount > 0) row("Réduction", `-${formatNumber(sale.discountAmount)}`);
+  if (sale.atHome) {
+    row("Déplacement à domicile", formatNumber(sale.travelFee ?? 0));
+    if (sale.homeAddress) text(`  ${sale.homeAddress}`, { small: true });
+  }
   row("TOTAL", `${formatNumber(sale.total)} ${salon.currency}`, { bold: true, large: true });
   for (const p of sale.payments.filter((x) => x.kind === "PAYMENT")) {
     row(PAYMENT_METHOD_LABELS[p.method], formatNumber(p.amount));
@@ -105,6 +122,52 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
     rule();
     text(salon.footer, { align: "center" });
   }
+  return {
+    width: normalizeReceiptWidth(width),
+    logoUrl: salon.logoFileId ? `/api/files/${salon.logoFileId}` : null,
+    lines,
+  };
+}
+
+export type QueueTicketInput = {
+  width: number | undefined;
+  salon: { name: string; timezone: string; logoFileId: string | null };
+  ticket: {
+    number: number;
+    createdAt: Date;
+    customerName: string | null;
+    serviceName: string | null;
+    preferredName: string | null;
+  };
+  /** Personnes en attente avant ce ticket et attente estimée, au moment de l'impression. */
+  ahead: number;
+  waitLabel: string | null;
+};
+
+/** Ticket de file d'attente : grand numéro, prestation, attente estimée. */
+export function buildQueueTicket({ width, salon, ticket, ahead, waitLabel }: QueueTicketInput): Receipt {
+  const lines: ReceiptLine[] = [
+    { kind: "text", text: salon.name, align: "center", bold: true, large: true },
+    {
+      kind: "text",
+      text: formatDate(ticket.createdAt, "dd/MM/yyyy HH:mm", salon.timezone),
+      align: "center",
+      small: true,
+    },
+    { kind: "rule" },
+    { kind: "text", text: "VOTRE NUMÉRO", align: "center", bold: true },
+    { kind: "text", text: String(ticket.number), align: "center", bold: true, xl: true },
+    { kind: "rule" },
+  ];
+  if (ticket.customerName) lines.push({ kind: "row", left: "Client", right: ticket.customerName });
+  if (ticket.serviceName) lines.push({ kind: "row", left: "Prestation", right: ticket.serviceName });
+  lines.push({ kind: "row", left: "Coiffeur", right: ticket.preferredName ?? "Sans préférence" });
+  lines.push({ kind: "row", left: "Avant vous", right: ahead === 0 ? "personne" : `${ahead} pers.` });
+  if (waitLabel) lines.push({ kind: "row", left: "Attente estimée", right: waitLabel });
+  lines.push(
+    { kind: "rule" },
+    { kind: "text", text: "Merci de patienter, votre numéro sera appelé.", align: "center" },
+  );
   return {
     width: normalizeReceiptWidth(width),
     logoUrl: salon.logoFileId ? `/api/files/${salon.logoFileId}` : null,
