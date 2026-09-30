@@ -4,7 +4,15 @@ import { useState } from "react";
 import { Numpad } from "@/components/pos/numpad";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatNumber } from "@/lib/format";
@@ -19,7 +27,14 @@ export function CashMovementButton({ type, currency }: { type: "IN" | "OUT"; cur
   const Icon = type === "IN" ? ArrowDownToLine : ArrowUpFromLine;
   return (
     <>
-      <Button variant="outline" onClick={() => { setAmount(0); setDescription(""); setOpen(true); }}>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setAmount(0);
+          setDescription("");
+          setOpen(true);
+        }}
+      >
         <Icon /> {type === "IN" ? "Entrée d'argent" : "Sortie d'argent"}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -27,11 +42,13 @@ export function CashMovementButton({ type, currency }: { type: "IN" | "OUT"; cur
           <DialogHeader>
             <DialogTitle>{type === "IN" ? "Entrée d'espèces" : "Sortie d'espèces"}</DialogTitle>
             <DialogDescription>
-              {type === "IN" ? "Ex. appoint de monnaie, dépôt du propriétaire." : "Ex. retrait pour la banque, achat urgent."}
+              {type === "IN"
+                ? "Ex. appoint de monnaie, dépôt du propriétaire."
+                : "Ex. retrait pour la banque, achat urgent."}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="flex flex-col gap-4">
-            <div className="rounded-asym-sm border border-foreground p-4">
+            <div className="rounded-asym-sm border-foreground border p-4">
               <div className="kicker-muted">Montant</div>
               <div className="tabular mt-1 text-3xl font-extrabold">
                 {formatNumber(amount)} <span className="text-base opacity-55">{currency}</span>
@@ -39,14 +56,24 @@ export function CashMovementButton({ type, currency }: { type: "IN" | "OUT"; cur
             </div>
             <Numpad value={amount} onChange={setAmount} />
             <Field label="Motif" htmlFor="mv-desc">
-              <Input id="mv-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} />
+              <Input
+                id="mv-desc"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={200}
+              />
             </Field>
           </DialogBody>
           <DialogFooter>
             <Button
               size="lg"
               disabled={pending || amount <= 0 || description.trim().length < 2}
-              onClick={() => run(() => cashMovementAction({ type, amount, description }), { success: "Mouvement enregistré", onSuccess: () => setOpen(false) })}
+              onClick={() =>
+                run(() => cashMovementAction({ type, amount, description }), {
+                  success: "Mouvement enregistré",
+                  onSuccess: () => setOpen(false),
+                })
+              }
             >
               Enregistrer
             </Button>
@@ -57,7 +84,15 @@ export function CashMovementButton({ type, currency }: { type: "IN" | "OUT"; cur
   );
 }
 
-export function CloseRegisterButton({ expected, currency, noteRequired }: { expected: number; currency: string; noteRequired: boolean }) {
+export function CloseRegisterButton({
+  expected,
+  currency,
+  noteRequired,
+}: {
+  expected: number;
+  currency: string;
+  noteRequired: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [counted, setCounted] = useState(0);
   const [note, setNote] = useState("");
@@ -67,7 +102,17 @@ export function CloseRegisterButton({ expected, currency, noteRequired }: { expe
   const needsNote = noteRequired && touched && variance !== 0;
   return (
     <>
-      <Button variant="default" size="lg" onClick={() => { setCounted(0); setTouched(false); setNote(""); setOpen(true); }} data-testid="close-register">
+      <Button
+        variant="default"
+        size="lg"
+        onClick={() => {
+          setCounted(0);
+          setTouched(false);
+          setNote("");
+          setOpen(true);
+        }}
+        data-testid="close-register"
+      >
         <LockKeyhole /> Fermer la caisse
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -81,29 +126,57 @@ export function CloseRegisterButton({ expected, currency, noteRequired }: { expe
               <div className="flex flex-col gap-3">
                 <div className="rounded-asym-sm bg-muted/60 p-4">
                   <div className="kicker-muted">Caisse théorique</div>
-                  <div className="tabular mt-1 text-2xl font-extrabold">{formatNumber(expected)} <span className="text-sm opacity-55">{currency}</span></div>
+                  <div className="tabular mt-1 text-2xl font-extrabold">
+                    {formatNumber(expected)} <span className="text-sm opacity-55">{currency}</span>
+                  </div>
                 </div>
-                <div className="rounded-asym-sm border border-foreground p-4">
+                <div className="rounded-asym-sm border-foreground border p-4">
                   <div className="kicker-muted">Montant compté</div>
-                  <div className="tabular mt-1 text-2xl font-extrabold" data-testid="counted">{formatNumber(counted)} <span className="text-sm opacity-55">{currency}</span></div>
+                  <div className="tabular mt-1 text-2xl font-extrabold" data-testid="counted">
+                    {formatNumber(counted)} <span className="text-sm opacity-55">{currency}</span>
+                  </div>
                 </div>
                 <div
                   className={cn(
                     "rounded-asym-sm p-4",
-                    !touched ? "bg-muted/60" : variance === 0 ? "bg-success-soft text-success" : variance < 0 ? "bg-destructive-soft text-destructive" : "bg-warning-soft text-warning",
+                    !touched
+                      ? "bg-muted/60"
+                      : variance === 0
+                        ? "bg-success-soft text-success"
+                        : variance < 0
+                          ? "bg-destructive-soft text-destructive"
+                          : "bg-warning-soft text-warning",
                   )}
                 >
-                  <div className="text-[11px] font-bold uppercase tracking-[0.14em]">Écart</div>
+                  <div className="text-[11px] font-bold tracking-[0.14em] uppercase">Écart</div>
                   <div className="tabular mt-1 text-2xl font-extrabold" data-testid="variance">
-                    {touched ? `${variance > 0 ? "+" : variance < 0 ? "−" : ""}${formatNumber(Math.abs(variance))}` : "—"} <span className="text-sm opacity-55">{currency}</span>
+                    {touched
+                      ? `${variance > 0 ? "+" : variance < 0 ? "−" : ""}${formatNumber(Math.abs(variance))}`
+                      : "—"}{" "}
+                    <span className="text-sm opacity-55">{currency}</span>
                   </div>
                 </div>
               </div>
-              <Numpad value={counted} onChange={(v) => { setCounted(v); setTouched(true); }} />
+              <Numpad
+                value={counted}
+                onChange={(v) => {
+                  setCounted(v);
+                  setTouched(true);
+                }}
+              />
             </div>
             {touched && variance !== 0 && (
-              <Field label={noteRequired ? "Justification (obligatoire)" : "Justification (facultative)"} htmlFor="close-note" className="mt-4">
-                <Textarea id="close-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex. erreur de rendu de monnaie" />
+              <Field
+                label={noteRequired ? "Justification (obligatoire)" : "Justification (facultative)"}
+                htmlFor="close-note"
+                className="mt-4"
+              >
+                <Textarea
+                  id="close-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Ex. erreur de rendu de monnaie"
+                />
               </Field>
             )}
           </DialogBody>

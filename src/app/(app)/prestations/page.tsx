@@ -21,12 +21,7 @@ export default async function ServicesPage() {
         title="Prestations"
         description={`${services.filter((s) => s.isActive).length} prestation(s) visibles en caisse`}
       />
-      <ServiceAdmin
-        services={services}
-        categories={categories}
-        canManage={canManage}
-        currency={salon.currency}
-      />
+      <ServiceAdmin services={services} categories={categories} canManage={canManage} currency={salon.currency} />
       <CardPlanAdmin
         plans={plans}
         services={services.map((s) => ({ id: s.id, name: s.name }))}

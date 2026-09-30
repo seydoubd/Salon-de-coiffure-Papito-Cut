@@ -32,7 +32,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   });
 
   return (
-    <div className="min-h-dvh bg-muted py-6 print:bg-white print:py-0">
+    <div className="bg-muted min-h-dvh py-6 print:bg-white print:py-0">
       <PrintActions receipt={receipt} autoPrint={param(await searchParams, "print") === "1"} />
       <ReceiptView receipt={receipt} />
     </div>

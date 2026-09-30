@@ -29,17 +29,27 @@ export default async function RegisterDetailPage({ params }: PageProps<"/caisse/
         kicker="Session de caisse"
         title={formatDate(detail.openedAt, "EEEE d MMMM yyyy", tz)}
         description={`Ouverte à ${formatDate(detail.openedAt, "HH:mm", tz)} par ${detail.openedByName}${
-          detail.closedAt ? ` · fermée à ${formatDate(detail.closedAt, "HH:mm", tz)} par ${detail.closedByName ?? "—"}` : " · en cours"
+          detail.closedAt
+            ? ` · fermée à ${formatDate(detail.closedAt, "HH:mm", tz)} par ${detail.closedByName ?? "—"}`
+            : " · en cours"
         }`}
       />
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-5">
           <div className="kicker-muted">Théorique</div>
-          <Money amount={detail.expectedAmount ?? detail.expected} currency={salon.currency} className="mt-2 block text-2xl" />
+          <Money
+            amount={detail.expectedAmount ?? detail.expected}
+            currency={salon.currency}
+            className="mt-2 block text-2xl"
+          />
         </Card>
         <Card className="p-5">
           <div className="kicker-muted">Compté</div>
-          {detail.countedAmount !== null ? <Money amount={detail.countedAmount} currency={salon.currency} className="mt-2 block text-2xl" /> : <p className="mt-2 text-lg font-bold">—</p>}
+          {detail.countedAmount !== null ? (
+            <Money amount={detail.countedAmount} currency={salon.currency} className="mt-2 block text-2xl" />
+          ) : (
+            <p className="mt-2 text-lg font-bold">—</p>
+          )}
         </Card>
         <Card className={`p-5 ${detail.variance ? "bg-destructive-soft" : ""}`}>
           <div className="kicker-muted">Écart</div>

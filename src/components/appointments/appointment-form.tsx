@@ -51,7 +51,8 @@ export function AppointmentForm({
       const res = await saveAppointmentAction(values, appointmentId);
       if (!res.ok) {
         toast.error(res.error);
-        for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) form.setError(k as keyof AppointmentInput, { message: msg });
+        for (const [k, msg] of Object.entries(res.fieldErrors ?? {}))
+          form.setError(k as keyof AppointmentInput, { message: msg });
         return;
       }
       toast.success(appointmentId ? "Rendez-vous modifié" : "Rendez-vous créé");
@@ -111,7 +112,7 @@ export function AppointmentForm({
                   key={emp.id}
                   onClick={() => field.onChange(emp.id)}
                   aria-pressed={field.value === emp.id}
-                  className="flex h-11 items-center gap-2 rounded-[10px] border px-3 text-sm font-semibold transition aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+                  className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background flex h-11 items-center gap-2 rounded-[10px] border px-3 text-sm font-semibold transition"
                 >
                   <span className="size-2.5 rounded-full" style={{ backgroundColor: emp.color }} />
                   {fullName(emp)}
@@ -128,7 +129,12 @@ export function AppointmentForm({
         <Field label="Heure" htmlFor="a-time" error={e.time?.message} className="col-span-3 sm:col-span-1">
           <Input id="a-time" type="time" step={900} {...form.register("time")} />
         </Field>
-        <Field label="Durée (min)" htmlFor="a-dur" error={e.durationMinutes?.message} className="col-span-3 sm:col-span-1">
+        <Field
+          label="Durée (min)"
+          htmlFor="a-dur"
+          error={e.durationMinutes?.message}
+          className="col-span-3 sm:col-span-1"
+        >
           <Input id="a-dur" type="number" inputMode="numeric" min={5} step={5} {...form.register("durationMinutes")} />
         </Field>
       </div>

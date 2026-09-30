@@ -36,7 +36,10 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
           );
         }
         return (
-          <div key={i} className={cn("flex justify-between gap-2", l.bold && "font-extrabold", size, l.large && "my-1")}>
+          <div
+            key={i}
+            className={cn("flex justify-between gap-2", l.bold && "font-extrabold", size, l.large && "my-1")}
+          >
             <span className="whitespace-pre-wrap">{l.left}</span>
             <span className="tabular whitespace-nowrap">{l.right}</span>
           </div>

@@ -31,7 +31,13 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
       initial = {
         appointmentId: row.appointment.id,
         customer: row.customer
-          ? { id: row.customer.id, firstName: row.customer.firstName, lastName: row.customer.lastName, phone: row.customer.phone, lastVisitAt: row.customer.lastVisitAt }
+          ? {
+              id: row.customer.id,
+              firstName: row.customer.firstName,
+              lastName: row.customer.lastName,
+              phone: row.customer.phone,
+              lastVisitAt: row.customer.lastVisitAt,
+            }
           : null,
         lines: [serviceLine(service, row.appointment.employeeId, "rdv")],
       };
@@ -50,7 +56,14 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
       key={initial?.appointmentId ?? initial?.customer?.id ?? "pos"}
       categories={catalog.categories}
       services={catalog.services}
-      plans={plans.map((p) => ({ id: p.id, name: p.name, price: p.price, sessions: p.sessions, validityDays: p.validityDays, serviceIds: p.serviceIds }))}
+      plans={plans.map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        sessions: p.sessions,
+        validityDays: p.validityDays,
+        serviceIds: p.serviceIds,
+      }))}
       employees={catalog.employees}
       currency={salon.currency}
       tz={salon.timezone}

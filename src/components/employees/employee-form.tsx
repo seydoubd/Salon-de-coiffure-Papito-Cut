@@ -1,7 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
@@ -43,15 +43,16 @@ export function EmployeeForm({
     },
   });
   const e = form.formState.errors;
-  const type = form.watch("compensationType");
-  const color = form.watch("color");
+  const type = useWatch({ control: form.control, name: "compensationType" });
+  const color = useWatch({ control: form.control, name: "color" });
 
   const onSubmit = form.handleSubmit((values) => {
     startTransition(async () => {
       const res = await saveEmployeeAction(values, employeeId);
       if (!res.ok) {
         toast.error(res.error);
-        for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) form.setError(k as keyof EmployeeInput, { message: msg });
+        for (const [k, msg] of Object.entries(res.fieldErrors ?? {}))
+          form.setError(k as keyof EmployeeInput, { message: msg });
         return;
       }
       toast.success(employeeId ? "Fiche mise à jour" : "Coiffeur ajouté");
@@ -106,7 +107,10 @@ export function EmployeeForm({
               type="button"
               key={c}
               onClick={() => form.setValue("color", c)}
-              className={cn("size-10 rounded-full ring-offset-2 ring-offset-background transition", color?.toUpperCase() === c && "ring-2 ring-foreground")}
+              className={cn(
+                "ring-offset-background size-10 rounded-full ring-offset-2 transition",
+                color?.toUpperCase() === c && "ring-foreground ring-2",
+              )}
               style={{ backgroundColor: c }}
               aria-label={`Couleur ${c}`}
             />
@@ -115,7 +119,7 @@ export function EmployeeForm({
       </Field>
 
       {canEditCompensation && (
-        <div className="flex flex-col gap-4 rounded-asym-sm border border-border bg-muted/40 p-4">
+        <div className="rounded-asym-sm border-border bg-muted/40 flex flex-col gap-4 border p-4">
           <div className="kicker">Rémunération</div>
           <Field label="Mode de rémunération">
             <Controller
@@ -150,7 +154,15 @@ export function EmployeeForm({
                 error={e.commissionPercent?.message}
                 hint="Un taux défini sur une prestation est prioritaire."
               >
-                <Input id="e-rate" type="number" inputMode="decimal" step="0.5" min={0} max={100} {...form.register("commissionPercent")} />
+                <Input
+                  id="e-rate"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  min={0}
+                  max={100}
+                  {...form.register("commissionPercent")}
+                />
               </Field>
             )}
           </div>

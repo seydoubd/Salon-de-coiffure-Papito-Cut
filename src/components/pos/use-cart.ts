@@ -3,11 +3,30 @@ import { useMemo, useReducer } from "react";
 import { computeCart, type DiscountInput } from "@/lib/domain/cart";
 import { percentToBps } from "@/lib/domain/money";
 
-export type PosService = { id: string; name: string; price: number; durationMinutes: number; categoryId: string | null };
+export type PosService = {
+  id: string;
+  name: string;
+  price: number;
+  durationMinutes: number;
+  categoryId: string | null;
+};
 export type PosEmployee = { id: string; firstName: string; lastName: string; color: string };
-export type PosCustomer = { id: string; firstName: string; lastName: string; phone: string | null; lastVisitAt: string | Date | null };
+export type PosCustomer = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  lastVisitAt: string | Date | null;
+};
 
-export type PosCardPlan = { id: string; name: string; price: number; sessions: number; validityDays: number | null; serviceIds: string[] };
+export type PosCardPlan = {
+  id: string;
+  name: string;
+  price: number;
+  sessions: number;
+  validityDays: number | null;
+  serviceIds: string[];
+};
 
 /**
  * Ligne de panier :
@@ -29,7 +48,11 @@ export type CartLine = {
   employeeId: string | null;
 };
 
-export function serviceLine(service: Pick<PosService, "id" | "name" | "price">, employeeId: string | null, key = newKey()): CartLine {
+export function serviceLine(
+  service: Pick<PosService, "id" | "name" | "price">,
+  employeeId: string | null,
+  key = newKey(),
+): CartLine {
   return {
     key,
     kind: "SERVICE",
@@ -45,7 +68,13 @@ export function serviceLine(service: Pick<PosService, "id" | "name" | "price">, 
 }
 export type DiscountDraft = { type: "AMOUNT" | "PERCENT"; value: number } | null;
 
-type State = { lines: CartLine[]; customer: PosCustomer | null; discount: DiscountDraft; appointmentId: string | null; lastAddedKey: string | null };
+type State = {
+  lines: CartLine[];
+  customer: PosCustomer | null;
+  discount: DiscountDraft;
+  appointmentId: string | null;
+  lastAddedKey: string | null;
+};
 
 type Action =
   | { type: "add"; service: PosService; employeeId?: string | null }
@@ -70,8 +99,16 @@ function reducer(state: State, action: Action): State {
     case "add": {
       // Un second clic sur la dernière prestation ajoutée (même coiffeur) augmente la quantité.
       const last = state.lines.find((l) => l.key === state.lastAddedKey);
-      if (last && last.kind === "SERVICE" && last.serviceId === action.service.id && (action.employeeId ?? null) === null) {
-        return { ...state, lines: state.lines.map((l) => (l.key === last.key ? { ...l, quantity: Math.min(99, l.quantity + 1) } : l)) };
+      if (
+        last &&
+        last.kind === "SERVICE" &&
+        last.serviceId === action.service.id &&
+        (action.employeeId ?? null) === null
+      ) {
+        return {
+          ...state,
+          lines: state.lines.map((l) => (l.key === last.key ? { ...l, quantity: Math.min(99, l.quantity + 1) } : l)),
+        };
       }
       const line = serviceLine(action.service, action.employeeId ?? null);
       return { ...state, lines: [...state.lines, line], lastAddedKey: line.key };
@@ -79,7 +116,10 @@ function reducer(state: State, action: Action): State {
     case "addPlan": {
       const existing = state.lines.find((l) => l.kind === "CARD" && l.cardPlanId === action.plan.id);
       if (existing) {
-        return { ...state, lines: state.lines.map((l) => (l === existing ? { ...l, quantity: Math.min(99, l.quantity + 1) } : l)) };
+        return {
+          ...state,
+          lines: state.lines.map((l) => (l === existing ? { ...l, quantity: Math.min(99, l.quantity + 1) } : l)),
+        };
       }
       const line: CartLine = {
         key: newKey(),
@@ -99,7 +139,9 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         lines: state.lines.map((l) =>
-          l.key === action.key ? { ...l, customerCardId: action.cardId, unitPrice: action.cardId ? 0 : l.listPrice } : l,
+          l.key === action.key
+            ? { ...l, customerCardId: action.cardId, unitPrice: action.cardId ? 0 : l.listPrice }
+            : l,
         ),
         lastAddedKey: null,
       };
@@ -113,7 +155,11 @@ function reducer(state: State, action: Action): State {
           .filter((l) => l.quantity > 0),
       };
     case "employee":
-      return { ...state, lines: state.lines.map((l) => (l.key === action.key ? { ...l, employeeId: action.employeeId } : l)), lastAddedKey: null };
+      return {
+        ...state,
+        lines: state.lines.map((l) => (l.key === action.key ? { ...l, employeeId: action.employeeId } : l)),
+        lastAddedKey: null,
+      };
     case "customer":
       // Les cartes appartiennent à la cliente : changer de cliente retire leur utilisation.
       return {
@@ -133,13 +179,19 @@ function reducer(state: State, action: Action): State {
 
 export function toDiscountInput(d: DiscountDraft): DiscountInput {
   if (!d || d.value <= 0) return null;
-  return d.type === "PERCENT" ? { type: "PERCENT", value: percentToBps(d.value) } : { type: "AMOUNT", value: Math.round(d.value) };
+  return d.type === "PERCENT"
+    ? { type: "PERCENT", value: percentToBps(d.value) }
+    : { type: "AMOUNT", value: Math.round(d.value) };
 }
 
 export function useCart(initial?: Partial<State>) {
   const [state, dispatch] = useReducer(reducer, { ...empty, ...initial });
   const totals = useMemo(
-    () => computeCart(state.lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })), toDiscountInput(state.discount)),
+    () =>
+      computeCart(
+        state.lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
+        toDiscountInput(state.discount),
+      ),
     [state.lines, state.discount],
   );
   const itemCount = state.lines.reduce((a, l) => a + l.quantity, 0);

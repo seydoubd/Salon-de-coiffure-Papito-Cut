@@ -72,7 +72,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
           <StatCard
             label="Total des dépenses"
             value={<Money amount={current.expenses} currency={salon.currency} />}
-            hint={<Trend current={current.expenses} previous={previous.expenses} invert label="vs période précédente" />}
+            hint={
+              <Trend current={current.expenses} previous={previous.expenses} invert label="vs période précédente" />
+            }
           />
           <StatCard
             label="Part du chiffre d'affaires"
@@ -81,7 +83,11 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
                 {current.revenue > 0 ? `${Math.round((current.expenses / current.revenue) * 100)} %` : "—"}
               </span>
             }
-            hint={<span className="text-xs text-muted-foreground">CA : {formatNumber(current.revenue)} {salon.currency}</span>}
+            hint={
+              <span className="text-muted-foreground text-xs">
+                CA : {formatNumber(current.revenue)} {salon.currency}
+              </span>
+            }
           />
           <Card>
             <CardHeader className="pb-2">
@@ -91,7 +97,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
               <BarList
                 currency={salon.currency}
                 empty="Aucune dépense sur la période."
-                items={byCategory.slice(0, 5).map((e) => ({ label: e.category, value: e.amount, color: "var(--chart-4)" }))}
+                items={byCategory
+                  .slice(0, 5)
+                  .map((e) => ({ label: e.category, value: e.amount, color: "var(--chart-4)" }))}
               />
             </CardContent>
           </Card>
@@ -100,14 +108,22 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
 
       <FilterBar
         selects={[
-          { name: "categorie", placeholder: "Toutes les catégories", options: categories.map((c) => ({ value: c.id, label: c.name })) },
+          {
+            name: "categorie",
+            placeholder: "Toutes les catégories",
+            options: categories.map((c) => ({ value: c.id, label: c.name })),
+          },
         ]}
       />
 
       <Card>
         <CardContent className="p-0 sm:p-0">
           {result.rows.length === 0 ? (
-            <EmptyState icon={Wallet} title="Aucune dépense" description="Les dépenses enregistrées sur la période apparaîtront ici." />
+            <EmptyState
+              icon={Wallet}
+              title="Aucune dépense"
+              description="Les dépenses enregistrées sur la période apparaîtront ici."
+            />
           ) : (
             <Table>
               <TableHeader>
@@ -124,7 +140,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
                   <TableRow key={x.id}>
                     <TableCell>
                       <div className="font-bold">{x.categoryName}</div>
-                      <div className="text-sm text-muted-foreground">
+                      <div className="text-muted-foreground text-sm">
                         {formatDate(`${x.date}T12:00:00`, "d MMM yyyy")}
                         {x.description && <> · {x.description}</>}
                       </div>
@@ -133,7 +149,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
                           href={`/api/files/${x.attachmentId}`}
                           target="_blank"
                           rel="noopener"
-                          className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                          className="text-brand mt-1 inline-flex items-center gap-1 text-xs font-semibold hover:underline"
                         >
                           <Paperclip className="size-3" /> Justificatif
                         </a>
@@ -147,13 +163,18 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">{x.userName ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground hidden text-sm lg:table-cell">
+                      {x.userName ?? "—"}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Money amount={x.amount} currency={salon.currency} />
                     </TableCell>
                     {canDelete && (
                       <TableCell>
-                        <DeleteExpenseButton id={x.id} label={`${x.categoryName} · ${formatNumber(x.amount)} ${salon.currency}`} />
+                        <DeleteExpenseButton
+                          id={x.id}
+                          label={`${x.categoryName} · ${formatNumber(x.amount)} ${salon.currency}`}
+                        />
                       </TableCell>
                     )}
                   </TableRow>
@@ -164,8 +185,11 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">
-          {result.total} dépense(s) · total <span className="font-bold text-foreground">{formatNumber(result.sum)} {salon.currency}</span>
+        <span className="text-muted-foreground text-sm">
+          {result.total} dépense(s) · total{" "}
+          <span className="text-foreground font-bold">
+            {formatNumber(result.sum)} {salon.currency}
+          </span>
         </span>
         <Pagination
           page={result.page}

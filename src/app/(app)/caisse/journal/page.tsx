@@ -55,12 +55,15 @@ export default async function CashJournalPage() {
 
       {detail ? (
         <>
-          <section className="rounded-asym bg-primary p-6 text-primary-foreground sm:p-8">
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/55">
+          <section className="rounded-asym bg-primary text-primary-foreground p-6 sm:p-8">
+            <div className="text-[10px] font-bold tracking-[0.18em] text-white/55 uppercase">
               Caisse ouverte depuis {formatDate(detail.openedAt, "HH:mm", tz)} par {detail.openedByName}
             </div>
             <div className="mt-2 text-xs font-semibold text-white/55">Montant théorique dans le tiroir</div>
-            <div className="tabular mt-1 text-[46px] font-extrabold leading-none tracking-[-0.04em]" data-testid="expected-cash">
+            <div
+              className="tabular mt-1 text-[46px] leading-none font-extrabold tracking-[-0.04em]"
+              data-testid="expected-cash"
+            >
               {formatNumber(detail.expected)} <span className="text-xl text-white/55">{currency}</span>
             </div>
           </section>
@@ -116,18 +119,26 @@ export default async function CashJournalPage() {
                         <Link href={`/caisse/journal/${r.id}`} className="font-semibold capitalize hover:underline">
                           {formatDate(r.openedAt, "EEE d MMM", tz)}
                         </Link>
-                        <div className="text-xs text-muted-foreground">
-                          {formatDate(r.openedAt, "HH:mm", tz)} – {r.closedAt ? formatDate(r.closedAt, "HH:mm", tz) : "en cours"}
+                        <div className="text-muted-foreground text-xs">
+                          {formatDate(r.openedAt, "HH:mm", tz)} –{" "}
+                          {r.closedAt ? formatDate(r.closedAt, "HH:mm", tz) : "en cours"}
                         </div>
                       </TableCell>
                       <TableCell className="hidden md:table-cell">{r.openedByName}</TableCell>
-                      <TableCell className="text-right">{r.expectedAmount !== null ? <Money amount={r.expectedAmount} currency="" /> : "—"}</TableCell>
-                      <TableCell className="text-right">{r.countedAmount !== null ? <Money amount={r.countedAmount} currency="" /> : "—"}</TableCell>
+                      <TableCell className="text-right">
+                        {r.expectedAmount !== null ? <Money amount={r.expectedAmount} currency="" /> : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {r.countedAmount !== null ? <Money amount={r.countedAmount} currency="" /> : "—"}
+                      </TableCell>
                       <TableCell className="text-right">
                         {r.status === "OPEN" ? (
                           <Badge variant="brand">Ouverte</Badge>
                         ) : (
-                          <Badge variant={r.variance === 0 ? "success" : (r.variance ?? 0) < 0 ? "destructive" : "warning"} title={r.closingNote ?? undefined}>
+                          <Badge
+                            variant={r.variance === 0 ? "success" : (r.variance ?? 0) < 0 ? "destructive" : "warning"}
+                            title={r.closingNote ?? undefined}
+                          >
                             {(r.variance ?? 0) > 0 ? "+" : ""}
                             {formatNumber(r.variance ?? 0)}
                           </Badge>

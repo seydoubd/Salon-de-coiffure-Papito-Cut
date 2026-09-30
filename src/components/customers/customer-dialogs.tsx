@@ -3,8 +3,24 @@ import { PencilLine, Trash2, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useServerAction } from "@/hooks/use-server-action";
 import { deleteCustomerAction } from "@/server/actions/customers";
 import { CustomerForm } from "./customer-form";
@@ -80,14 +96,20 @@ export function DeleteCustomerButton({ id, name }: { id: string; name: string })
       <AlertDialogContent>
         <AlertDialogTitle>Supprimer {name} ?</AlertDialogTitle>
         <AlertDialogDescription>
-          La fiche disparaît de la liste des clientes. Ses ventes passées sont conservées dans l&apos;historique et la comptabilité.
+          La fiche disparaît de la liste des clientes. Ses ventes passées sont conservées dans l&apos;historique et la
+          comptabilité.
         </AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel>Annuler</AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive hover:bg-destructive/90"
             disabled={pending}
-            onClick={() => run(() => deleteCustomerAction(id), { success: "Cliente supprimée", onSuccess: () => router.push("/clients") })}
+            onClick={() =>
+              run(() => deleteCustomerAction(id), {
+                success: "Cliente supprimée",
+                onSuccess: () => router.push("/clients"),
+              })
+            }
           >
             Supprimer
           </AlertDialogAction>

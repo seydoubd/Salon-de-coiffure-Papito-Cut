@@ -8,7 +8,15 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DiscountDraft } from "./use-cart";
 
-export function DiscountControl({ value, onChange, subtotal }: { value: DiscountDraft; onChange: (d: DiscountDraft) => void; subtotal: number }) {
+export function DiscountControl({
+  value,
+  onChange,
+  subtotal,
+}: {
+  value: DiscountDraft;
+  onChange: (d: DiscountDraft) => void;
+  subtotal: number;
+}) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"AMOUNT" | "PERCENT">(value?.type ?? "PERCENT");
   const [raw, setRaw] = useState(value ? String(value.value) : "");
@@ -36,7 +44,11 @@ export function DiscountControl({ value, onChange, subtotal }: { value: Discount
         <PopoverTrigger asChild>
           <Button variant="ghost" size="sm" className={cn("px-2", value && "text-brand")}>
             <BadgePercent />
-            {value ? (value.type === "PERCENT" ? `Réduction ${value.value} %` : `Réduction ${formatNumber(value.value)}`) : "Ajouter une réduction"}
+            {value
+              ? value.type === "PERCENT"
+                ? `Réduction ${value.value} %`
+                : `Réduction ${formatNumber(value.value)}`
+              : "Ajouter une réduction"}
           </Button>
         </PopoverTrigger>
         {value && (
@@ -46,12 +58,15 @@ export function DiscountControl({ value, onChange, subtotal }: { value: Discount
         )}
       </div>
       <PopoverContent className="w-80" align="start">
-        <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-muted p-1">
+        <div className="bg-muted grid grid-cols-2 gap-1 rounded-[10px] p-1">
           {(["PERCENT", "AMOUNT"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setType(t)}
-              className={cn("h-10 rounded-lg text-sm font-bold", type === t ? "bg-card shadow-sm" : "text-muted-foreground")}
+              className={cn(
+                "h-10 rounded-lg text-sm font-bold",
+                type === t ? "bg-card shadow-sm" : "text-muted-foreground",
+              )}
             >
               {t === "PERCENT" ? "Pourcentage" : "Montant"}
             </button>

@@ -34,24 +34,30 @@ export async function StylistDashboard({ auth }: { auth: AuthContext }) {
     <div className="flex flex-col gap-6">
       <div>
         <div className="kicker mb-2 capitalize">{formatDate(new Date(), "EEEE d MMMM", tz)}</div>
-        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-3xl">Bonjour {auth.user.fullName.split(" ")[0]}</h1>
-        <p className="mt-1 text-[15px] italic text-muted-foreground">Votre activité personnelle.</p>
+        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-3xl">
+          Bonjour {auth.user.fullName.split(" ")[0]}
+        </h1>
+        <p className="text-muted-foreground mt-1 text-[15px] italic">Votre activité personnelle.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <Card className="p-5">
           <span className="kicker-muted">Mon CA aujourd&apos;hui</span>
           <Money amount={dayDetail?.stats.revenue ?? 0} currency={currency} className="mt-3 block text-[26px]" />
-          <p className="mt-1 text-sm text-muted-foreground">{formatNumber(dayDetail?.stats.services ?? 0)} prestation(s)</p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {formatNumber(dayDetail?.stats.services ?? 0)} prestation(s)
+          </p>
         </Card>
         <Card className="p-5">
           <span className="kicker-muted">Mon CA ce mois</span>
           <Money amount={monthDetail?.stats.revenue ?? 0} currency={currency} className="mt-3 block text-[26px]" />
-          <p className="mt-1 text-sm text-muted-foreground">{formatNumber(monthDetail?.stats.customers ?? 0)} cliente(s)</p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {formatNumber(monthDetail?.stats.customers ?? 0)} cliente(s)
+          </p>
         </Card>
         <Card className="bg-brand-soft p-5">
           <span className="kicker">Mes commissions ce mois</span>
           <Money amount={monthDetail?.commissions.total ?? 0} currency={currency} className="mt-3 block text-[26px]" />
-          <p className="mt-1 text-sm text-accent-foreground">
+          <p className="text-accent-foreground mt-1 text-sm">
             dont {formatNumber(monthDetail?.commissions.pending ?? 0)} {currency} à percevoir
           </p>
         </Card>
@@ -71,7 +77,7 @@ export async function StylistDashboard({ auth }: { auth: AuthContext }) {
           </CardHeader>
           <CardContent>
             {monthDetail?.byService.length ? (
-              <ul className="divide-y divide-border">
+              <ul className="divide-border divide-y">
                 {monthDetail.byService.map((s) => (
                   <li key={s.name} className="flex items-center justify-between py-3 text-[15px]">
                     <span className="font-semibold">
@@ -79,13 +85,15 @@ export async function StylistDashboard({ auth }: { auth: AuthContext }) {
                     </span>
                     <span className="text-right">
                       <Money amount={s.revenue} currency={currency} />
-                      <span className="block text-xs text-muted-foreground">commission {formatNumber(s.commission)}</span>
+                      <span className="text-muted-foreground block text-xs">
+                        commission {formatNumber(s.commission)}
+                      </span>
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="py-8 text-center text-sm text-muted-foreground">Aucune prestation ce mois-ci.</p>
+              <p className="text-muted-foreground py-8 text-center text-sm">Aucune prestation ce mois-ci.</p>
             )}
           </CardContent>
         </Card>

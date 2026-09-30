@@ -27,10 +27,15 @@ export function OpenRegister({ currency, suggested }: { currency: string; sugges
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center px-5 py-8 lg:min-h-dvh">
       <div className="kicker mb-2">Début de journée</div>
       <h1 className="text-3xl font-bold tracking-[-0.02em]">Ouvrir la caisse</h1>
-      <p className="mt-2 text-[15px] italic text-muted-foreground">Comptez les espèces présentes dans le tiroir avant la première vente.</p>
-      <div className="mt-6 rounded-asym border border-foreground bg-card p-5">
+      <p className="text-muted-foreground mt-2 text-[15px] italic">
+        Comptez les espèces présentes dans le tiroir avant la première vente.
+      </p>
+      <div className="rounded-asym border-foreground bg-card mt-6 border p-5">
         <div className="kicker-muted">Fond de caisse initial</div>
-        <div className="tabular mt-2 text-[40px] font-extrabold leading-none tracking-[-0.03em]" data-testid="opening-float">
+        <div
+          className="tabular mt-2 text-[40px] leading-none font-extrabold tracking-[-0.03em]"
+          data-testid="opening-float"
+        >
           {formatNumber(amount)} <span className="text-lg font-bold opacity-55">{currency}</span>
         </div>
       </div>

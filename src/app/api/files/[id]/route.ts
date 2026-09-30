@@ -10,7 +10,10 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/files/[id]">) {
     const auth = await requireAuth();
     const { id } = await ctx.params;
     if (!/^[0-9a-f-]{36}$/.test(id)) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
-    const [file] = await db.select().from(files).where(and(eq(files.id, id), eq(files.salonId, auth.salon.id)));
+    const [file] = await db
+      .select()
+      .from(files)
+      .where(and(eq(files.id, id), eq(files.salonId, auth.salon.id)));
     if (!file) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
     return new NextResponse(new Uint8Array(file.data), {
       headers: {

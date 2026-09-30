@@ -1,6 +1,9 @@
 import type { AppointmentStatus } from "@/lib/domain/constants";
 
-export const STATUS_BADGE: Record<AppointmentStatus, "default" | "brand" | "success" | "warning" | "destructive" | "outline"> = {
+export const STATUS_BADGE: Record<
+  AppointmentStatus,
+  "default" | "brand" | "success" | "warning" | "destructive" | "outline"
+> = {
   SCHEDULED: "outline",
   CONFIRMED: "brand",
   ARRIVED: "warning",

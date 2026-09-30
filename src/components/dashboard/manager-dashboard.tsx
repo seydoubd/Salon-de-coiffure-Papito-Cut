@@ -69,7 +69,7 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
         <div>
           <div className="kicker mb-2 capitalize">{formatDate(new Date(), "EEEE d MMMM", tz)}</div>
           <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-3xl">Bonjour {firstName}</h1>
-          <p className="mt-1 text-[15px] italic text-muted-foreground">Voici l&apos;activité de {auth.salon.name}.</p>
+          <p className="text-muted-foreground mt-1 text-[15px] italic">Voici l&apos;activité de {auth.salon.name}.</p>
         </div>
         <Button asChild size="lg" variant="brand">
           <Link href="/caisse">
@@ -105,21 +105,21 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
           <Card key={c.period} className="p-5">
             <div className="kicker-muted">{COMPARISON_LABELS[c.period].title}</div>
             <Money amount={c.current.revenue} currency={currency} className="mt-3 block text-[26px]" />
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+            <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-sm">
               <Trend current={c.current.revenue} previous={c.before.revenue} />
               <span>{COMPARISON_LABELS[c.period].vs}</span>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3 text-sm">
+            <div className="border-border mt-4 grid grid-cols-3 gap-2 border-t pt-3 text-sm">
               <div>
-                <div className="text-xs text-muted-foreground">Ventes</div>
+                <div className="text-muted-foreground text-xs">Ventes</div>
                 <div className="font-bold">{formatNumber(c.current.salesCount)}</div>
               </div>
               <div>
-                <div className="text-xs text-muted-foreground">Panier moyen</div>
+                <div className="text-muted-foreground text-xs">Panier moyen</div>
                 <div className="font-bold">{formatNumber(c.current.averageBasket)}</div>
               </div>
               <div>
-                <div className="text-xs text-muted-foreground">Bénéfice</div>
+                <div className="text-muted-foreground text-xs">Bénéfice</div>
                 <div className="font-bold">{formatNumber(c.current.profit)}</div>
               </div>
             </div>
@@ -163,7 +163,10 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
             <CardTitle className="text-lg">CA par prestation</CardTitle>
           </CardHeader>
           <CardContent>
-            <BarList currency={currency} items={byService.slice(0, 6).map((s) => ({ label: s.name, value: s.revenue }))} />
+            <BarList
+              currency={currency}
+              items={byService.slice(0, 6).map((s) => ({ label: s.name, value: s.revenue }))}
+            />
           </CardContent>
         </Card>
         <Card>
@@ -176,7 +179,12 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
               currency={currency}
               items={perf.rows
                 .filter((r) => r.revenue > 0)
-                .map((r) => ({ label: r.employee.firstName, value: r.revenue, color: r.employee.color, sub: `${r.services} prest.` }))}
+                .map((r) => ({
+                  label: r.employee.firstName,
+                  value: r.revenue,
+                  color: r.employee.color,
+                  sub: `${r.services} prest.`,
+                }))}
             />
           </CardContent>
         </Card>
@@ -186,7 +194,10 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
             <CardTitle className="text-lg">Prestations les plus vendues</CardTitle>
           </CardHeader>
           <CardContent>
-            <BarList valueFormat="number" items={topServices.map((s) => ({ label: s.name, value: s.quantity, color: "var(--chart-2)" }))} />
+            <BarList
+              valueFormat="number"
+              items={topServices.map((s) => ({ label: s.name, value: s.quantity, color: "var(--chart-2)" }))}
+            />
           </CardContent>
         </Card>
       </div>

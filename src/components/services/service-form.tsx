@@ -1,7 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
@@ -39,13 +39,15 @@ export function ServiceForm({
     },
   });
   const e = form.formState.errors;
+  const isActiveValue = useWatch({ control: form.control, name: "isActive" });
 
   const onSubmit = form.handleSubmit((values) => {
     startTransition(async () => {
       const res = await saveServiceAction(values, serviceId);
       if (!res.ok) {
         toast.error(res.error);
-        for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) form.setError(k as keyof ServiceInput, { message: msg });
+        for (const [k, msg] of Object.entries(res.fieldErrors ?? {}))
+          form.setError(k as keyof ServiceInput, { message: msg });
         return;
       }
       toast.success(serviceId ? "Prestation mise à jour" : "Prestation créée");
@@ -63,7 +65,10 @@ export function ServiceForm({
           control={form.control}
           name="categoryId"
           render={({ field }) => (
-            <Select value={field.value ?? NO_CATEGORY} onValueChange={(v) => field.onChange(v === NO_CATEGORY ? null : v)}>
+            <Select
+              value={field.value ?? NO_CATEGORY}
+              onValueChange={(v) => field.onChange(v === NO_CATEGORY ? null : v)}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -84,7 +89,14 @@ export function ServiceForm({
           <Input id="s-price" type="number" inputMode="numeric" min={0} step={500} {...form.register("price")} />
         </Field>
         <Field label="Durée (min)" htmlFor="s-duration" error={e.durationMinutes?.message}>
-          <Input id="s-duration" type="number" inputMode="numeric" min={5} step={5} {...form.register("durationMinutes")} />
+          <Input
+            id="s-duration"
+            type="number"
+            inputMode="numeric"
+            min={5}
+            step={5}
+            {...form.register("durationMinutes")}
+          />
         </Field>
       </div>
       <Field
@@ -100,24 +112,28 @@ export function ServiceForm({
           step="0.5"
           min={0}
           max={100}
-          {...form.register("commissionPercent", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
+          {...form.register("commissionPercent", {
+            setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)),
+          })}
         />
       </Field>
       <Field label="Description (facultatif)" htmlFor="s-desc" error={e.description?.message}>
         <Textarea id="s-desc" rows={2} {...form.register("description")} />
       </Field>
-      <label className="flex items-center justify-between gap-4 rounded-[10px] border border-border p-4">
+      <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
         <span>
           <span className="block text-sm font-semibold">Visible en caisse</span>
-          <span className="block text-sm text-muted-foreground">Une prestation inactive n&apos;apparaît plus dans la caisse.</span>
+          <span className="text-muted-foreground block text-sm">
+            Une prestation inactive n&apos;apparaît plus dans la caisse.
+          </span>
         </span>
-        <Switch checked={form.watch("isActive")} onCheckedChange={(v) => form.setValue("isActive", v)} />
+        <Switch checked={isActiveValue} onCheckedChange={(v) => form.setValue("isActive", v)} />
       </label>
       <Button type="submit" size="lg" disabled={pending}>
         {pending ? "Enregistrement…" : "Enregistrer"}
       </Button>
       {serviceId && (
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-center text-xs">
           Un changement de prix ne modifie pas les ventes déjà enregistrées.
         </p>
       )}

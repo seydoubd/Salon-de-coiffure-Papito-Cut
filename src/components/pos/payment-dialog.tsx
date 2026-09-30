@@ -1,10 +1,29 @@
 "use client";
-import { ArrowLeft, Banknote, Check, CreditCard, Printer, Receipt, ShoppingBag, Smartphone, Split, Ticket } from "lucide-react";
+import {
+  ArrowLeft,
+  Banknote,
+  Check,
+  CreditCard,
+  Printer,
+  Receipt,
+  ShoppingBag,
+  Smartphone,
+  Split,
+  Ticket,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/domain/constants";
 import { computeChange } from "@/lib/domain/payments";
@@ -51,7 +70,10 @@ export function PaymentDialog({
   const [summary, setSummary] = useState<{ customer: string; services: string; stylists: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
+  // Repart d'un encaissement vierge à chaque ouverture.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setStep("method");
       setReceived(0);
@@ -60,7 +82,7 @@ export function PaymentDialog({
       setActiveSplit("CASH");
       setDone(null);
     }
-  }, [open]);
+  }
 
   const splitSum = Object.values(split).reduce((a, b) => a + b, 0);
   const remaining = total - splitSum;
@@ -69,7 +91,9 @@ export function PaymentDialog({
   const canValidate =
     !pending &&
     (coveredByCard ||
-      (step === "cash" && received >= total) || step === "mobile" || (step === "mixed" && remaining === 0 && splitSum > 0));
+      (step === "cash" && received >= total) ||
+      step === "mobile" ||
+      (step === "mixed" && remaining === 0 && splitSum > 0));
 
   function submit() {
     if (!canValidate) return;
@@ -79,12 +103,18 @@ export function PaymentDialog({
         ? [{ method: "CASH" as const, amount: total, amountReceived: received }]
         : step === "mobile"
           ? [{ method, amount: total, reference: reference || null }]
-          : PAYMENT_METHODS.filter((m) => split[m] > 0).map((m) => ({ method: m, amount: split[m], amountReceived: m === "CASH" ? split[m] : null }));
+          : PAYMENT_METHODS.filter((m) => split[m] > 0).map((m) => ({
+              method: m,
+              amount: split[m],
+              amountReceived: m === "CASH" ? split[m] : null,
+            }));
     const { state } = cart;
     const snapshot = {
       customer: state.customer ? fullName(state.customer) : "Client de passage",
       services: state.lines.map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name)).join(" + "),
-      stylists: [...new Set(state.lines.map((l) => employees.find((e) => e.id === l.employeeId)?.firstName).filter(Boolean))].join(" / "),
+      stylists: [
+        ...new Set(state.lines.map((l) => employees.find((e) => e.id === l.employeeId)?.firstName).filter(Boolean)),
+      ].join(" / "),
     };
     startTransition(async () => {
       const res = await createSaleAction({
@@ -93,7 +123,12 @@ export function PaymentDialog({
         items: state.lines.map((l) =>
           l.kind === "CARD"
             ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }
-            : { serviceId: l.serviceId!, quantity: l.quantity, employeeId: l.employeeId, customerCardId: l.customerCardId },
+            : {
+                serviceId: l.serviceId!,
+                quantity: l.quantity,
+                employeeId: l.employeeId,
+                customerCardId: l.customerCardId,
+              },
         ),
         discount: toDiscountInput(state.discount),
         payments,
@@ -106,7 +141,9 @@ export function PaymentDialog({
       setSummary(snapshot);
       setDone({
         ...res.data,
-        methods: coveredByCard ? "Réglé par forfait prépayé" : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
+        methods: coveredByCard
+          ? "Réglé par forfait prépayé"
+          : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
       });
       setStep("done");
       onCompleted();
@@ -114,36 +151,48 @@ export function PaymentDialog({
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter" && (step !== "method" || coveredByCard) && step !== "done" && (e.target as HTMLElement).tagName !== "BUTTON") {
+    if (
+      e.key === "Enter" &&
+      (step !== "method" || coveredByCard) &&
+      step !== "done" &&
+      (e.target as HTMLElement).tagName !== "BUTTON"
+    ) {
       e.preventDefault();
       submit();
     }
   }
 
   const cashChange = computeChange(total, received);
-  const quickCash = [...new Set([total, Math.ceil(total / 5000) * 5000, Math.ceil(total / 10000) * 10000, Math.ceil(total / 10000) * 10000 + 10000])].filter(
-    (v) => v >= total,
-  );
+  const quickCash = [
+    ...new Set([
+      total,
+      Math.ceil(total / 5000) * 5000,
+      Math.ceil(total / 10000) * 10000,
+      Math.ceil(total / 10000) * 10000 + 10000,
+    ]),
+  ].filter((v) => v >= total);
 
   return (
     <Dialog open={open} onOpenChange={(v) => !pending && onOpenChange(v)}>
       <DialogContent className="sm:max-w-xl" onKeyDown={onKeyDown} hideClose={step === "done"}>
         {step === "done" && done && summary ? (
-          <div className="flex flex-col items-center px-6 pb-6 pt-8 text-center" data-testid="payment-success">
-            <span className="grid size-20 place-items-center rounded-full bg-success text-white shadow-lg shadow-success/25">
+          <div className="flex flex-col items-center px-6 pt-8 pb-6 text-center" data-testid="payment-success">
+            <span className="bg-success shadow-success/25 grid size-20 place-items-center rounded-full text-white shadow-lg">
               <Check className="size-10" strokeWidth={3} />
             </span>
-            <DialogTitle className="mt-5 text-sm font-bold uppercase tracking-[0.16em] text-success">{done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}</DialogTitle>
+            <DialogTitle className="text-success mt-5 text-sm font-bold tracking-[0.16em] uppercase">
+              {done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}
+            </DialogTitle>
             <DialogDescription className="sr-only">La vente est enregistrée.</DialogDescription>
-            <div className="tabular mt-3 text-[44px] font-extrabold leading-none tracking-[-0.04em]">
+            <div className="tabular mt-3 text-[44px] leading-none font-extrabold tracking-[-0.04em]">
               {formatNumber(done.total)} <span className="text-xl font-bold opacity-55">{currency}</span>
             </div>
-            <div className="mt-5 w-full max-w-sm rounded-asym-sm bg-muted/70 p-4 text-[15px]">
+            <div className="rounded-asym-sm bg-muted/70 mt-5 w-full max-w-sm p-4 text-[15px]">
               <div className="font-bold">{summary.customer}</div>
-              <div className="mt-1 text-muted-foreground">{summary.services}</div>
-              {summary.stylists && <div className="italic text-muted-foreground">{summary.stylists}</div>}
+              <div className="text-muted-foreground mt-1">{summary.services}</div>
+              {summary.stylists && <div className="text-muted-foreground italic">{summary.stylists}</div>}
               <div className="mt-2 font-semibold">{done.methods}</div>
-              <div className="mt-1 text-xs text-muted-foreground">{formatSaleNumber(done.number)}</div>
+              <div className="text-muted-foreground mt-1 text-xs">{formatSaleNumber(done.number)}</div>
             </div>
             <div className="mt-6 grid w-full max-w-sm gap-2">
               <Button size="xl" variant="brand" onClick={() => onOpenChange(false)} autoFocus data-testid="new-sale">
@@ -168,27 +217,46 @@ export function PaymentDialog({
             <DialogHeader>
               <div className="flex items-center gap-2">
                 {step !== "method" && (
-                  <Button variant="ghost" size="icon-sm" onClick={() => setStep("method")} aria-label="Retour" className="-ml-2">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => setStep("method")}
+                    aria-label="Retour"
+                    className="-ml-2"
+                  >
                     <ArrowLeft />
                   </Button>
                 )}
                 <DialogTitle>
-                  {step === "method" ? "Moyen de paiement" : step === "mixed" ? "Paiement mixte" : PAYMENT_METHOD_LABELS[step === "cash" ? "CASH" : method]}
+                  {step === "method"
+                    ? "Moyen de paiement"
+                    : step === "mixed"
+                      ? "Paiement mixte"
+                      : PAYMENT_METHOD_LABELS[step === "cash" ? "CASH" : method]}
                 </DialogTitle>
               </div>
               <DialogDescription>
                 Total à encaisser :{" "}
-                <span className="tabular font-extrabold text-foreground">
+                <span className="tabular text-foreground font-extrabold">
                   {formatNumber(total)} {currency}
                 </span>
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="pb-5">
               {step === "method" && coveredByCard && (
-                <div className="flex flex-col items-center gap-4 rounded-asym-sm bg-brand-soft/60 p-6 text-center">
-                  <Ticket className="size-10 text-brand" />
-                  <p className="text-[15px] font-semibold">Les prestations sont déjà payées par le forfait prépayé de la cliente.</p>
-                  <Button size="xl" variant="success" className="w-full" disabled={!canValidate} onClick={submit} data-testid="validate-card">
+                <div className="rounded-asym-sm bg-brand-soft/60 flex flex-col items-center gap-4 p-6 text-center">
+                  <Ticket className="text-brand size-10" />
+                  <p className="text-[15px] font-semibold">
+                    Les prestations sont déjà payées par le forfait prépayé de la cliente.
+                  </p>
+                  <Button
+                    size="xl"
+                    variant="success"
+                    className="w-full"
+                    disabled={!canValidate}
+                    onClick={submit}
+                    data-testid="validate-card"
+                  >
                     <Check /> {pending ? "Enregistrement…" : "Valider la séance"}
                   </Button>
                 </div>
@@ -205,17 +273,26 @@ export function PaymentDialog({
                           setStep(m === "CASH" ? "cash" : "mobile");
                           if (m === "CASH") setReceived(total);
                         }}
-                        className="flex h-28 flex-col items-center justify-center gap-2 rounded-asym-sm border-2 border-border bg-card text-lg font-extrabold uppercase tracking-wide transition hover:border-brand active:scale-[0.97]"
+                        className="rounded-asym-sm border-border bg-card hover:border-brand flex h-28 flex-col items-center justify-center gap-2 border-2 text-lg font-extrabold tracking-wide uppercase transition active:scale-[0.97]"
                         data-testid={`pay-${m}`}
                       >
-                        <Icon className={cn("size-8", m === "WAVE" ? "text-[#1dc8f2]" : m === "ORANGE_MONEY" ? "text-[#ff7900]" : "text-foreground")} />
+                        <Icon
+                          className={cn(
+                            "size-8",
+                            m === "WAVE"
+                              ? "text-[#1dc8f2]"
+                              : m === "ORANGE_MONEY"
+                                ? "text-[#ff7900]"
+                                : "text-foreground",
+                          )}
+                        />
                         {PAYMENT_METHOD_LABELS[m]}
                       </button>
                     );
                   })}
                   <button
                     onClick={() => setStep("mixed")}
-                    className="col-span-2 flex h-20 items-center justify-center gap-3 rounded-asym-sm border-2 border-dashed border-border bg-card text-lg font-extrabold uppercase tracking-wide transition hover:border-brand active:scale-[0.98]"
+                    className="rounded-asym-sm border-border bg-card hover:border-brand col-span-2 flex h-20 items-center justify-center gap-3 border-2 border-dashed text-lg font-extrabold tracking-wide uppercase transition active:scale-[0.98]"
                     data-testid="pay-MIXED"
                   >
                     <Split className="size-7" /> Paiement mixte
@@ -228,7 +305,13 @@ export function PaymentDialog({
                   <div className="flex flex-col gap-3">
                     <Amount label="Total" value={total} currency={currency} />
                     <Amount label="Montant reçu" value={received} currency={currency} highlight />
-                    <Amount label="Monnaie à rendre" value={cashChange} currency={currency} tone={received >= total ? "success" : "muted"} testId="change" />
+                    <Amount
+                      label="Monnaie à rendre"
+                      value={cashChange}
+                      currency={currency}
+                      tone={received >= total ? "success" : "muted"}
+                      testId="change"
+                    />
                     <div className="flex flex-wrap gap-2">
                       {quickCash.map((v) => (
                         <Button key={v} variant="secondary" size="sm" onClick={() => setReceived(v)}>
@@ -244,14 +327,19 @@ export function PaymentDialog({
               {step === "mobile" && (
                 <div className="flex flex-col gap-4">
                   <Amount label="Montant" value={total} currency={currency} highlight />
-                  <div className="rounded-asym-sm border border-border p-4">
+                  <div className="rounded-asym-sm border-border border p-4">
                     <div className="kicker-muted">Moyen</div>
                     <div className="mt-1 text-xl font-extrabold">{PAYMENT_METHOD_LABELS[method]}</div>
                   </div>
                   {method !== "CARD" && (
                     <label className="flex flex-col gap-2 text-sm font-semibold">
                       Référence de transaction (facultatif)
-                      <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Ex. TX123456" maxLength={100} />
+                      <Input
+                        value={reference}
+                        onChange={(e) => setReference(e.target.value)}
+                        placeholder="Ex. TX123456"
+                        maxLength={100}
+                      />
                     </label>
                   )}
                 </div>
@@ -277,7 +365,11 @@ export function PaymentDialog({
                     <div
                       className={cn(
                         "mt-1 flex items-center justify-between rounded-[10px] px-4 py-3",
-                        remaining === 0 ? "bg-success-soft text-success" : remaining < 0 ? "bg-destructive-soft text-destructive" : "bg-warning-soft text-warning",
+                        remaining === 0
+                          ? "bg-success-soft text-success"
+                          : remaining < 0
+                            ? "bg-destructive-soft text-destructive"
+                            : "bg-warning-soft text-warning",
                       )}
                     >
                       <span className="font-bold">{remaining < 0 ? "Trop perçu" : "Reste"}</span>
@@ -286,7 +378,11 @@ export function PaymentDialog({
                       </span>
                     </div>
                     {remaining > 0 && (
-                      <Button variant="secondary" size="sm" onClick={() => setSplit((s) => ({ ...s, [activeSplit]: s[activeSplit] + remaining }))}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setSplit((s) => ({ ...s, [activeSplit]: s[activeSplit] + remaining }))}
+                      >
                         Mettre le reste en {PAYMENT_METHOD_LABELS[activeSplit]}
                       </Button>
                     )}
@@ -297,7 +393,14 @@ export function PaymentDialog({
             </DialogBody>
             {step !== "method" && (
               <DialogFooter>
-                <Button size="xl" variant="success" className="w-full" disabled={!canValidate} onClick={submit} data-testid="validate-payment">
+                <Button
+                  size="xl"
+                  variant="success"
+                  className="w-full"
+                  disabled={!canValidate}
+                  onClick={submit}
+                  data-testid="validate-payment"
+                >
                   <Check />
                   {pending ? "Enregistrement…" : step === "cash" ? "Valider le paiement" : "Valider"}
                 </Button>
@@ -326,9 +429,21 @@ function Amount({
   testId?: string;
 }) {
   return (
-    <div className={cn("rounded-asym-sm border p-4", highlight ? "border-foreground bg-card" : "border-border bg-muted/50", tone === "success" && "border-success/40 bg-success-soft")}>
+    <div
+      className={cn(
+        "rounded-asym-sm border p-4",
+        highlight ? "border-foreground bg-card" : "border-border bg-muted/50",
+        tone === "success" && "border-success/40 bg-success-soft",
+      )}
+    >
       <div className="kicker-muted">{label}</div>
-      <div className={cn("tabular mt-1 text-[28px] font-extrabold leading-none tracking-[-0.03em]", tone === "success" && "text-success")} data-testid={testId}>
+      <div
+        className={cn(
+          "tabular mt-1 text-[28px] leading-none font-extrabold tracking-[-0.03em]",
+          tone === "success" && "text-success",
+        )}
+        data-testid={testId}
+      >
         {formatNumber(value)} <span className="text-sm font-bold opacity-55">{currency}</span>
       </div>
     </div>

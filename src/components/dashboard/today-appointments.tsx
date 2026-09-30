@@ -16,19 +16,25 @@ const tone = {
 } as const;
 
 export function TodayAppointments({ rows, tz }: { rows: AppointmentRow[]; tz: string }) {
-  if (!rows.length) return <EmptyState icon={CalendarDays} title="Aucun rendez-vous" description="L'agenda du jour est libre." />;
+  if (!rows.length)
+    return <EmptyState icon={CalendarDays} title="Aucun rendez-vous" description="L'agenda du jour est libre." />;
   return (
-    <ul className="divide-y divide-border">
+    <ul className="divide-border divide-y">
       {rows.map((a) => (
         <li key={a.id}>
-          <Link href={`/rendez-vous?date=${formatDate(a.startsAt, "yyyy-MM-dd", tz)}`} className="-mx-2 flex items-center gap-4 rounded-[10px] px-2 py-3 hover:bg-muted/60">
+          <Link
+            href={`/rendez-vous?date=${formatDate(a.startsAt, "yyyy-MM-dd", tz)}`}
+            className="hover:bg-muted/60 -mx-2 flex items-center gap-4 rounded-[10px] px-2 py-3"
+          >
             <span className="tabular w-12 text-sm font-bold">{formatDate(a.startsAt, "HH:mm", tz)}</span>
             <span className="h-9 w-1 rounded-full" style={{ background: a.employeeColor ?? "var(--border)" }} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[15px] font-bold">
-                {a.customerFirstName ? fullName({ firstName: a.customerFirstName, lastName: a.customerLastName }) : "Cliente"}
+                {a.customerFirstName
+                  ? fullName({ firstName: a.customerFirstName, lastName: a.customerLastName })
+                  : "Cliente"}
               </div>
-              <div className="truncate text-sm text-muted-foreground">
+              <div className="text-muted-foreground truncate text-sm">
                 {a.serviceName} · <span className="italic">{a.employeeName}</span>
               </div>
             </div>

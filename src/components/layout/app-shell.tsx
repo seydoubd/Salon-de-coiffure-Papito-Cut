@@ -78,7 +78,12 @@ export function AppShell({ nav, user, salonName, canSearchCustomers, children }:
     return () => window.removeEventListener("keydown", onKey);
   }, [hasPos, pathname, router]);
 
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // Referme le menu mobile à chaque changement de page.
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMenuOpen(false);
+  }
 
   const tabs = MOBILE_TABS.map((k) => nav.find((n) => n.key === k)).filter((n): n is NavItem => !!n);
   const isPos = pathname.startsWith("/caisse") && pathname === "/caisse";
@@ -86,7 +91,7 @@ export function AppShell({ nav, user, salonName, canSearchCustomers, children }:
   return (
     <div className="min-h-dvh lg:pl-[248px]">
       {/* Barre latérale (ordinateur / tablette paysage) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col bg-primary px-4 py-6 text-primary-foreground lg:flex">
+      <aside className="bg-primary text-primary-foreground fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col px-4 py-6 lg:flex">
         <Brand salonName={salonName} />
         <nav className="mt-8 flex flex-1 flex-col gap-1 overflow-y-auto">
           {nav.map((item) => (
@@ -97,35 +102,45 @@ export function AppShell({ nav, user, salonName, canSearchCustomers, children }:
       </aside>
 
       {/* En-tête mobile */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur lg:hidden">
+      <header className="border-border bg-background/90 sticky top-0 z-30 flex h-14 items-center justify-between border-b px-4 backdrop-blur lg:hidden">
         <Link href="/" className="flex items-center gap-2">
           <LogoMark />
           <span className="max-w-[55vw] truncate text-[15px] font-extrabold tracking-tight">{salonName}</span>
         </Link>
         <button
           onClick={() => setMenuOpen(true)}
-          className="grid size-11 place-items-center rounded-[10px] hover:bg-muted"
+          className="hover:bg-muted grid size-11 place-items-center rounded-[10px]"
           aria-label="Ouvrir le menu"
         >
           <Menu className="size-6" />
         </button>
       </header>
 
-      <main className={cn("mx-auto w-full", isPos ? "" : "max-w-[1400px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8")}>
+      <main
+        className={cn(
+          "mx-auto w-full",
+          isPos ? "" : "max-w-[1400px] px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12",
+        )}
+      >
         {children}
       </main>
 
       {/* Barre inférieure mobile */}
       {!isPos && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <nav className="border-border bg-card/95 fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           <div className="mx-auto flex h-16 max-w-md items-stretch justify-around px-2">
             {tabs.map((item) => {
               const Icon = NAV_ICONS[item.key];
               const active = isActive(pathname, item.href);
               if (item.key === "pos") {
                 return (
-                  <Link key={item.key} href={item.href} className="flex flex-1 items-center justify-center" aria-label="Caisse">
-                    <span className="-mt-7 grid size-16 place-items-center rounded-full bg-brand text-white shadow-lg shadow-brand/30 ring-4 ring-background">
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    className="flex flex-1 items-center justify-center"
+                    aria-label="Caisse"
+                  >
+                    <span className="bg-brand shadow-brand/30 ring-background -mt-7 grid size-16 place-items-center rounded-full text-white shadow-lg ring-4">
                       <Icon className="size-7" />
                     </span>
                   </Link>
@@ -147,7 +162,7 @@ export function AppShell({ nav, user, salonName, canSearchCustomers, children }:
             })}
             <button
               onClick={() => setMenuOpen(true)}
-              className="flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold text-muted-foreground"
+              className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold"
             >
               <Menu className="size-6" />
               Menu
@@ -158,7 +173,7 @@ export function AppShell({ nav, user, salonName, canSearchCustomers, children }:
 
       {/* Menu complet mobile */}
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="bg-primary px-4 py-6 text-primary-foreground">
+        <SheetContent side="left" className="bg-primary text-primary-foreground px-4 py-6">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <Brand salonName={salonName} />
           <nav className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto">
@@ -170,7 +185,12 @@ export function AppShell({ nav, user, salonName, canSearchCustomers, children }:
         </SheetContent>
       </Sheet>
 
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nav={nav} canSearchCustomers={canSearchCustomers} />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        nav={nav}
+        canSearchCustomers={canSearchCustomers}
+      />
     </div>
   );
 }
@@ -194,7 +214,7 @@ function Brand({ salonName }: { salonName: string }) {
       <LogoMark inverted />
       <div className="min-w-0">
         <div className="truncate text-[15px] font-extrabold tracking-tight">{salonName}</div>
-        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand">Caisse · Gestion</div>
+        <div className="text-brand text-[10px] font-bold tracking-[0.16em] uppercase">Caisse · Gestion</div>
       </div>
     </Link>
   );
@@ -213,7 +233,9 @@ function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
       <Icon className="size-[19px]" />
       {item.label}
       {item.key === "pos" && !active && (
-        <kbd className="ml-auto hidden rounded border border-white/15 px-1.5 text-[10px] font-semibold text-white/50 xl:block">F2</kbd>
+        <kbd className="ml-auto hidden rounded border border-white/15 px-1.5 text-[10px] font-semibold text-white/50 xl:block">
+          F2
+        </kbd>
       )}
     </Link>
   );
@@ -222,7 +244,7 @@ function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
 function UserBlock({ user }: { user: { fullName: string; role: Role } }) {
   return (
     <div className="mt-4 flex items-center gap-3 border-t border-white/10 px-2 pt-4">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep">
+      <span className="bg-brand-soft text-brand-deep grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold">
         {initials(user.fullName)}
       </span>
       <div className="min-w-0 flex-1">

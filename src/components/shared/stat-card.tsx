@@ -6,7 +6,17 @@ export function variation(current: number, previous: number): number | null {
   return Math.round(((current - previous) / Math.abs(previous)) * 100);
 }
 
-export function Trend({ current, previous, invert = false, label }: { current: number; previous: number; invert?: boolean; label?: string }) {
+export function Trend({
+  current,
+  previous,
+  invert = false,
+  label,
+}: {
+  current: number;
+  previous: number;
+  invert?: boolean;
+  label?: string;
+}) {
   const v = variation(current, previous);
   const good = v === null ? current > 0 : invert ? v < 0 : v > 0;
   const Icon = v === 0 ? Minus : (v ?? 1) > 0 ? ArrowUpRight : ArrowDownRight;
@@ -19,7 +29,7 @@ export function Trend({ current, previous, invert = false, label }: { current: n
     >
       <Icon className="size-3.5" />
       {v === null ? "nouveau" : `${v > 0 ? "+" : ""}${v} %`}
-      {label && <span className="ml-1 font-medium text-muted-foreground">{label}</span>}
+      {label && <span className="text-muted-foreground ml-1 font-medium">{label}</span>}
     </span>
   );
 }
@@ -38,7 +48,7 @@ export function StatCard({
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-asym border border-border bg-card p-5", className)}>
+    <div className={cn("rounded-asym border-border bg-card border p-5", className)}>
       <div className="flex items-center justify-between gap-2">
         <span className="kicker-muted">{label}</span>
         {icon && <span className="text-faint [&_svg]:size-[18px]">{icon}</span>}

@@ -26,7 +26,12 @@ import { getPosCatalog, listSales } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Transactions" };
 
-const statusVariant = { COMPLETED: "success", PARTIALLY_REFUNDED: "warning", REFUNDED: "warning", CANCELLED: "destructive" } as const;
+const statusVariant = {
+  COMPLETED: "success",
+  PARTIALLY_REFUNDED: "warning",
+  REFUNDED: "warning",
+  CANCELLED: "destructive",
+} as const;
 
 export default async function SalesPage({ searchParams }: PageProps<"/ventes">) {
   const { user, salon } = await requirePageAuth(["sales.view", "sales.viewOwn"]);
@@ -59,7 +64,8 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
         title={ownOnly ? "Mes prestations" : "Transactions"}
         description={
           <>
-            {formatNumber(result.total)} vente(s) · <Money amount={result.sum} currency={salon.currency} className="not-italic" /> encaissés (net)
+            {formatNumber(result.total)} vente(s) ·{" "}
+            <Money amount={result.sum} currency={salon.currency} className="not-italic" /> encaissés (net)
           </>
         }
       />
@@ -67,16 +73,40 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
       <FilterBar
         searchPlaceholder="Cliente, téléphone ou n° de vente…"
         selects={[
-          ...(ownOnly ? [] : [{ name: "employee", placeholder: "Tous les coiffeurs", options: catalog.employees.map((e) => ({ value: e.id, label: e.firstName })) }]),
-          { name: "service", placeholder: "Toutes les prestations", options: catalog.services.map((s) => ({ value: s.id, label: s.name })) },
-          { name: "method", placeholder: "Tous les paiements", options: PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] })) },
-          { name: "status", placeholder: "Tous les statuts", options: SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })) },
+          ...(ownOnly
+            ? []
+            : [
+                {
+                  name: "employee",
+                  placeholder: "Tous les coiffeurs",
+                  options: catalog.employees.map((e) => ({ value: e.id, label: e.firstName })),
+                },
+              ]),
+          {
+            name: "service",
+            placeholder: "Toutes les prestations",
+            options: catalog.services.map((s) => ({ value: s.id, label: s.name })),
+          },
+          {
+            name: "method",
+            placeholder: "Tous les paiements",
+            options: PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] })),
+          },
+          {
+            name: "status",
+            placeholder: "Tous les statuts",
+            options: SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })),
+          },
         ]}
       />
       <Card>
         <CardContent className="p-0 sm:p-0">
           {result.rows.length === 0 ? (
-            <EmptyState icon={Receipt} title="Aucune transaction" description="Aucune vente ne correspond à ces critères." />
+            <EmptyState
+              icon={Receipt}
+              title="Aucune transaction"
+              description="Aucune vente ne correspond à ces critères."
+            />
           ) : (
             <Table>
               <TableHeader>
@@ -95,23 +125,31 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
                       <Link href={`/ventes/${s.id}`} className="font-bold after:absolute after:inset-0">
                         {formatDate(s.createdAt, "d MMM", tz)}
                       </Link>
-                      <div className="tabular text-xs text-muted-foreground">
+                      <div className="tabular text-muted-foreground text-xs">
                         {formatDate(s.createdAt, "HH:mm", tz)} · {formatSaleNumber(s.number)}
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="font-semibold">{s.customerName ?? "Client de passage"}</div>
-                      <div className="max-w-[12rem] truncate text-xs text-muted-foreground lg:hidden">{s.items.map((i) => i.name).join(" + ")}</div>
+                      <div className="text-muted-foreground max-w-[12rem] truncate text-xs lg:hidden">
+                        {s.items.map((i) => i.name).join(" + ")}
+                      </div>
                     </TableCell>
                     <TableCell className="hidden max-w-[22rem] lg:table-cell">
                       <div className="truncate">{s.items.map((i) => i.name).join(" + ")}</div>
-                      <div className="truncate text-xs italic text-muted-foreground">
+                      <div className="text-muted-foreground truncate text-xs italic">
                         {[...new Set(s.items.map((i) => i.employeeName).filter(Boolean))].join(" / ")}
                       </div>
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">{s.methods.map((m) => PAYMENT_METHOD_LABELS[m]).join(" + ")}</TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {s.methods.map((m) => PAYMENT_METHOD_LABELS[m]).join(" + ")}
+                    </TableCell>
                     <TableCell className="text-right">
-                      <Money amount={s.total} currency="" className={s.status === "CANCELLED" ? "line-through opacity-50" : ""} />
+                      <Money
+                        amount={s.total}
+                        currency=""
+                        className={s.status === "CANCELLED" ? "line-through opacity-50" : ""}
+                      />
                       {s.status !== "COMPLETED" && (
                         <div className="mt-1">
                           <Badge variant={statusVariant[s.status]}>{SALE_STATUS_LABELS[s.status]}</Badge>

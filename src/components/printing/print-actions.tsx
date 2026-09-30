@@ -3,7 +3,12 @@ import { Bluetooth, Printer, RefreshCw } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { forgetPrinter, isBluetoothPrintingSupported, printViaBluetooth, rememberedPrinterName } from "@/lib/printing/bluetooth";
+import {
+  forgetPrinter,
+  isBluetoothPrintingSupported,
+  printViaBluetooth,
+  rememberedPrinterName,
+} from "@/lib/printing/bluetooth";
 import { encodeReceipt } from "@/lib/printing/escpos";
 import type { Receipt } from "@/lib/printing/receipt";
 
@@ -71,10 +76,10 @@ export function PrintActions({ receipt, autoPrint }: { receipt: Receipt; autoPri
         )}
       </div>
       {bluetooth && printer && (
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
           <span className="truncate">Imprimante : {printer}</span>
           <button
-            className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-brand"
+            className="text-foreground hover:text-brand inline-flex items-center gap-1 font-semibold"
             disabled={busy}
             onClick={() => {
               forgetPrinter();

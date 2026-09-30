@@ -7,7 +7,7 @@ function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimi
   return (
     <SwitchPrimitive.Root
       className={cn(
-        "peer inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20 disabled:opacity-50 data-[state=checked]:bg-success data-[state=unchecked]:bg-input",
+        "peer focus-visible:ring-ring/20 data-[state=checked]:bg-success data-[state=unchecked]:bg-input inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:ring-4 focus-visible:outline-none disabled:opacity-50",
         className,
       )}
       {...props}

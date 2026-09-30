@@ -22,11 +22,11 @@ export function Field({
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {error ? (
-        <p className="text-sm font-medium text-destructive" role="alert">
+        <p className="text-destructive text-sm font-medium" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-sm text-muted-foreground">{hint}</p>
+        <p className="text-muted-foreground text-sm">{hint}</p>
       ) : null}
     </div>
   );

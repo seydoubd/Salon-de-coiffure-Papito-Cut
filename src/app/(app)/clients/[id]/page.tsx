@@ -36,9 +36,12 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
         <div>
           <div className="kicker mb-2">Fiche cliente</div>
           <h1 className="text-[28px] font-bold tracking-[-0.02em] sm:text-3xl">{fullName(c)}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-muted-foreground">
+          <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]">
             {c.phone && (
-              <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+              <a
+                href={`tel:${c.phone.replace(/\s/g, "")}`}
+                className="text-foreground inline-flex items-center gap-1.5 font-semibold"
+              >
                 <Phone className="size-4" /> {formatPhone(c.phone)}
               </a>
             )}
@@ -93,7 +96,9 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
         </Card>
         <Card className="p-5">
           <div className="kicker-muted">Dernière visite</div>
-          <div className="mt-2 text-lg font-extrabold capitalize">{c.lastVisitAt ? formatDate(c.lastVisitAt, "d MMM yyyy", tz) : "—"}</div>
+          <div className="mt-2 text-lg font-extrabold capitalize">
+            {c.lastVisitAt ? formatDate(c.lastVisitAt, "d MMM yyyy", tz) : "—"}
+          </div>
         </Card>
       </div>
 
@@ -107,22 +112,30 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
           </CardHeader>
           <CardContent>
             {history.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Aucune visite enregistrée.</p>
+              <p className="text-muted-foreground py-8 text-center text-sm">Aucune visite enregistrée.</p>
             ) : (
               <ol className="flex flex-col">
                 {history.map((h) => (
-                  <li key={h.id} className="relative border-l-2 border-border pb-5 pl-5 last:pb-0">
-                    <span className="absolute -left-[7px] top-1 size-3 rounded-full border-2 border-card bg-brand" />
-                    <Link href={`/ventes/${h.id}`} className="-m-2 block rounded-[10px] p-2 hover:bg-muted/50">
+                  <li key={h.id} className="border-border relative border-l-2 pb-5 pl-5 last:pb-0">
+                    <span className="border-card bg-brand absolute top-1 -left-[7px] size-3 rounded-full border-2" />
+                    <Link href={`/ventes/${h.id}`} className="hover:bg-muted/50 -m-2 block rounded-[10px] p-2">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="font-bold capitalize">{formatDate(h.createdAt, "d MMMM yyyy", tz)}</span>
-                        <Money amount={h.total - h.refundedAmount} currency={currency} className={h.status === "CANCELLED" ? "line-through opacity-50" : ""} />
+                        <Money
+                          amount={h.total - h.refundedAmount}
+                          currency={currency}
+                          className={h.status === "CANCELLED" ? "line-through opacity-50" : ""}
+                        />
                       </div>
                       <div className="text-[15px]">{h.items.map((i) => i.name).join(" + ")}</div>
-                      <div className="text-sm italic text-muted-foreground">
+                      <div className="text-muted-foreground text-sm italic">
                         {[...new Set(h.items.map((i) => i.employeeName).filter(Boolean))].join(" / ")}
                       </div>
-                      {h.status !== "COMPLETED" && <Badge variant="warning" className="mt-1">{SALE_STATUS_LABELS[h.status]}</Badge>}
+                      {h.status !== "COMPLETED" && (
+                        <Badge variant="warning" className="mt-1">
+                          {SALE_STATUS_LABELS[h.status]}
+                        </Badge>
+                      )}
                     </Link>
                   </li>
                 ))}
@@ -141,7 +154,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
                   {favorites.map((f, i) => (
                     <li key={f.name} className="flex items-center justify-between text-[15px]">
                       <span className="font-semibold">
-                        <span className="mr-2 text-brand">{i + 1}.</span>
+                        <span className="text-brand mr-2">{i + 1}.</span>
                         {f.name}
                       </span>
                       <span className="text-muted-foreground">×{f.count}</span>
@@ -149,7 +162,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">Pas encore de préférence.</p>
+                <p className="text-muted-foreground text-sm">Pas encore de préférence.</p>
               )}
             </CardContent>
           </Card>
@@ -170,7 +183,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">Aucun rendez-vous à venir.</p>
+                <p className="text-muted-foreground text-sm">Aucun rendez-vous à venir.</p>
               )}
             </CardContent>
           </Card>
@@ -179,8 +192,10 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
               <CardTitle className="text-lg">Notes</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="whitespace-pre-line text-[15px]">{c.notes || <span className="text-muted-foreground">Aucune note.</span>}</p>
-              <p className="mt-3 text-sm text-muted-foreground">
+              <p className="text-[15px] whitespace-pre-line">
+                {c.notes || <span className="text-muted-foreground">Aucune note.</span>}
+              </p>
+              <p className="text-muted-foreground mt-3 text-sm">
                 Messages WhatsApp / SMS : {c.marketingConsent ? "accepte" : "n'accepte pas"}
               </p>
             </CardContent>

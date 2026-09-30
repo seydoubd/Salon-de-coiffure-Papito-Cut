@@ -10,7 +10,13 @@ import { cn } from "@/lib/utils";
 export type FilterSelect = { name: string; placeholder: string; options: { value: string; label: string }[] };
 
 /** Recherche + filtres synchronisés avec l'URL (pagination remise à zéro). */
-export function FilterBar({ searchPlaceholder, selects = [] }: { searchPlaceholder?: string; selects?: FilterSelect[] }) {
+export function FilterBar({
+  searchPlaceholder,
+  selects = [],
+}: {
+  searchPlaceholder?: string;
+  selects?: FilterSelect[];
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -41,13 +47,17 @@ export function FilterBar({ searchPlaceholder, selects = [] }: { searchPlacehold
     <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", pending && "opacity-70")}>
       {searchPlaceholder && (
         <div className="relative sm:w-72">
-          <Search className="absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
+          <Search className="text-muted-foreground absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="pl-10" />
         </div>
       )}
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {selects.map((s) => (
-          <Select key={s.name} value={params.get(s.name) ?? "__all"} onValueChange={(v) => set({ [s.name]: v === "__all" ? null : v })}>
+          <Select
+            key={s.name}
+            value={params.get(s.name) ?? "__all"}
+            onValueChange={(v) => set({ [s.name]: v === "__all" ? null : v })}
+          >
             <SelectTrigger className="sm:w-48" aria-label={s.placeholder}>
               <SelectValue placeholder={s.placeholder} />
             </SelectTrigger>

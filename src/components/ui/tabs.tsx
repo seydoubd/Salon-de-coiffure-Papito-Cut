@@ -5,13 +5,13 @@ import { cn } from "@/lib/utils";
 
 const Tabs = P.Root;
 function TabsList({ className, ...props }: React.ComponentProps<typeof P.List>) {
-  return <P.List className={cn("inline-flex h-11 items-center gap-1 rounded-xl bg-muted p-1", className)} {...props} />;
+  return <P.List className={cn("bg-muted inline-flex h-11 items-center gap-1 rounded-xl p-1", className)} {...props} />;
 }
 function TabsTrigger({ className, ...props }: React.ComponentProps<typeof P.Trigger>) {
   return (
     <P.Trigger
       className={cn(
-        "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-sm font-semibold text-muted-foreground transition-all data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+        "text-muted-foreground data-[state=active]:bg-card data-[state=active]:text-foreground inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-all data-[state=active]:shadow-sm",
         className,
       )}
       {...props}

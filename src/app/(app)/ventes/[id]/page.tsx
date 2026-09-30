@@ -13,7 +13,12 @@ import { formatDate, formatNumber, formatPercentBps, formatPhone, formatSaleNumb
 import { requirePageAuth } from "@/server/auth/guard";
 import { getPosCatalog, getSaleDetail } from "@/server/queries/records";
 
-const statusVariant = { COMPLETED: "success", PARTIALLY_REFUNDED: "warning", REFUNDED: "warning", CANCELLED: "destructive" } as const;
+const statusVariant = {
+  COMPLETED: "success",
+  PARTIALLY_REFUNDED: "warning",
+  REFUNDED: "warning",
+  CANCELLED: "destructive",
+} as const;
 
 export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]">) {
   const { user, salon } = await requirePageAuth(["sales.view", "sales.viewOwn"]);
@@ -39,8 +44,10 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="kicker mb-2">{formatSaleNumber(sale.number)}</div>
-          <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-3xl">{sale.customerName ?? "Client de passage"}</h1>
-          <p className="mt-1 text-[15px] capitalize italic text-muted-foreground">
+          <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-3xl">
+            {sale.customerName ?? "Client de passage"}
+          </h1>
+          <p className="text-muted-foreground mt-1 text-[15px] capitalize italic">
             {formatDate(sale.createdAt, "EEEE d MMMM yyyy 'à' HH:mm", tz)} · encaissée par {sale.cashierName}
           </p>
         </div>
@@ -58,16 +65,22 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
         {active && can(user.role, "sales.correct") && catalog && (
           <CorrectSaleButton
             saleId={sale.id}
-            items={sale.items.filter((i) => i.itemType === "SERVICE").map((i) => ({ id: i.id, name: i.name, employeeId: i.employeeId }))}
+            items={sale.items
+              .filter((i) => i.itemType === "SERVICE")
+              .map((i) => ({ id: i.id, name: i.name, employeeId: i.employeeId }))}
             employees={catalog.employees}
           />
         )}
-        {active && refundable > 0 && can(user.role, "sales.refund") && <RefundSaleButton saleId={sale.id} refundable={refundable} currency={currency} />}
-        {active && sale.refundedAmount === 0 && can(user.role, "sales.cancel") && <CancelSaleButton saleId={sale.id} total={sale.total} currency={currency} />}
+        {active && refundable > 0 && can(user.role, "sales.refund") && (
+          <RefundSaleButton saleId={sale.id} refundable={refundable} currency={currency} />
+        )}
+        {active && sale.refundedAmount === 0 && can(user.role, "sales.cancel") && (
+          <CancelSaleButton saleId={sale.id} total={sale.total} currency={currency} />
+        )}
       </div>
 
       {sale.status === "CANCELLED" && (
-        <div className="rounded-[10px] bg-destructive-soft px-4 py-3 text-[15px] text-destructive">
+        <div className="bg-destructive-soft text-destructive rounded-[10px] px-4 py-3 text-[15px]">
           <b>Vente annulée</b> {sale.cancelledAt && <>le {formatDate(sale.cancelledAt, "d MMM yyyy 'à' HH:mm", tz)}</>}{" "}
           {sale.cancelledByName && <>par {sale.cancelledByName}</>} — motif : « {sale.cancelReason} »
         </div>
@@ -78,43 +91,63 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
           <CardTitle className="text-lg">Prestations</CardTitle>
         </CardHeader>
         <CardContent>
-          <ul className="divide-y divide-border">
+          <ul className="divide-border divide-y">
             {sale.items.map((i) => (
               <li key={i.id} className="flex items-start justify-between gap-4 py-3">
                 <div className="min-w-0">
                   <div className="font-bold">
                     {i.name} {i.quantity > 1 && <span className="text-muted-foreground">×{i.quantity}</span>}
-                    {i.itemType === "CARD" && <Badge variant="brand" className="ml-2">Forfait prépayé</Badge>}
-                    {i.customerCardId && <Badge variant="brand" className="ml-2">Réglé par forfait</Badge>}
+                    {i.itemType === "CARD" && (
+                      <Badge variant="brand" className="ml-2">
+                        Forfait prépayé
+                      </Badge>
+                    )}
+                    {i.customerCardId && (
+                      <Badge variant="brand" className="ml-2">
+                        Réglé par forfait
+                      </Badge>
+                    )}
                   </div>
-                  <div className="text-sm text-muted-foreground">
+                  <div className="text-muted-foreground text-sm">
                     {i.employeeName ? <span className="italic">{i.employeeName}</span> : "Non attribué"}
                     {i.commissionAmount > 0 && (
-                      <> · commission {formatPercentBps(i.commissionRate)} = {formatNumber(i.commissionAmount)} {currency}</>
+                      <>
+                        {" "}
+                        · commission {formatPercentBps(i.commissionRate)} = {formatNumber(i.commissionAmount)}{" "}
+                        {currency}
+                      </>
                     )}
                   </div>
                   {i.discountAmount > 0 && (
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-muted-foreground text-xs">
                       {formatNumber(i.lineSubtotal)} − réduction {formatNumber(i.discountAmount)}
                     </div>
                   )}
                 </div>
                 <div className="text-right">
                   <Money amount={i.lineTotal} currency={currency} />
-                  {i.refundedAmount > 0 && <div className="text-xs text-warning">remb. {formatNumber(i.refundedAmount)}</div>}
+                  {i.refundedAmount > 0 && (
+                    <div className="text-warning text-xs">remb. {formatNumber(i.refundedAmount)}</div>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
-          <div className="mt-2 flex flex-col gap-1.5 border-t border-dashed border-border pt-4 text-[15px]">
+          <div className="border-border mt-2 flex flex-col gap-1.5 border-t border-dashed pt-4 text-[15px]">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Sous-total</span>
-              <span className="tabular font-semibold">{formatNumber(sale.subtotal)} {currency}</span>
+              <span className="tabular font-semibold">
+                {formatNumber(sale.subtotal)} {currency}
+              </span>
             </div>
             {sale.discountAmount > 0 && (
-              <div className="flex justify-between text-brand">
-                <span>Réduction {sale.discountType === "PERCENT" ? `(${formatPercentBps(sale.discountValue)})` : ""}</span>
-                <span className="tabular font-semibold">− {formatNumber(sale.discountAmount)} {currency}</span>
+              <div className="text-brand flex justify-between">
+                <span>
+                  Réduction {sale.discountType === "PERCENT" ? `(${formatPercentBps(sale.discountValue)})` : ""}
+                </span>
+                <span className="tabular font-semibold">
+                  − {formatNumber(sale.discountAmount)} {currency}
+                </span>
               </div>
             )}
             <div className="flex items-baseline justify-between">
@@ -122,9 +155,11 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
               <Money amount={sale.total} currency={currency} className="text-2xl" />
             </div>
             {sale.refundedAmount > 0 && (
-              <div className="flex justify-between text-warning">
+              <div className="text-warning flex justify-between">
                 <span>Remboursé</span>
-                <span className="tabular font-semibold">− {formatNumber(sale.refundedAmount)} {currency}</span>
+                <span className="tabular font-semibold">
+                  − {formatNumber(sale.refundedAmount)} {currency}
+                </span>
               </div>
             )}
           </div>
@@ -137,7 +172,7 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
             <CardTitle className="text-lg">Paiements</CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="divide-y divide-border">
+            <ul className="divide-border divide-y">
               {sale.payments.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-3 py-3 text-[15px]">
                   <div>
@@ -145,11 +180,14 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
                       {p.kind === "REFUND" ? "Remboursement · " : ""}
                       {PAYMENT_METHOD_LABELS[p.method]}
                     </div>
-                    <div className="text-sm text-muted-foreground">
+                    <div className="text-muted-foreground text-sm">
                       {formatDate(p.createdAt, "d MMM HH:mm", tz)}
                       {p.reference && <> · {p.reference}</>}
                       {p.amountReceived !== null && p.changeGiven > 0 && (
-                        <> · reçu {formatNumber(p.amountReceived)}, rendu {formatNumber(p.changeGiven)}</>
+                        <>
+                          {" "}
+                          · reçu {formatNumber(p.amountReceived)}, rendu {formatNumber(p.changeGiven)}
+                        </>
                       )}
                     </div>
                   </div>
@@ -165,18 +203,21 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
           </CardHeader>
           <CardContent className="flex flex-col gap-4 text-[15px]">
             {sale.customerId ? (
-              <Link href={`/clients/${sale.customerId}`} className="rounded-[10px] border border-border p-3 hover:bg-muted/50">
+              <Link
+                href={`/clients/${sale.customerId}`}
+                className="border-border hover:bg-muted/50 rounded-[10px] border p-3"
+              >
                 <div className="font-bold">{sale.customerName}</div>
-                <div className="text-sm text-muted-foreground">{formatPhone(sale.customerPhone)}</div>
+                <div className="text-muted-foreground text-sm">{formatPhone(sale.customerPhone)}</div>
               </Link>
             ) : (
               <p className="text-muted-foreground">Client de passage</p>
             )}
-            <ol className="flex flex-col gap-3 border-l-2 border-border pl-4">
+            <ol className="border-border flex flex-col gap-3 border-l-2 pl-4">
               {sale.history.map((h) => (
                 <li key={h.id}>
                   <div className="font-semibold">{AUDIT_LABELS[h.action] ?? h.action}</div>
-                  <div className="text-sm text-muted-foreground">
+                  <div className="text-muted-foreground text-sm">
                     {formatDate(h.createdAt, "d MMM yyyy HH:mm", tz)} · {h.userName}
                     {typeof h.metadata?.reason === "string" && <> — « {h.metadata.reason} »</>}
                   </div>

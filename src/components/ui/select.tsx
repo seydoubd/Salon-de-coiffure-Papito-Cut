@@ -12,7 +12,7 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        "flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-input bg-card px-3.5 text-left text-[15px] transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15 disabled:opacity-50 aria-invalid:border-destructive data-[placeholder]:text-muted-foreground/70 [&>span]:truncate",
+        "border-input bg-card focus-visible:border-ring focus-visible:ring-ring/15 aria-invalid:border-destructive data-[placeholder]:text-muted-foreground/70 flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3.5 text-left text-[15px] transition-colors focus-visible:ring-4 focus-visible:outline-none disabled:opacity-50 [&>span]:truncate",
         className,
       )}
       {...props}
@@ -25,13 +25,18 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   );
 }
 
-function SelectContent({ className, children, position = "popper", ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+function SelectContent({
+  className,
+  children,
+  position = "popper",
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         position={position}
         className={cn(
-          "relative z-[60] max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[8rem] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-xl animate-fade-in",
+          "border-border bg-popover animate-fade-in relative z-[60] max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[8rem] overflow-y-auto rounded-xl border p-1 shadow-xl",
           position === "popper" && "w-full min-w-[var(--radix-select-trigger-width)] data-[side=bottom]:translate-y-1",
           className,
         )}
@@ -47,7 +52,7 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
   return (
     <SelectPrimitive.Item
       className={cn(
-        "relative flex min-h-10 w-full cursor-pointer select-none items-center rounded-lg py-2 pl-3 pr-9 text-[15px] outline-none data-[disabled]:pointer-events-none data-[highlighted]:bg-muted data-[disabled]:opacity-50",
+        "data-[highlighted]:bg-muted relative flex min-h-10 w-full cursor-pointer items-center rounded-lg py-2 pr-9 pl-3 text-[15px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className,
       )}
       {...props}

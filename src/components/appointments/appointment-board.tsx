@@ -7,7 +7,15 @@ import type { PosCustomer, PosEmployee, PosService } from "@/components/pos/use-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useServerAction } from "@/hooks/use-server-action";
 import { APPOINTMENT_STATUS_LABELS, type AppointmentStatus } from "@/lib/domain/constants";
 import { formatDate, formatDuration, formatMoney, formatPhone, formatSaleNumber } from "@/lib/format";
@@ -73,9 +81,11 @@ export function AppointmentBoard(props: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ values: Partial<AppointmentInput>; customer: PosCustomer | null; id?: string } | null>(
-    prefill ? { values: { date, time: "10:00" }, customer: prefill.customer } : null,
-  );
+  const [draft, setDraft] = useState<{
+    values: Partial<AppointmentInput>;
+    customer: PosCustomer | null;
+    id?: string;
+  } | null>(prefill ? { values: { date, time: "10:00" }, customer: prefill.customer } : null);
   const selected = appointments.find((a) => a.id === selectedId) ?? null;
 
   function go(next: { date?: string; view?: "day" | "week" }) {
@@ -91,7 +101,8 @@ export function AppointmentBoard(props: Props) {
 
   function closeDraft() {
     setDraft(null);
-    if (prefill) router.replace(`${pathname}?date=${date}&vue=${view === "week" ? "semaine" : "jour"}`, { scroll: false });
+    if (prefill)
+      router.replace(`${pathname}?date=${date}&vue=${view === "week" ? "semaine" : "jour"}`, { scroll: false });
   }
 
   const title =
@@ -104,24 +115,43 @@ export function AppointmentBoard(props: Props) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={() => go({ date: props.prevDate })} aria-label="Période précédente">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => go({ date: props.prevDate })}
+            aria-label="Période précédente"
+          >
             <ChevronLeft />
           </Button>
-          <Button variant="outline" onClick={() => go({ date: props.today })} disabled={view === "day" ? date === props.today : days.includes(props.today)}>
+          <Button
+            variant="outline"
+            onClick={() => go({ date: props.today })}
+            disabled={view === "day" ? date === props.today : days.includes(props.today)}
+          >
             Aujourd&apos;hui
           </Button>
-          <Button variant="outline" size="icon" onClick={() => go({ date: props.nextDate })} aria-label="Période suivante">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => go({ date: props.nextDate })}
+            aria-label="Période suivante"
+          >
             <ChevronRight />
           </Button>
           <div className="ml-2 min-w-0">
             <div className="truncate text-[17px] font-extrabold capitalize">{title}</div>
-            <div className="text-sm text-muted-foreground">
-              {active.length} rendez-vous · {formatMoney(active.reduce((s, a) => s + (a.servicePrice ?? 0), 0), props.currency)} prévus
+            <div className="text-muted-foreground text-sm">
+              {active.length} rendez-vous ·{" "}
+              {formatMoney(
+                active.reduce((s, a) => s + (a.servicePrice ?? 0), 0),
+                props.currency,
+              )}{" "}
+              prévus
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-[10px] border border-border bg-card p-1" role="tablist">
+          <div className="border-border bg-card flex rounded-[10px] border p-1" role="tablist">
             {(["day", "week"] as const).map((v) => (
               <button
                 key={v}
@@ -149,14 +179,27 @@ export function AppointmentBoard(props: Props) {
       {view === "day" ? (
         <>
           <DayGrid {...props} onSelect={setSelectedId} onCreate={canManage ? openCreate : undefined} />
-          <AgendaList className="md:hidden" appointments={appointments} tz={tz} onSelect={setSelectedId} empty="Aucun rendez-vous ce jour." />
+          <AgendaList
+            className="md:hidden"
+            appointments={appointments}
+            tz={tz}
+            onSelect={setSelectedId}
+            empty="Aucun rendez-vous ce jour."
+          />
         </>
       ) : (
-        <WeekGrid days={days} today={props.today} appointments={appointments} tz={tz} onSelect={setSelectedId} onDay={(d) => go({ date: d, view: "day" })} />
+        <WeekGrid
+          days={days}
+          today={props.today}
+          appointments={appointments}
+          tz={tz}
+          onSelect={setSelectedId}
+          onDay={(d) => go({ date: d, view: "day" })}
+        />
       )}
 
       {employees.length === 0 && (
-        <p className="text-sm text-muted-foreground">Ajoutez des coiffeurs actifs pour planifier des rendez-vous.</p>
+        <p className="text-muted-foreground text-sm">Ajoutez des coiffeurs actifs pour planifier des rendez-vous.</p>
       )}
 
       <AppointmentDetail
@@ -167,7 +210,13 @@ export function AppointmentBoard(props: Props) {
           setDraft({
             id: a.id,
             customer: a.customerId
-              ? { id: a.customerId, firstName: a.customerFirstName ?? "", lastName: a.customerLastName ?? "", phone: a.customerPhone, lastVisitAt: null }
+              ? {
+                  id: a.customerId,
+                  firstName: a.customerFirstName ?? "",
+                  lastName: a.customerLastName ?? "",
+                  phone: a.customerPhone,
+                  lastVisitAt: null,
+                }
               : null,
             values: {
               customerId: a.customerId ?? "",
@@ -225,17 +274,19 @@ function DayGrid({
   const slots = Array.from({ length: hours.end - hours.start }, (_, i) => hours.start + i);
   const height = slots.length * HOUR_PX;
   // Ligne « maintenant » calculée côté client uniquement (évite un écart d'hydratation).
-  const [now, setNow] = useState<number | null>(null);
+  const [clock, setNow] = useState<number | null>(null);
+  const isToday = date === today;
   useEffect(() => {
-    if (date !== today) {
-      setNow(null);
-      return;
-    }
+    if (!isToday) return;
     const tick = () => setNow(minutesInTz(new Date(), tz));
-    tick();
+    const first = setTimeout(tick, 0);
     const timer = setInterval(tick, 60_000);
-    return () => clearInterval(timer);
-  }, [date, today, tz]);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [isToday, tz]);
+  const now = isToday ? clock : null;
   const columns = useMemo(
     () => employees.map((e) => ({ employee: e, items: appointments.filter((a) => a.employeeId === e.id) })),
     [employees, appointments],
@@ -245,28 +296,32 @@ function DayGrid({
     <Card className="hidden overflow-hidden p-0 md:block">
       <div className="overflow-x-auto">
         <div className="min-w-fit">
-          <div className="sticky top-0 z-10 flex border-b border-border bg-card">
+          <div className="border-border bg-card sticky top-0 z-10 flex border-b">
             <div className="w-16 shrink-0" />
             {columns.map(({ employee: e, items }) => (
-              <div key={e.id} className="flex min-w-[180px] flex-1 items-center gap-2 border-l border-border px-3 py-3">
+              <div key={e.id} className="border-border flex min-w-[180px] flex-1 items-center gap-2 border-l px-3 py-3">
                 <span className="size-3 rounded-full" style={{ backgroundColor: e.color }} />
                 <span className="font-bold">{e.firstName}</span>
-                <span className="text-xs text-muted-foreground">{items.filter((a) => !isInactive(a.status)).length}</span>
+                <span className="text-muted-foreground text-xs">
+                  {items.filter((a) => !isInactive(a.status)).length}
+                </span>
               </div>
             ))}
           </div>
           <div className="relative flex" style={{ height }}>
             <div className="w-16 shrink-0">
               {slots.map((h) => (
-                <div key={h} className="relative border-b border-border/60 text-right" style={{ height: HOUR_PX }}>
-                  <span className="absolute right-2 top-1 px-1 text-xs font-semibold text-muted-foreground">{String(h).padStart(2, "0")}:00</span>
+                <div key={h} className="border-border/60 relative border-b text-right" style={{ height: HOUR_PX }}>
+                  <span className="text-muted-foreground absolute top-1 right-2 px-1 text-xs font-semibold">
+                    {String(h).padStart(2, "0")}:00
+                  </span>
                 </div>
               ))}
             </div>
             {columns.map(({ employee: e, items }) => (
               <div
                 key={e.id}
-                className={cn("relative min-w-[180px] flex-1 border-l border-border", onCreate && "cursor-copy")}
+                className={cn("border-border relative min-w-[180px] flex-1 border-l", onCreate && "cursor-copy")}
                 onClick={(ev) => {
                   if (!onCreate || ev.target !== ev.currentTarget) return;
                   const y = ev.nativeEvent.offsetY;
@@ -276,7 +331,7 @@ function DayGrid({
                 }}
               >
                 {slots.map((h) => (
-                  <div key={h} className="pointer-events-none border-b border-border/60" style={{ height: HOUR_PX }} />
+                  <div key={h} className="border-border/60 pointer-events-none border-b" style={{ height: HOUR_PX }} />
                 ))}
                 {items.map((a) => {
                   const top = ((minutesInTz(a.startsAt, tz) - hours.start * 60) / 60) * HOUR_PX;
@@ -286,15 +341,15 @@ function DayGrid({
                       key={a.id}
                       onClick={() => onSelect(a.id)}
                       className={cn(
-                        "absolute inset-x-1.5 flex flex-col justify-start overflow-hidden rounded-[10px_3px_3px_3px] border-l-4 bg-card px-2.5 py-1.5 text-left shadow-sm ring-1 ring-border transition hover:shadow-md",
-                        isInactive(a.status) && "opacity-45 line-through",
+                        "bg-card ring-border absolute inset-x-1.5 flex flex-col justify-start overflow-hidden rounded-[10px_3px_3px_3px] border-l-4 px-2.5 py-1.5 text-left shadow-sm ring-1 transition hover:shadow-md",
+                        isInactive(a.status) && "line-through opacity-45",
                         a.status === "COMPLETED" && "bg-success-soft",
                       )}
                       style={{ top, height: h, borderLeftColor: a.employeeColor ?? e.color }}
                       data-testid="appointment"
                     >
                       <div className="truncate text-[13px] font-bold">{customerLabel(a)}</div>
-                      <div className="truncate text-xs text-muted-foreground">
+                      <div className="text-muted-foreground truncate text-xs">
                         {formatDate(a.startsAt, "HH:mm", tz)} · {a.serviceName}
                       </div>
                     </button>
@@ -303,9 +358,12 @@ function DayGrid({
               </div>
             ))}
             {now !== null && now >= hours.start * 60 && now <= hours.end * 60 && (
-              <div className="pointer-events-none absolute inset-x-0 z-[5] flex items-center" style={{ top: ((now - hours.start * 60) / 60) * HOUR_PX }}>
-                <span className="ml-14 size-2.5 rounded-full bg-brand" />
-                <span className="h-0.5 flex-1 bg-brand" />
+              <div
+                className="pointer-events-none absolute inset-x-0 z-[5] flex items-center"
+                style={{ top: ((now - hours.start * 60) / 60) * HOUR_PX }}
+              >
+                <span className="bg-brand ml-14 size-2.5 rounded-full" />
+                <span className="bg-brand h-0.5 flex-1" />
               </div>
             )}
           </div>
@@ -331,7 +389,16 @@ function AgendaList({
   className?: string;
 }) {
   if (appointments.length === 0) {
-    return <p className={cn("rounded-asym border border-dashed border-border p-8 text-center text-sm text-muted-foreground", className)}>{empty}</p>;
+    return (
+      <p
+        className={cn(
+          "rounded-asym border-border text-muted-foreground border border-dashed p-8 text-center text-sm",
+          className,
+        )}
+      >
+        {empty}
+      </p>
+    );
   }
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -342,22 +409,34 @@ function AgendaList({
   );
 }
 
-function AppointmentChip({ a, tz, onSelect, compact = false }: { a: BoardAppointment; tz: string; onSelect: (id: string) => void; compact?: boolean }) {
+function AppointmentChip({
+  a,
+  tz,
+  onSelect,
+  compact = false,
+}: {
+  a: BoardAppointment;
+  tz: string;
+  onSelect: (id: string) => void;
+  compact?: boolean;
+}) {
   return (
     <button
       onClick={() => onSelect(a.id)}
       className={cn(
-        "flex w-full items-center gap-3 rounded-asym-sm border border-border border-l-4 bg-card text-left transition hover:shadow-sm",
+        "rounded-asym-sm border-border bg-card flex w-full items-center gap-3 border border-l-4 text-left transition hover:shadow-sm",
         compact ? "p-2" : "p-3",
         isInactive(a.status) && "opacity-50",
       )}
       style={{ borderLeftColor: a.employeeColor ?? undefined }}
       data-testid="appointment"
     >
-      <div className={cn("tabular shrink-0 font-extrabold", compact ? "text-xs" : "text-[15px]")}>{formatDate(a.startsAt, "HH:mm", tz)}</div>
+      <div className={cn("tabular shrink-0 font-extrabold", compact ? "text-xs" : "text-[15px]")}>
+        {formatDate(a.startsAt, "HH:mm", tz)}
+      </div>
       <div className="min-w-0 flex-1">
         <div className={cn("truncate font-bold", compact ? "text-xs" : "text-[15px]")}>{customerLabel(a)}</div>
-        <div className={cn("truncate text-muted-foreground", compact ? "text-[11px]" : "text-sm")}>
+        <div className={cn("text-muted-foreground truncate", compact ? "text-[11px]" : "text-sm")}>
           {a.serviceName}
           {!compact && a.employeeName && ` · ${a.employeeName}`}
         </div>
@@ -391,13 +470,24 @@ function WeekGrid({
       {days.map((d) => {
         const items = byDay.get(d) ?? [];
         return (
-          <div key={d} className={cn("flex min-h-24 flex-col gap-2 rounded-asym-sm border border-border bg-card p-2.5", d === today && "border-brand")}>
-            <button onClick={() => onDay(d)} className="flex items-baseline justify-between gap-2 px-1 text-left hover:text-brand">
+          <div
+            key={d}
+            className={cn(
+              "rounded-asym-sm border-border bg-card flex min-h-24 flex-col gap-2 border p-2.5",
+              d === today && "border-brand",
+            )}
+          >
+            <button
+              onClick={() => onDay(d)}
+              className="hover:text-brand flex items-baseline justify-between gap-2 px-1 text-left"
+            >
               <span className="text-sm font-extrabold capitalize">{formatDate(`${d}T12:00:00`, "EEE d")}</span>
-              <span className="text-xs text-muted-foreground">{items.filter((a) => !isInactive(a.status)).length} RDV</span>
+              <span className="text-muted-foreground text-xs">
+                {items.filter((a) => !isInactive(a.status)).length} RDV
+              </span>
             </button>
             {items.length === 0 ? (
-              <span className="px-1 text-xs text-faint">Libre</span>
+              <span className="text-faint px-1 text-xs">Libre</span>
             ) : (
               items.map((a) => <AppointmentChip key={a.id} a={a} tz={tz} onSelect={onSelect} compact />)
             )}
@@ -441,30 +531,30 @@ function AppointmentDetail({
           <DialogDescription className="capitalize">{when}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
-          <dl className="grid grid-cols-2 gap-3 rounded-asym-sm bg-muted p-4 text-sm">
+          <dl className="rounded-asym-sm bg-muted grid grid-cols-2 gap-3 p-4 text-sm">
             <div>
-              <dt className="text-xs text-muted-foreground">Prestation</dt>
+              <dt className="text-muted-foreground text-xs">Prestation</dt>
               <dd className="font-bold">{a.serviceName ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Prix</dt>
+              <dt className="text-muted-foreground text-xs">Prix</dt>
               <dd className="font-bold">{a.servicePrice !== null ? formatMoney(a.servicePrice, currency) : "—"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Coiffeur</dt>
+              <dt className="text-muted-foreground text-xs">Coiffeur</dt>
               <dd className="flex items-center gap-1.5 font-bold">
                 <span className="size-2.5 rounded-full" style={{ backgroundColor: a.employeeColor ?? undefined }} />
                 {a.employeeName ?? "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Durée</dt>
+              <dt className="text-muted-foreground text-xs">Durée</dt>
               <dd className="flex items-center gap-1 font-bold">
                 <Clock className="size-3.5" /> {formatDuration(a.durationMinutes)}
               </dd>
             </div>
           </dl>
-          {a.notes && <p className="rounded-[10px] border border-border p-3 text-sm italic">{a.notes}</p>}
+          {a.notes && <p className="border-border rounded-[10px] border p-3 text-sm italic">{a.notes}</p>}
           {phone && (
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="outline" size="sm">
@@ -473,14 +563,21 @@ function AppointmentDetail({
                 </a>
               </Button>
               <Button asChild variant="outline" size="sm">
-                <a href={`https://wa.me/${phone.length === 9 ? `221${phone}` : phone}?text=${encodeURIComponent(reminder)}`} target="_blank" rel="noreferrer">
+                <a
+                  href={`https://wa.me/${phone.length === 9 ? `221${phone}` : phone}?text=${encodeURIComponent(reminder)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   <MessageCircle /> Rappel WhatsApp
                 </a>
               </Button>
             </div>
           )}
           {a.customerId && canManage && (
-            <Link href={`/clients/${a.customerId}`} className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
+            <Link
+              href={`/clients/${a.customerId}`}
+              className="text-brand text-sm font-semibold underline-offset-4 hover:underline"
+            >
               Voir la fiche cliente
             </Link>
           )}
@@ -494,7 +591,12 @@ function AppointmentDetail({
                     variant={s === "CANCELLED" || s === "NO_SHOW" ? "outline" : "secondary"}
                     className={cn((s === "CANCELLED" || s === "NO_SHOW") && "text-destructive")}
                     disabled={pending}
-                    onClick={() => run(() => setAppointmentStatusAction(a.id, s), { success: `Statut : ${APPOINTMENT_STATUS_LABELS[s]}`, onSuccess: onClose })}
+                    onClick={() =>
+                      run(() => setAppointmentStatusAction(a.id, s), {
+                        success: `Statut : ${APPOINTMENT_STATUS_LABELS[s]}`,
+                        onSuccess: onClose,
+                      })
+                    }
                   >
                     {STATUS_ACTION_LABELS[s]}
                   </Button>
@@ -511,7 +613,9 @@ function AppointmentDetail({
           )}
           {a.saleId ? (
             <Button asChild variant="outline">
-              <Link href={`/ventes/${a.saleId}`}>Voir la vente {a.saleNumber ? formatSaleNumber(a.saleNumber) : ""}</Link>
+              <Link href={`/ventes/${a.saleId}`}>
+                Voir la vente {a.saleNumber ? formatSaleNumber(a.saleNumber) : ""}
+              </Link>
             </Button>
           ) : (
             canPos &&

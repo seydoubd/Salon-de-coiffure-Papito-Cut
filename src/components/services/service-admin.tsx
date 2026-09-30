@@ -16,14 +16,26 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatDuration, formatNumber, formatPercentBps } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ServiceInput } from "@/lib/validators/services";
-import { archiveServiceAction, deleteCategoryAction, saveCategoryAction, saveServiceAction } from "@/server/actions/services";
+import {
+  archiveServiceAction,
+  deleteCategoryAction,
+  saveCategoryAction,
+  saveServiceAction,
+} from "@/server/actions/services";
 import { ServiceForm } from "./service-form";
 
 export type AdminService = {
@@ -68,8 +80,18 @@ export function ServiceAdmin({
   const { pending, run } = useServerAction();
 
   const groups = [
-    ...categories.map((c) => ({ key: c.id, name: c.name, inactive: !c.isActive, items: services.filter((s) => s.categoryId === c.id) })),
-    { key: "none", name: "Sans catégorie", inactive: false, items: services.filter((s) => !s.categoryId || !categories.some((c) => c.id === s.categoryId)) },
+    ...categories.map((c) => ({
+      key: c.id,
+      name: c.name,
+      inactive: !c.isActive,
+      items: services.filter((s) => s.categoryId === c.id),
+    })),
+    {
+      key: "none",
+      name: "Sans catégorie",
+      inactive: false,
+      items: services.filter((s) => !s.categoryId || !categories.some((c) => c.id === s.categoryId)),
+    },
   ].filter((g) => g.items.length > 0 || g.key !== "none");
 
   return (
@@ -87,42 +109,48 @@ export function ServiceAdmin({
 
       {services.length === 0 ? (
         <Card>
-          <EmptyState icon={Scissors} title="Aucune prestation" description="Créez vos prestations pour les vendre en caisse." />
+          <EmptyState
+            icon={Scissors}
+            title="Aucune prestation"
+            description="Créez vos prestations pour les vendre en caisse."
+          />
         </Card>
       ) : (
         groups.map((g) => (
           <section key={g.key} className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               <h2 className="kicker">{g.name}</h2>
-              <span className="text-xs text-muted-foreground">{g.items.length}</span>
+              <span className="text-muted-foreground text-xs">{g.items.length}</span>
               {g.inactive && <Badge variant="outline">Catégorie masquée</Badge>}
             </div>
             {g.items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucune prestation dans cette catégorie.</p>
+              <p className="text-muted-foreground text-sm">Aucune prestation dans cette catégorie.</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {g.items.map((s) => (
                   <Card key={s.id} className={cn("flex flex-col gap-3 p-4", !s.isActive && "opacity-60")}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-extrabold uppercase leading-tight tracking-[0.02em]">{s.name}</div>
-                        <div className="mt-0.5 text-sm text-muted-foreground">
+                        <div className="leading-tight font-extrabold tracking-[0.02em] uppercase">{s.name}</div>
+                        <div className="text-muted-foreground mt-0.5 text-sm">
                           {formatDuration(s.durationMinutes)} · {formatNumber(s.soldCount)} vendue(s)
                         </div>
                       </div>
                       <div className="text-right">
                         <div className="tabular text-lg font-extrabold">{formatNumber(s.price)}</div>
-                        <div className="text-[11px] font-bold text-muted-foreground">{currency}</div>
+                        <div className="text-muted-foreground text-[11px] font-bold">{currency}</div>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={s.commissionRate === null ? "outline" : "brand"}>
-                        {s.commissionRate === null ? "Commission du coiffeur" : `Commission ${formatPercentBps(s.commissionRate)}`}
+                        {s.commissionRate === null
+                          ? "Commission du coiffeur"
+                          : `Commission ${formatPercentBps(s.commissionRate)}`}
                       </Badge>
                       {!s.isActive && <Badge>Inactive</Badge>}
                     </div>
                     {canManage && (
-                      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
+                      <div className="border-border mt-auto flex items-center justify-between gap-2 border-t pt-3">
                         <label className="flex items-center gap-2 text-sm font-semibold">
                           <Switch
                             checked={s.isActive}
@@ -137,25 +165,38 @@ export function ServiceAdmin({
                           En caisse
                         </label>
                         <div className="flex gap-1">
-                          <Button variant="ghost" size="icon-sm" onClick={() => setEditing(s)} aria-label={`Modifier ${s.name}`}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => setEditing(s)}
+                            aria-label={`Modifier ${s.name}`}
+                          >
                             <PencilLine />
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Archiver ${s.name}`}>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-destructive"
+                                aria-label={`Archiver ${s.name}`}
+                              >
                                 <Archive />
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogTitle>Archiver « {s.name} » ?</AlertDialogTitle>
                               <AlertDialogDescription>
-                                Elle disparaît de la caisse et de cette liste. Les ventes passées et les statistiques restent intactes.
+                                Elle disparaît de la caisse et de cette liste. Les ventes passées et les statistiques
+                                restent intactes.
                               </AlertDialogDescription>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Annuler</AlertDialogCancel>
                                 <AlertDialogAction
                                   className="bg-destructive hover:bg-destructive/90"
-                                  onClick={() => run(() => archiveServiceAction(s.id), { success: "Prestation archivée" })}
+                                  onClick={() =>
+                                    run(() => archiveServiceAction(s.id), { success: "Prestation archivée" })
+                                  }
                                 >
                                   Archiver
                                 </AlertDialogAction>
@@ -215,24 +256,28 @@ function CategoriesDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Catégories</DialogTitle>
-          <DialogDescription>Elles servent d&apos;onglets dans la caisse. Une catégorie masquée n&apos;y apparaît plus.</DialogDescription>
+          <DialogDescription>
+            Elles servent d&apos;onglets dans la caisse. Une catégorie masquée n&apos;y apparaît plus.
+          </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4 pb-6">
-          <ul className="flex flex-col divide-y divide-border rounded-[10px] border border-border">
-            {categories.length === 0 && <li className="p-4 text-sm text-muted-foreground">Aucune catégorie.</li>}
+          <ul className="divide-border border-border flex flex-col divide-y rounded-[10px] border">
+            {categories.length === 0 && <li className="text-muted-foreground p-4 text-sm">Aucune catégorie.</li>}
             {categories.map((c) => {
               const used = services.filter((s) => s.categoryId === c.id).length;
               return (
                 <li key={c.id} className="flex items-center gap-3 p-3">
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">{c.name}</div>
-                    <div className="text-xs text-muted-foreground">{used} prestation(s)</div>
+                    <div className="text-muted-foreground text-xs">{used} prestation(s)</div>
                   </div>
                   <Switch
                     checked={c.isActive}
                     disabled={pending}
                     aria-label={`Afficher ${c.name} en caisse`}
-                    onCheckedChange={(v) => run(() => saveCategoryAction({ name: c.name, sortOrder: c.sortOrder, isActive: v }, c.id))}
+                    onCheckedChange={(v) =>
+                      run(() => saveCategoryAction({ name: c.name, sortOrder: c.sortOrder, isActive: v }, c.id))
+                    }
                   />
                   <Button
                     variant="ghost"
@@ -254,14 +299,28 @@ function CategoriesDialog({
             onSubmit={(e) => {
               e.preventDefault();
               if (!name.trim()) return;
-              run(() => saveCategoryAction({ name: name.trim(), sortOrder: (categories.at(-1)?.sortOrder ?? 0) + 1, isActive: true }), {
-                success: "Catégorie ajoutée",
-                onSuccess: () => setName(""),
-              });
+              run(
+                () =>
+                  saveCategoryAction({
+                    name: name.trim(),
+                    sortOrder: (categories.at(-1)?.sortOrder ?? 0) + 1,
+                    isActive: true,
+                  }),
+                {
+                  success: "Catégorie ajoutée",
+                  onSuccess: () => setName(""),
+                },
+              );
             }}
           >
             <Field label="Nouvelle catégorie" htmlFor="cat-name" className="flex-1">
-              <Input id="cat-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Onglerie" maxLength={40} />
+              <Input
+                id="cat-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ex. Onglerie"
+                maxLength={40}
+              />
             </Field>
             <Button type="submit" disabled={pending || !name.trim()}>
               <Plus /> Ajouter

@@ -32,8 +32,8 @@ export function CustomerCards({
   if (cards.length === 0) {
     return (
       <Card className="flex flex-wrap items-center gap-4 p-5">
-        <Ticket className="size-7 shrink-0 text-faint" />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">Aucun forfait prépayé.</p>
+        <Ticket className="text-faint size-7 shrink-0" />
+        <p className="text-muted-foreground min-w-0 flex-1 text-sm">Aucun forfait prépayé.</p>
         {canSell && (
           <Button asChild variant="outline" size="sm">
             <Link href={`/caisse?client=${customerId}`}>Payer un forfait</Link>
@@ -54,20 +54,20 @@ export function CustomerCards({
           return (
             <div
               key={card.id}
-              className={cn("rounded-asym-sm border border-border p-4", card.state !== "ACTIVE" && "opacity-70")}
+              className={cn("rounded-asym-sm border-border border p-4", card.state !== "ACTIVE" && "opacity-70")}
               data-testid="customer-card"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 font-extrabold uppercase tracking-[0.02em]">
-                    <Ticket className="size-4 shrink-0 text-brand" /> {card.name}
+                  <div className="flex items-center gap-1.5 font-extrabold tracking-[0.02em] uppercase">
+                    <Ticket className="text-brand size-4 shrink-0" /> {card.name}
                   </div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
+                  <div className="text-muted-foreground mt-0.5 text-xs">
                     Payé le {formatDate(card.purchasedAt, "d MMM yyyy", tz)}
                     {card.saleNumber && card.saleId && (
                       <>
                         {" · "}
-                        <Link href={`/ventes/${card.saleId}`} className="font-semibold hover:text-brand">
+                        <Link href={`/ventes/${card.saleId}`} className="hover:text-brand font-semibold">
                           {formatSaleNumber(card.saleNumber)}
                         </Link>
                       </>
@@ -81,10 +81,15 @@ export function CustomerCards({
               <div className="mt-4 flex items-end justify-between gap-3">
                 <div>
                   <span className="tabular text-3xl font-extrabold tracking-[-0.03em]">{card.remainingSessions}</span>
-                  <span className="text-sm font-semibold text-muted-foreground"> / {card.totalSessions} séances restantes</span>
+                  <span className="text-muted-foreground text-sm font-semibold">
+                    {" "}
+                    / {card.totalSessions} séances restantes
+                  </span>
                 </div>
                 {card.expiresAt && (
-                  <span className="text-xs text-muted-foreground">Valable jusqu&apos;au {formatDate(card.expiresAt, "d MMM yyyy", tz)}</span>
+                  <span className="text-muted-foreground text-xs">
+                    Valable jusqu&apos;au {formatDate(card.expiresAt, "d MMM yyyy", tz)}
+                  </span>
                 )}
               </div>
               <div className="mt-2 flex gap-1" aria-hidden>
@@ -93,14 +98,20 @@ export function CustomerCards({
                 ))}
               </div>
               {card.uses.length > 0 && (
-                <ul className="mt-4 flex flex-col gap-1.5 border-t border-border pt-3 text-sm">
+                <ul className="border-border mt-4 flex flex-col gap-1.5 border-t pt-3 text-sm">
                   {card.uses.map((u) => (
-                    <li key={u.id} className={cn("flex items-baseline justify-between gap-2", u.reversedAt && "line-through opacity-50")}>
-                      <Link href={`/ventes/${u.saleId}`} className="min-w-0 truncate hover:text-brand">
+                    <li
+                      key={u.id}
+                      className={cn(
+                        "flex items-baseline justify-between gap-2",
+                        u.reversedAt && "line-through opacity-50",
+                      )}
+                    >
+                      <Link href={`/ventes/${u.saleId}`} className="hover:text-brand min-w-0 truncate">
                         <span className="font-semibold">{formatDate(u.createdAt, "d MMM", tz)}</span> · {u.serviceName}
-                        {u.employeeName && <span className="italic text-muted-foreground"> · {u.employeeName}</span>}
+                        {u.employeeName && <span className="text-muted-foreground italic"> · {u.employeeName}</span>}
                       </Link>
-                      <span className="shrink-0 text-xs text-muted-foreground">
+                      <span className="text-muted-foreground shrink-0 text-xs">
                         {u.sessions > 1 ? `${u.sessions} séances` : "1 séance"}
                       </span>
                     </li>

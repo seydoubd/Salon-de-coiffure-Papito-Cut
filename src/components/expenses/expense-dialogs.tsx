@@ -4,12 +4,24 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useServerAction } from "@/hooks/use-server-action";
-import { EXPENSE_PAYMENT_METHOD_LABELS, EXPENSE_PAYMENT_METHODS, type ExpensePaymentMethod } from "@/lib/domain/constants";
+import {
+  EXPENSE_PAYMENT_METHOD_LABELS,
+  EXPENSE_PAYMENT_METHODS,
+  type ExpensePaymentMethod,
+} from "@/lib/domain/constants";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES } from "@/lib/validators/expenses";
 import { createExpenseAction, deleteExpenseAction } from "@/server/actions/expenses";
 
@@ -50,7 +62,9 @@ export function NewExpenseButton({
           <DialogHeader>
             <DialogTitle>Nouvelle dépense</DialogTitle>
             <DialogDescription>
-              {cashierMode ? "Payée en espèces avec l'argent de la caisse." : "Ajoutez une photo du reçu si vous en avez une."}
+              {cashierMode
+                ? "Payée en espèces avec l'argent de la caisse."
+                : "Ajoutez une photo du reçu si vous en avez une."}
             </DialogDescription>
           </DialogHeader>
           {open && (
@@ -142,7 +156,14 @@ function ExpenseForm({
             />
           </Field>
           <Field label="Date" htmlFor="x-date" error={errors.date}>
-            <Input id="x-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} disabled={cashierMode} />
+            <Input
+              id="x-date"
+              type="date"
+              value={date}
+              max={today}
+              onChange={(e) => setDate(e.target.value)}
+              disabled={cashierMode}
+            />
           </Field>
         </div>
         <Field label="Catégorie" error={errors.categoryId}>
@@ -160,7 +181,13 @@ function ExpenseForm({
           </Select>
         </Field>
         <Field label="Description" htmlFor="x-desc" error={errors.description}>
-          <Textarea id="x-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex. Mèches, facture Senelec…" />
+          <Textarea
+            id="x-desc"
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Ex. Mèches, facture Senelec…"
+          />
         </Field>
         {!cashierMode && (
           <Field label="Payée par">
@@ -179,10 +206,10 @@ function ExpenseForm({
           </Field>
         )}
         {!cashierMode && method === "CASH" && (
-          <label className="flex items-center justify-between gap-4 rounded-[10px] border border-border p-4">
+          <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
             <span>
               <span className="block text-sm font-semibold">Sortie de la caisse</span>
-              <span className="block text-sm text-muted-foreground">
+              <span className="text-muted-foreground block text-sm">
                 {registerOpen ? "Les espèces sont retirées de la caisse ouverte." : "La caisse est fermée."}
               </span>
             </span>
@@ -190,7 +217,9 @@ function ExpenseForm({
           </label>
         )}
         {cashierMode && !registerOpen && (
-          <p className="rounded-[10px] bg-warning-soft p-3 text-sm font-semibold text-warning">Ouvrez la caisse pour enregistrer une dépense.</p>
+          <p className="bg-warning-soft text-warning rounded-[10px] p-3 text-sm font-semibold">
+            Ouvrez la caisse pour enregistrer une dépense.
+          </p>
         )}
         <div>
           <input
@@ -202,11 +231,17 @@ function ExpenseForm({
             onChange={(e) => void pickFile(e.target.files?.[0])}
           />
           {file ? (
-            <div className="flex items-center gap-2 rounded-[10px] border border-border p-3 text-sm">
+            <div className="border-border flex items-center gap-2 rounded-[10px] border p-3 text-sm">
               <Paperclip className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
               <span className="text-muted-foreground">{Math.round(file.size / 1024)} Ko</span>
-              <Button type="button" variant="ghost" size="icon-sm" onClick={() => setFile(null)} aria-label="Retirer le justificatif">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setFile(null)}
+                aria-label="Retirer le justificatif"
+              >
                 <X />
               </Button>
             </div>
@@ -218,7 +253,12 @@ function ExpenseForm({
         </div>
       </DialogBody>
       <DialogFooter>
-        <Button type="submit" size="lg" className="w-full" disabled={pending || !amount || !categoryId || (cashierMode && !registerOpen)}>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          disabled={pending || !amount || !categoryId || (cashierMode && !registerOpen)}
+        >
           {pending ? "Enregistrement…" : "Enregistrer la dépense"}
         </Button>
       </DialogFooter>
@@ -232,7 +272,13 @@ export function DeleteExpenseButton({ id, label }: { id: string; label: string }
   const { pending, run } = useServerAction();
   return (
     <>
-      <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-destructive" onClick={() => setOpen(true)} aria-label={`Supprimer ${label}`}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-destructive"
+        onClick={() => setOpen(true)}
+        aria-label={`Supprimer ${label}`}
+      >
         <Trash2 />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -245,7 +291,12 @@ export function DeleteExpenseButton({ id, label }: { id: string; label: string }
           </DialogHeader>
           <DialogBody>
             <Field label="Motif" htmlFor="x-reason">
-              <Input id="x-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex. saisie en double" />
+              <Input
+                id="x-reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Ex. saisie en double"
+              />
             </Field>
           </DialogBody>
           <DialogFooter>
@@ -255,7 +306,12 @@ export function DeleteExpenseButton({ id, label }: { id: string; label: string }
             <Button
               variant="destructive"
               disabled={pending || reason.trim().length < 3}
-              onClick={() => run(() => deleteExpenseAction(id, reason.trim()), { success: "Dépense supprimée", onSuccess: () => setOpen(false) })}
+              onClick={() =>
+                run(() => deleteExpenseAction(id, reason.trim()), {
+                  success: "Dépense supprimée",
+                  onSuccess: () => setOpen(false),
+                })
+              }
             >
               Supprimer
             </Button>

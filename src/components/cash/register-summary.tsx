@@ -21,8 +21,8 @@ export function RegisterSummary({ detail, currency }: { detail: Detail; currency
   return (
     <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
       {rows.map((r) => (
-        <div key={r.label} className="rounded-asym-sm border border-border bg-card p-4">
-          <div className="text-xs font-semibold text-muted-foreground">{r.label}</div>
+        <div key={r.label} className="rounded-asym-sm border-border bg-card border p-4">
+          <div className="text-muted-foreground text-xs font-semibold">{r.label}</div>
           <Money amount={r.value} currency={currency} className="mt-1 block text-lg" />
         </div>
       ))}
@@ -31,7 +31,8 @@ export function RegisterSummary({ detail, currency }: { detail: Detail; currency
 }
 
 export function MovementsTable({ detail, tz }: { detail: Detail; tz: string }) {
-  if (!detail.movements.length) return <p className="py-8 text-center text-sm text-muted-foreground">Aucun mouvement pour le moment.</p>;
+  if (!detail.movements.length)
+    return <p className="text-muted-foreground py-8 text-center text-sm">Aucun mouvement pour le moment.</p>;
   return (
     <Table>
       <TableHeader>
@@ -51,9 +52,15 @@ export function MovementsTable({ detail, tz }: { detail: Detail; tz: string }) {
               <Badge variant={m.amount >= 0 ? "success" : "destructive"}>{CASH_MOVEMENT_LABELS[m.type]}</Badge>
             </TableCell>
             <TableCell className="max-w-[16rem] truncate">
-              {m.saleId ? <Link href={`/ventes/${m.saleId}`} className="font-semibold hover:underline">{m.description}</Link> : m.description}
+              {m.saleId ? (
+                <Link href={`/ventes/${m.saleId}`} className="font-semibold hover:underline">
+                  {m.description}
+                </Link>
+              ) : (
+                m.description
+              )}
             </TableCell>
-            <TableCell className="hidden text-muted-foreground sm:table-cell">{m.userName}</TableCell>
+            <TableCell className="text-muted-foreground hidden sm:table-cell">{m.userName}</TableCell>
             <TableCell className={`tabular text-right font-bold ${m.amount < 0 ? "text-destructive" : ""}`}>
               {m.amount > 0 ? "+" : "−"}
               {formatNumber(Math.abs(m.amount))}

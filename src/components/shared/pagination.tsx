@@ -24,7 +24,7 @@ export function Pagination({
   };
   return (
     <div className="flex items-center justify-between gap-3 pt-4">
-      <span className="text-sm text-muted-foreground">
+      <span className="text-muted-foreground text-sm">
         Page {page} sur {pageCount}
       </span>
       <div className="flex gap-2">

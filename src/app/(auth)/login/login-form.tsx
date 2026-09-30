@@ -39,7 +39,7 @@ export function LoginForm({ next }: { next: string }) {
         <Input id="password" type="password" autoComplete="current-password" {...form.register("password")} />
       </Field>
       {error && (
-        <p className="rounded-[10px] bg-destructive-soft px-4 py-3 text-sm font-semibold text-destructive" role="alert">
+        <p className="bg-destructive-soft text-destructive rounded-[10px] px-4 py-3 text-sm font-semibold" role="alert">
           {error}
         </p>
       )}

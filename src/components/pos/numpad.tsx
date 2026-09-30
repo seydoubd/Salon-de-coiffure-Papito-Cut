@@ -3,7 +3,17 @@ import { Delete } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Pavé numérique tactile (montants entiers). */
-export function Numpad({ value, onChange, max = 999_999_999, className }: { value: number; onChange: (v: number) => void; max?: number; className?: string }) {
+export function Numpad({
+  value,
+  onChange,
+  max = 999_999_999,
+  className,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  max?: number;
+  className?: string;
+}) {
   const press = (k: string) => {
     if (k === "back") return onChange(Math.floor(value / 10));
     if (k === "clear") return onChange(0);
@@ -19,7 +29,7 @@ export function Numpad({ value, onChange, max = 999_999_999, className }: { valu
           type="button"
           onClick={() => press(k)}
           onDoubleClick={k === "back" ? () => press("clear") : undefined}
-          className="grid h-14 place-items-center rounded-[10px] border border-border bg-card text-xl font-bold transition active:scale-95 active:bg-muted sm:h-16"
+          className="border-border bg-card active:bg-muted grid h-14 place-items-center rounded-[10px] border text-xl font-bold transition active:scale-95 sm:h-16"
           aria-label={k === "back" ? "Effacer" : k}
         >
           {k === "back" ? <Delete className="size-6" /> : k}

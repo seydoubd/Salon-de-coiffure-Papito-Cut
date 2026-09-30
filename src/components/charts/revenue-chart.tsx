@@ -11,7 +11,15 @@ function compact(v: number) {
 }
 
 /** CA par jour / par mois : barres fines, une seule série (couleur de marque). */
-export function RevenueChart({ data, currency = "FCFA", height = 260 }: { data: SeriesPoint[]; currency?: string; height?: number }) {
+export function RevenueChart({
+  data,
+  currency = "FCFA",
+  height = 260,
+}: {
+  data: SeriesPoint[];
+  currency?: string;
+  height?: number;
+}) {
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -38,10 +46,12 @@ export function RevenueChart({ data, currency = "FCFA", height = 260 }: { data: 
               if (!active || !payload?.length) return null;
               const p = payload[0].payload as SeriesPoint;
               return (
-                <div className="rounded-[10px] border border-border bg-card px-3 py-2 text-sm shadow-lg">
-                  <div className="font-semibold capitalize text-muted-foreground">{p.fullLabel}</div>
+                <div className="border-border bg-card rounded-[10px] border px-3 py-2 text-sm shadow-lg">
+                  <div className="text-muted-foreground font-semibold capitalize">{p.fullLabel}</div>
                   <div className="mt-0.5 text-base font-extrabold">{formatMoney(p.value, currency)}</div>
-                  {p.count !== undefined && <div className="text-muted-foreground">{formatNumber(p.count)} vente(s)</div>}
+                  {p.count !== undefined && (
+                    <div className="text-muted-foreground">{formatNumber(p.count)} vente(s)</div>
+                  )}
                 </div>
               );
             }}

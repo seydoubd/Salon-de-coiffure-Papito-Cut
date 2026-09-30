@@ -25,7 +25,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
   const q = param(sp, "q") ?? "";
   const page = Number(param(sp, "page") ?? 1) || 1;
   const result = await listCustomers(salon.id, q, page);
-  const cardSessions = await customersWithActiveCards(salon.id, result.rows.map((c) => c.id));
+  const cardSessions = await customersWithActiveCards(
+    salon.id,
+    result.rows.map((c) => c.id),
+  );
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -41,7 +44,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
             <EmptyState
               icon={Users}
               title={q ? "Aucune cliente trouvée" : "Aucune cliente pour le moment"}
-              description={q ? "Essayez un autre nom ou numéro." : "Les clientes créées depuis la caisse apparaîtront ici."}
+              description={
+                q ? "Essayez un autre nom ou numéro." : "Les clientes créées depuis la caisse apparaîtront ici."
+              }
             />
           ) : (
             <Table>
@@ -49,7 +54,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
                 <TableRow>
                   <TableHead>Cliente</TableHead>
                   <TableHead className="hidden sm:table-cell">Dernière visite</TableHead>
-                  <TableHead className="hidden md:table-cell text-right">Visites</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Visites</TableHead>
                   <TableHead className="text-right">Total dépensé</TableHead>
                 </TableRow>
               </TableHeader>
@@ -58,14 +63,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
                   <TableRow key={c.id} className="relative">
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep">
+                        <span className="bg-brand-soft text-brand-deep grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold">
                           {initials(fullName(c))}
                         </span>
                         <div className="min-w-0">
                           <Link href={`/clients/${c.id}`} className="font-bold after:absolute after:inset-0">
                             {fullName(c)}
                           </Link>
-                          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                          <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
                             {formatPhone(c.phone) || "—"}
                             {cardSessions.has(c.id) && (
                               <Badge variant="brand">
@@ -77,9 +82,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
                       </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      {c.lastVisitAt ? formatDate(c.lastVisitAt, "d MMM yyyy", salon.timezone) : <span className="text-muted-foreground">Jamais</span>}
+                      {c.lastVisitAt ? (
+                        formatDate(c.lastVisitAt, "d MMM yyyy", salon.timezone)
+                      ) : (
+                        <span className="text-muted-foreground">Jamais</span>
+                      )}
                     </TableCell>
-                    <TableCell className="hidden md:table-cell text-right font-semibold">{c.visits}</TableCell>
+                    <TableCell className="hidden text-right font-semibold md:table-cell">{c.visits}</TableCell>
                     <TableCell className="text-right">
                       <Money amount={c.spent} currency={salon.currency} />
                     </TableCell>

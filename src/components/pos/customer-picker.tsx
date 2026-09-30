@@ -3,7 +3,14 @@ import { Search, UserPlus, UserRound, X } from "lucide-react";
 import { useState } from "react";
 import { CustomerForm } from "@/components/customers/customer-form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCustomerSearch } from "@/hooks/use-customer-search";
@@ -38,13 +45,13 @@ export function CustomerPicker({
   return (
     <>
       {customer ? (
-        <div className="flex items-center gap-3 rounded-asym-sm border border-border bg-card p-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-deep">
+        <div className="rounded-asym-sm border-border bg-card flex items-center gap-3 border p-3">
+          <span className="bg-brand-soft text-brand-deep grid size-11 shrink-0 place-items-center rounded-full">
             <UserRound className="size-5" />
           </span>
           <button className="min-w-0 flex-1 text-left" onClick={() => setOpen(true)}>
             <div className="truncate text-[15px] font-bold">{fullName(customer)}</div>
-            <div className="truncate text-sm text-muted-foreground">
+            <div className="text-muted-foreground truncate text-sm">
               {formatPhone(customer.phone) || "Sans téléphone"}
               {customer.lastVisitAt && <> · Dernière visite : {formatDate(customer.lastVisitAt, "d MMMM", tz)}</>}
             </div>
@@ -56,7 +63,7 @@ export function CustomerPicker({
       ) : (
         <button
           onClick={() => setOpen(true)}
-          className="flex h-14 w-full items-center gap-3 rounded-asym-sm border border-dashed border-input bg-card px-4 text-left text-[15px] font-semibold text-muted-foreground transition hover:border-brand hover:text-foreground"
+          className="rounded-asym-sm border-input bg-card text-muted-foreground hover:border-brand hover:text-foreground flex h-14 w-full items-center gap-3 border border-dashed px-4 text-left text-[15px] font-semibold transition"
         >
           <Search className="size-5" />
           Rechercher une cliente
@@ -74,7 +81,9 @@ export function CustomerPicker({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{creating ? "Nouvelle cliente" : "Choisir une cliente"}</DialogTitle>
-            <DialogDescription>{creating ? "Seul le prénom est obligatoire." : "Recherchez par nom ou numéro de téléphone."}</DialogDescription>
+            <DialogDescription>
+              {creating ? "Seul le prénom est obligatoire." : "Recherchez par nom ou numéro de téléphone."}
+            </DialogDescription>
           </DialogHeader>
           <DialogBody className="pb-6">
             {creating ? (
@@ -87,8 +96,14 @@ export function CustomerPicker({
             ) : (
               <div className="flex flex-col gap-3">
                 <div className="relative">
-                  <Search className="absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                  <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom ou téléphone…" className="h-12 pl-11 text-base" />
+                  <Search className="text-muted-foreground absolute top-1/2 left-3.5 size-5 -translate-y-1/2" />
+                  <Input
+                    autoFocus
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Nom ou téléphone…"
+                    className="h-12 pl-11 text-base"
+                  />
                 </div>
                 <div className="flex gap-2">
                   <Button variant="brand" className="flex-1" onClick={() => setCreating(true)}>
@@ -100,7 +115,9 @@ export function CustomerPicker({
                 </div>
                 <div className="min-h-40">
                   {isError ? (
-                    <p className="py-6 text-center text-sm font-semibold text-destructive">La recherche a échoué. Réessayez.</p>
+                    <p className="text-destructive py-6 text-center text-sm font-semibold">
+                      La recherche a échoué. Réessayez.
+                    </p>
                   ) : !data && isFetching ? (
                     <div className="flex flex-col gap-2 pt-1">
                       {[0, 1, 2].map((i) => (
@@ -113,15 +130,15 @@ export function CustomerPicker({
                         <li key={c.id}>
                           <button
                             onClick={() => select(c)}
-                            className="flex min-h-14 w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left hover:bg-muted"
+                            className="hover:bg-muted flex min-h-14 w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left"
                           >
-                            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold">
+                            <span className="bg-muted grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold">
                               {c.firstName[0]}
                               {c.lastName[0] ?? ""}
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-bold">{fullName(c)}</span>
-                              <span className="block truncate text-sm text-muted-foreground">
+                              <span className="text-muted-foreground block truncate text-sm">
                                 {formatPhone(c.phone) || "Sans téléphone"}
                                 {c.lastVisitAt && <> · {formatDate(c.lastVisitAt, "d MMM yyyy", tz)}</>}
                               </span>
@@ -131,7 +148,7 @@ export function CustomerPicker({
                       ))}
                     </ul>
                   ) : (
-                    <p className="py-6 text-center text-sm text-muted-foreground">
+                    <p className="text-muted-foreground py-6 text-center text-sm">
                       {query ? "Aucune cliente trouvée." : "Aucune cliente enregistrée."}
                     </p>
                   )}

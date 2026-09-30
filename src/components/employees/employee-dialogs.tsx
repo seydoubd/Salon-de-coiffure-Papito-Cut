@@ -5,11 +5,23 @@ import { useState } from "react";
 import { Field } from "@/components/shared/field";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useServerAction } from "@/hooks/use-server-action";
-import { EXPENSE_PAYMENT_METHOD_LABELS, EXPENSE_PAYMENT_METHODS, type ExpensePaymentMethod } from "@/lib/domain/constants";
+import {
+  EXPENSE_PAYMENT_METHOD_LABELS,
+  EXPENSE_PAYMENT_METHODS,
+  type ExpensePaymentMethod,
+} from "@/lib/domain/constants";
 import type { EmployeeInput } from "@/lib/validators/employees";
 import { payCommissionsAction } from "@/server/actions/employees";
 import { EmployeeForm } from "./employee-form";
@@ -111,7 +123,8 @@ export function PayCommissionsButton({
           <DialogHeader>
             <DialogTitle>Payer {employeeName}</DialogTitle>
             <DialogDescription>
-              Toutes les commissions en attente de la période seront marquées payées et une dépense « Salaires » sera créée.
+              Toutes les commissions en attente de la période seront marquées payées et une dépense « Salaires » sera
+              créée.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="flex flex-col gap-4">
@@ -121,13 +134,26 @@ export function PayCommissionsButton({
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Du" htmlFor="pc-from">
-                <Input id="pc-from" type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
+                <Input
+                  id="pc-from"
+                  type="date"
+                  value={range.from}
+                  onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
+                />
               </Field>
               <Field label="Au (inclus)" htmlFor="pc-to">
-                <Input id="pc-to" type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
+                <Input
+                  id="pc-to"
+                  type="date"
+                  value={range.to}
+                  onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
+                />
               </Field>
             </div>
-            <Field label="Moyen de paiement" hint={method === "CASH" ? "Le montant sortira de la caisse ouverte." : undefined}>
+            <Field
+              label="Moyen de paiement"
+              hint={method === "CASH" ? "Le montant sortira de la caisse ouverte." : undefined}
+            >
               <Select value={method} onValueChange={(v) => setMethod(v as ExpensePaymentMethod)}>
                 <SelectTrigger>
                   <SelectValue />

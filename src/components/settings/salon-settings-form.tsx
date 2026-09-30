@@ -1,7 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Save } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,8 +28,8 @@ export function SalonSettingsForm({ defaultValues }: { defaultValues: SalonSetti
   const { pending, run } = useServerAction();
   const form = useForm<SalonSettingsInput>({ resolver: zodResolver(salonSettingsSchema), defaultValues });
   const e = form.formState.errors;
-  const hours = form.watch("openingHours");
-  const width = form.watch("receiptWidth");
+  const hours = useWatch({ control: form.control, name: "openingHours" });
+  const width = useWatch({ control: form.control, name: "receiptWidth" });
 
   const onSubmit = form.handleSubmit((values) =>
     run(() => updateSalonAction(values), {

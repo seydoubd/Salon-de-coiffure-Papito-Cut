@@ -19,7 +19,7 @@ function SheetContent({
       <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-[#1f1a17]/40 backdrop-blur-[2px]" />
       <SheetPrimitive.Content
         className={cn(
-          "fixed z-50 flex flex-col bg-card shadow-2xl outline-none animate-fade-in",
+          "bg-card animate-fade-in fixed z-50 flex flex-col shadow-2xl outline-none",
           side === "right" && "inset-y-0 right-0 h-full w-[88%] max-w-md",
           side === "left" && "inset-y-0 left-0 h-full w-[82%] max-w-xs",
           side === "bottom" && "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-3xl",
@@ -28,7 +28,7 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="absolute right-3 top-3 grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-muted">
+        <SheetPrimitive.Close className="text-muted-foreground hover:bg-muted absolute top-3 right-3 grid size-10 place-items-center rounded-full">
           <XIcon className="size-5" />
           <span className="sr-only">Fermer</span>
         </SheetPrimitive.Close>
@@ -41,7 +41,7 @@ function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPr
   return <SheetPrimitive.Title className={cn("text-lg font-bold", className)} {...props} />;
 }
 function SheetDescription({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Description>) {
-  return <SheetPrimitive.Description className={cn("text-sm text-muted-foreground", className)} {...props} />;
+  return <SheetPrimitive.Description className={cn("text-muted-foreground text-sm", className)} {...props} />;
 }
 
 export { Sheet, SheetTrigger, SheetClose, SheetContent, SheetTitle, SheetDescription };
