@@ -25,10 +25,10 @@ L'application tourne entièrement sur Vercel et utilise uniquement la base Postg
 2. Framework : Next.js (détecté). Aucune commande à changer.
 3. **Environment Variables** (Production et Preview) :
 
-   | Variable | Valeur |
-   |---|---|
-   | `DATABASE_URL` | URL du pooler Supabase, port `6543` |
-   | `DIRECT_URL` | URL directe Supabase, port `5432` (utilisée seulement par les scripts) |
+   | Variable       | Valeur                                                                 |
+   | -------------- | ---------------------------------------------------------------------- |
+   | `DATABASE_URL` | URL du pooler Supabase, port `6543`                                    |
+   | `DIRECT_URL`   | URL directe Supabase, port `5432` (utilisée seulement par les scripts) |
 
 4. Déployer. Choisir la même région de fonctions que la base (**Settings → Functions → Region**) pour limiter la latence.
 5. Ouvrir `https://<votre-app>.vercel.app/setup` et créer le salon et le compte propriétaire. La page `/setup` se ferme automatiquement ensuite.

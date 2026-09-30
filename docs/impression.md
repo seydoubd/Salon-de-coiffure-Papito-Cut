@@ -20,13 +20,13 @@ Le bouton **Bluetooth** envoie le ticket directement en commandes ESC/POS, sans 
 
 - Fonctionne dans **Chrome ou Edge sur Android, Windows, macOS et ChromeOS** (Web Bluetooth). **Ne fonctionne pas sur iPhone/iPad** ni dans Safari/Firefox : sur iOS, utiliser une imprimante Wi-Fi.
 - L'imprimante doit être en **Bluetooth Low Energy (BLE)**. Les petites imprimantes portables 58 mm vendues comme « BLE » ou « Bluetooth 4.0 » conviennent en général ; les modèles Bluetooth « classique » uniquement (SPP) ne sont pas accessibles depuis un navigateur.
-- Première utilisation : cliquer sur **Bluetooth**, choisir l'imprimante dans la liste. Le navigateur la retient  ; le bouton « Changer » permet d'en choisir une autre.
+- Première utilisation : cliquer sur **Bluetooth**, choisir l'imprimante dans la liste. Le navigateur la retient ; le bouton « Changer » permet d'en choisir une autre.
 - Accents : le ticket est encodé en page de code PC850, prise en charge par la grande majorité des imprimantes ESC/POS.
 
 ## En résumé
 
-| Appareil de caisse | Solution |
-|---|---|
-| iPad / iPhone | Wi-Fi 80 mm (AirPrint) |
+| Appareil de caisse            | Solution                                       |
+| ----------------------------- | ---------------------------------------------- |
+| iPad / iPhone                 | Wi-Fi 80 mm (AirPrint)                         |
 | Tablette ou téléphone Android | Wi-Fi 80 mm, ou Bluetooth BLE 58 mm via Chrome |
-| Ordinateur | Wi-Fi ou USB 80 mm |
+| Ordinateur                    | Wi-Fi ou USB 80 mm                             |

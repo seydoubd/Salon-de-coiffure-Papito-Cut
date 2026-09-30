@@ -14,29 +14,29 @@ Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jou
 
 ## Modules
 
-| Module | Chemin | État |
-|---|---|---|
-| Tableau de bord | `/` | ✅ |
-| Caisse (POS) et caisse physique (ouverture, clôture, écarts) | `/caisse`, `/caisse/journal` | ✅ |
-| Transactions : correction, remboursement, annulation | `/ventes` | ✅ |
-| Clientes (fiche, historique, forfaits) | `/clients` | ✅ |
-| Coiffeurs (performances, commissions, paiement) | `/coiffeurs` | ✅ |
-| Prestations, catégories, forfaits prépayés | `/prestations` | ✅ |
-| Rendez-vous (jour par coiffeur, semaine, mobile) | `/rendez-vous` | ✅ |
-| Dépenses (justificatif photo) | `/depenses` | ✅ |
-| Impression des tickets 58/80 mm | `/recu/[id]` | ✅ |
-| Comptabilité, rapports et exports CSV/XLSX/PDF | `/comptabilite`, `/rapports` | 🚧 en cours |
-| Paramètres, utilisateurs, journal d'audit | `/parametres` | 🚧 en cours |
-| Stock | — | architecture prévue |
+| Module                                                       | Chemin                       | État                |
+| ------------------------------------------------------------ | ---------------------------- | ------------------- |
+| Tableau de bord                                              | `/`                          | ✅                  |
+| Caisse (POS) et caisse physique (ouverture, clôture, écarts) | `/caisse`, `/caisse/journal` | ✅                  |
+| Transactions : correction, remboursement, annulation         | `/ventes`                    | ✅                  |
+| Clientes (fiche, historique, forfaits)                       | `/clients`                   | ✅                  |
+| Coiffeurs (performances, commissions, paiement)              | `/coiffeurs`                 | ✅                  |
+| Prestations, catégories, forfaits prépayés                   | `/prestations`               | ✅                  |
+| Rendez-vous (jour par coiffeur, semaine, mobile)             | `/rendez-vous`               | ✅                  |
+| Dépenses (justificatif photo)                                | `/depenses`                  | ✅                  |
+| Impression des tickets 58/80 mm                              | `/recu/[id]`                 | ✅                  |
+| Comptabilité, rapports et exports CSV/XLSX/PDF               | `/comptabilite`, `/rapports` | 🚧 en cours         |
+| Paramètres, utilisateurs, journal d'audit                    | `/parametres`                | 🚧 en cours         |
+| Stock                                                        | —                            | architecture prévue |
 
 ## Rôles
 
-| Rôle | Accès |
-|---|---|
-| `OWNER` (propriétaire) | tout, y compris rémunérations et paramètres |
-| `MANAGER` | gestion quotidienne, rapports, équipe |
-| `CASHIER` (caisse) | caisse, clientes, rendez-vous, ses propres dépenses |
-| `STYLIST` (coiffeur) | ses rendez-vous et ses performances |
+| Rôle                   | Accès                                               |
+| ---------------------- | --------------------------------------------------- |
+| `OWNER` (propriétaire) | tout, y compris rémunérations et paramètres         |
+| `MANAGER`              | gestion quotidienne, rapports, équipe               |
+| `CASHIER` (caisse)     | caisse, clientes, rendez-vous, ses propres dépenses |
+| `STYLIST` (coiffeur)   | ses rendez-vous et ses performances                 |
 
 Les permissions sont définies à un seul endroit (`src/lib/domain/permissions.ts`) et vérifiées côté serveur à chaque action.
 
@@ -58,16 +58,16 @@ Sans données de démo, ouvrez `/setup` pour créer le salon et le compte propri
 
 ## Scripts
 
-| Commande | Rôle |
-|---|---|
-| `npm run dev` / `build` / `start` | développement, build, production |
-| `npm run check` | typecheck + lint + tests unitaires |
-| `npm test` | tests unitaires et d'intégration (base dédiée, `TEST_DATABASE_URL`, par défaut `salon_test` locale) |
-| `npm run db:generate -- --name X` | génère une migration après modification de `schema.ts` |
-| `npm run db:migrate` | applique les migrations |
-| `npm run db:seed` | charge les données de démonstration |
-| `npm run db:reset` | vide et recrée la base **locale** (refuse une base distante) |
-| `npm run format` | Prettier |
+| Commande                          | Rôle                                                                                                |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm run dev` / `build` / `start` | développement, build, production                                                                    |
+| `npm run check`                   | typecheck + lint + tests unitaires                                                                  |
+| `npm test`                        | tests unitaires et d'intégration (base dédiée, `TEST_DATABASE_URL`, par défaut `salon_test` locale) |
+| `npm run db:generate -- --name X` | génère une migration après modification de `schema.ts`                                              |
+| `npm run db:migrate`              | applique les migrations                                                                             |
+| `npm run db:seed`                 | charge les données de démonstration                                                                 |
+| `npm run db:reset`                | vide et recrée la base **locale** (refuse une base distante)                                        |
+| `npm run format`                  | Prettier                                                                                            |
 
 ## Architecture
 
