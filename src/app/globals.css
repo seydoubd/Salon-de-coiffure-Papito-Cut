@@ -1,26 +1,163 @@
 @import "tailwindcss";
+@import "@fontsource-variable/montserrat";
+@import "@fontsource-variable/montserrat/wght-italic.css";
+
+@custom-variant dark (&:is(.dark *));
 
 :root {
+  /* Langage visuel « Direction 3 » repris de SIYA : crème, encre, terracotta, Montserrat. */
+  --radius: 0.625rem;
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #1a1714;
+  --card: #ffffff;
+  --card-foreground: #1a1714;
+  --popover: #ffffff;
+  --popover-foreground: #1a1714;
+  --primary: #1a1714;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f3ef;
+  --secondary-foreground: #1a1714;
+  --muted: #f5f3ef;
+  --muted-foreground: #6b6359;
+  --faint: #a89e91;
+  --accent: #fae5d6;
+  --accent-foreground: #9c3d06;
+  --brand: #c84e08;
+  --brand-foreground: #ffffff;
+  --brand-soft: #fae5d6;
+  --brand-deep: #9c3d06;
+  --success: #2f7d4e;
+  --success-soft: #e4f1e8;
+  --warning: #a15c07;
+  --warning-soft: #fcefd9;
+  --destructive: #c0392b;
+  --destructive-soft: #fbe7e4;
+  --border: #ebe5d8;
+  --input: #e2dacb;
+  --ring: #c84e08;
+  /* Palette catégorielle validée (daltonisme, contraste) — ordre fixe. */
+  --chart-1: #c84e08;
+  --chart-2: #2f6fb0;
+  --chart-3: #3f9460;
+  --chart-4: #b98a1f;
+  --chart-5: #7d55b0;
+  --chart-6: #c44f7a;
 }
 
 @theme inline {
+  --font-sans: "Montserrat Variable", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-deep: var(--brand-deep);
+  --color-faint: var(--faint);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --animate-pop: pop 180ms ease-out;
+  --animate-fade-in: fade-in 160ms ease-out;
+  @keyframes pop {
+    0% {
+      transform: scale(1);
+    }
+    40% {
+      transform: scale(0.96);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Rayon asymétrique signature (24/4/4/4) pour cartes et héros. */
+@utility rounded-asym {
+  border-radius: 24px 4px 4px 4px;
+}
+@utility rounded-asym-sm {
+  border-radius: 16px 4px 4px 4px;
+}
+/* Kicker : petit libellé majuscule espacé. */
+@utility kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+@utility kicker-muted {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "tnum" 0;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
 }

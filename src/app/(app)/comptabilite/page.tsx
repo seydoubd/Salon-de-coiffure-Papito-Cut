@@ -1,0 +1,324 @@
+import { Info, Landmark, TicketCheck } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
+import { Money } from "@/components/shared/money";
+import { PageHeader } from "@/components/shared/page-header";
+import { PeriodFilter } from "@/components/shared/period-filter";
+import { StatCard, Trend } from "@/components/shared/stat-card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { buildIncomeStatement, buildTreasury, mergeMonthly } from "@/lib/domain/accounting";
+import { EXPENSE_PAYMENT_METHOD_LABELS } from "@/lib/domain/constants";
+import { lastMonths } from "@/lib/domain/dates";
+import { formatDate, formatNumber, formatPercentBps } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { requirePageAuth } from "@/server/auth/guard";
+import { periodFromParams } from "@/server/period";
+import {
+  getExpensesByCategory,
+  getExpensesByMethod,
+  getIncomeBreakdown,
+  getMonthlyEvolution,
+  getPaymentsByMethod,
+} from "@/server/queries/analytics";
+import { getCardsReport } from "@/server/queries/cards";
+
+export const metadata: Metadata = { title: "Comptabilité" };
+
+export default async function AccountingPage({ searchParams }: PageProps<"/comptabilite">) {
+  const { salon } = await requirePageAuth(["accounting.view"]);
+  const sp = await searchParams;
+  const tz = salon.timezone;
+  const currency = salon.currency;
+  const p = periodFromParams(sp, tz, "month");
+  const scope = { salonId: salon.id, tz };
+  const evolution = lastMonths(12, tz);
+
+  const [income, previousIncome, byCategory, prevByCategory, payIn, payOut, monthly, cards] = await Promise.all([
+    getIncomeBreakdown(scope, p.range),
+    getIncomeBreakdown(scope, p.previous),
+    getExpensesByCategory(scope, p.range),
+    getExpensesByCategory(scope, p.previous),
+    getPaymentsByMethod(scope, p.range),
+    getExpensesByMethod(scope, p.range),
+    getMonthlyEvolution(scope, evolution.range),
+    getCardsReport(salon.id, p.range),
+  ]);
+
+  const sumExpenses = (rows: { amount: number }[]) => rows.reduce((a, r) => a + r.amount, 0);
+  const statement = buildIncomeStatement({ ...income, expenses: sumExpenses(byCategory) });
+  const previous = buildIncomeStatement({ ...previousIncome, expenses: sumExpenses(prevByCategory) });
+  const treasury = buildTreasury(
+    payIn,
+    payOut.map((r) => ({ method: r.method, amount: r.amount })),
+  );
+  const months = mergeMonthly(evolution.months, monthly.revenue, monthly.expenses).map((m) => {
+    const date = new Date(`${m.month}-15T12:00:00Z`);
+    return { ...m, label: formatDate(date, "MMM", "UTC"), fullLabel: formatDate(date, "MMMM yyyy", "UTC") };
+  });
+  const yearTotals = months.reduce(
+    (a, m) => ({ revenue: a.revenue + m.revenue, expenses: a.expenses + m.expenses, result: a.result + m.result }),
+    { revenue: 0, expenses: 0, result: 0 },
+  );
+
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <PageHeader
+        kicker="Finances"
+        title="Comptabilité"
+        description="Compte de résultat, trésorerie et évolution du salon."
+        className="mb-0 sm:mb-0"
+      />
+      <PeriodFilter value={p.period} from={p.from} to={p.to} />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Chiffre d'affaires net"
+          value={<Money amount={statement.netRevenue} currency={currency} />}
+          hint={<Trend current={statement.netRevenue} previous={previous.netRevenue} label="vs période précédente" />}
+        />
+        <StatCard
+          label="Dépenses"
+          value={<Money amount={statement.expenses} currency={currency} />}
+          hint={
+            <Trend current={statement.expenses} previous={previous.expenses} invert label="vs période précédente" />
+          }
+        />
+        <StatCard
+          label="Résultat estimé"
+          value={
+            <Money
+              amount={statement.estimatedResult}
+              currency={currency}
+              className={cn(statement.estimatedResult < 0 && "text-destructive")}
+            />
+          }
+          hint={
+            <span className="text-muted-foreground text-sm">
+              {statement.marginBps === null
+                ? "Aucun chiffre d'affaires"
+                : `Marge ${formatPercentBps(statement.marginBps)}`}
+            </span>
+          }
+        />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <Card>
+          <CardHeader>
+            <CardTitle>Compte de résultat</CardTitle>
+            <CardDescription>Ventes non annulées de la période, dépenses saisies à leur date.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col text-[15px]">
+            <Line label="Prestations et forfaits vendus" amount={statement.gross} currency={currency} />
+            <Line label="Remises accordées" amount={-statement.discounts} currency={currency} muted />
+            <Line label="Remboursements" amount={-statement.refunds} currency={currency} muted />
+            <Line label="Chiffre d'affaires net" amount={statement.netRevenue} currency={currency} total />
+            {byCategory.map((c) => (
+              <Line
+                key={c.code}
+                label={c.category}
+                sub={`${formatNumber(c.count)} dépense(s)`}
+                amount={-c.amount}
+                currency={currency}
+                muted
+              />
+            ))}
+            {!byCategory.length && <Line label="Dépenses" amount={0} currency={currency} muted />}
+            <Line label="Résultat après dépenses" amount={statement.operatingResult} currency={currency} total />
+            <Line
+              label="Commissions dues non payées"
+              amount={-statement.pendingCommissions}
+              currency={currency}
+              muted
+            />
+            <Line label="Résultat estimé" amount={statement.estimatedResult} currency={currency} total strong />
+            <p className="text-muted-foreground mt-3 text-sm">
+              Les commissions déjà payées aux coiffeurs figurent dans les dépenses (catégorie Salaires).
+            </p>
+          </CardContent>
+        </Card>
+
+        <div className="flex min-w-0 flex-col gap-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Landmark className="text-faint size-[18px]" /> Trésorerie par moyen de paiement
+              </CardTitle>
+              <CardDescription>Encaissements nets des remboursements, moins les dépenses payées.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {treasury.rows.length ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Moyen</TableHead>
+                      <TableHead className="text-right">Entrées</TableHead>
+                      <TableHead className="text-right">Sorties</TableHead>
+                      <TableHead className="text-right">Solde</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {treasury.rows.map((r) => (
+                      <TableRow key={r.method}>
+                        <TableCell className="font-semibold">{EXPENSE_PAYMENT_METHOD_LABELS[r.method]}</TableCell>
+                        <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.inflow)}</TableCell>
+                        <TableCell className="tabular text-right whitespace-nowrap">
+                          {formatNumber(r.outflow)}
+                        </TableCell>
+                        <TableCell className={cn("tabular text-right font-bold", r.balance < 0 && "text-destructive")}>
+                          {formatNumber(r.balance)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell>Total ({currency})</TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">
+                        {formatNumber(treasury.inflow)}
+                      </TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">
+                        {formatNumber(treasury.outflow)}
+                      </TableCell>
+                      <TableCell className={cn("tabular text-right", treasury.balance < 0 && "text-destructive")}>
+                        {formatNumber(treasury.balance)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              ) : (
+                <p className="text-muted-foreground py-6 text-center text-sm">Aucun mouvement sur la période.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <TicketCheck className="text-faint size-[18px]" /> Forfaits prépayés
+              </CardTitle>
+              <CardDescription>
+                Les forfaits comptent dans le chiffre d&apos;affaires le jour où ils sont payés.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-4 text-[15px]">
+              <div>
+                <div className="kicker-muted">Vendus sur la période</div>
+                <div className="mt-1.5">
+                  <Money amount={cards.sold.revenue} currency={currency} />
+                </div>
+                <div className="text-muted-foreground text-sm">{formatNumber(cards.sold.count)} forfait(s)</div>
+              </div>
+              <div>
+                <div className="kicker-muted">Séances encore dues</div>
+                <div className="mt-1.5">
+                  <Money amount={cards.outstanding.value} currency={currency} />
+                </div>
+                <div className="text-muted-foreground text-sm">
+                  {formatNumber(cards.outstanding.sessions)} séance(s), {formatNumber(cards.outstanding.cards)}{" "}
+                  cliente(s)
+                </div>
+              </div>
+              <p className="text-muted-foreground col-span-2 text-sm">
+                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clientes, pas une recette
+                à venir.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Évolution sur 12 mois</CardTitle>
+          <CardDescription>
+            Sur 12 mois : CA <Money amount={yearTotals.revenue} currency={currency} className="font-bold" />, dépenses{" "}
+            <Money amount={yearTotals.expenses} currency={currency} className="font-bold" />, résultat{" "}
+            <Money amount={yearTotals.result} currency={currency} className="font-bold" />.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          <IncomeExpenseChart data={months} currency={currency} />
+          <details className="group">
+            <summary className="text-muted-foreground cursor-pointer text-sm font-semibold">Voir le tableau</summary>
+            <Table className="mt-3">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Mois</TableHead>
+                  <TableHead className="text-right">CA</TableHead>
+                  <TableHead className="text-right">Dépenses</TableHead>
+                  <TableHead className="text-right">Résultat</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...months].reverse().map((m) => (
+                  <TableRow key={m.month}>
+                    <TableCell className="font-semibold capitalize">{m.fullLabel}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(m.revenue)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(m.expenses)}</TableCell>
+                    <TableCell className={cn("tabular text-right font-bold", m.result < 0 && "text-destructive")}>
+                      {formatNumber(m.result)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </details>
+        </CardContent>
+      </Card>
+
+      <div className="rounded-asym border-border bg-muted/60 text-muted-foreground flex gap-3 border p-4 text-sm">
+        <Info className="mt-0.5 size-4 shrink-0" />
+        <p>
+          Comptabilité de gestion interne, calculée automatiquement à partir des ventes et des dépenses. Elle ne
+          remplace pas une comptabilité certifiée ni les déclarations fiscales. Les exports détaillés sont dans{" "}
+          <Link href="/rapports" className="text-foreground font-semibold underline underline-offset-2">
+            Rapports
+          </Link>
+          .
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Line({
+  label,
+  sub,
+  amount,
+  currency,
+  muted,
+  total,
+  strong,
+}: {
+  label: string;
+  sub?: string;
+  amount: number;
+  currency: string;
+  muted?: boolean;
+  total?: boolean;
+  strong?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-baseline justify-between gap-3 py-2",
+        total && "border-border border-t font-bold",
+        strong && "text-lg",
+        muted && "text-muted-foreground pl-3",
+      )}
+    >
+      <span className="min-w-0">
+        {label}
+        {sub && <span className="ml-2 text-xs">{sub}</span>}
+      </span>
+      <Money
+        amount={amount}
+        currency={currency}
+        className={cn(muted ? "font-semibold" : "font-extrabold", total && amount < 0 && "text-destructive")}
+      />
+    </div>
+  );
+}

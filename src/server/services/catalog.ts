@@ -1,0 +1,194 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { percentToBps } from "@/lib/domain/money";
+import { customers, employees, serviceCategories, services } from "@/server/db/schema";
+import { customerSchema } from "@/lib/validators/customers";
+import { employeeSchema } from "@/lib/validators/employees";
+import { categorySchema, serviceSchema } from "@/lib/validators/services";
+import { audit } from "./audit";
+import { DomainError, type ServiceContext } from "./context";
+
+/* ───────────── Clientes ───────────── */
+
+export async function saveCustomer(ctx: ServiceContext, raw: z.input<typeof customerSchema>, id?: string) {
+  const input = customerSchema.parse(raw);
+  if (input.phone) {
+    const [dup] = await ctx.db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(and(eq(customers.salonId, ctx.salonId), eq(customers.phone, input.phone), isNull(customers.deletedAt)));
+    if (dup && dup.id !== id) throw new DomainError("Une cliente avec ce numéro existe déjà.");
+  }
+  if (id) {
+    const [row] = await ctx.db
+      .update(customers)
+      .set(input)
+      .where(and(eq(customers.id, id), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)))
+      .returning();
+    if (!row) throw new DomainError("Cliente introuvable.");
+    await audit(ctx, "customer.update", "customer", id);
+    return row;
+  }
+  const [row] = await ctx.db
+    .insert(customers)
+    .values({ ...input, salonId: ctx.salonId })
+    .returning();
+  await audit(ctx, "customer.create", "customer", row.id);
+  return row;
+}
+
+/** Suppression logique : l'historique des ventes est conservé. */
+export async function deleteCustomer(ctx: ServiceContext, id: string) {
+  const [row] = await ctx.db
+    .update(customers)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(customers.id, id), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)))
+    .returning({ id: customers.id });
+  if (!row) throw new DomainError("Cliente introuvable.");
+  await audit(ctx, "customer.delete", "customer", id);
+}
+
+/* ───────────── Employés ───────────── */
+
+export async function saveEmployee(
+  ctx: ServiceContext,
+  raw: z.input<typeof employeeSchema>,
+  id: string | undefined,
+  canEditCompensation: boolean,
+) {
+  const input = employeeSchema.parse(raw);
+  const base = {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    phone: input.phone,
+    jobTitle: input.jobTitle,
+    status: input.status,
+    hireDate: input.hireDate,
+    color: input.color,
+  };
+  const compensation = {
+    compensationType: input.compensationType,
+    fixedSalary: input.compensationType === "COMMISSION" ? 0 : input.fixedSalary,
+    commissionRate: input.compensationType === "FIXED" ? 0 : percentToBps(input.commissionPercent),
+  };
+  if (id) {
+    const [before] = await ctx.db
+      .select()
+      .from(employees)
+      .where(and(eq(employees.id, id), eq(employees.salonId, ctx.salonId), isNull(employees.deletedAt)));
+    if (!before) throw new DomainError("Employé introuvable.");
+    const [row] = await ctx.db
+      .update(employees)
+      .set(canEditCompensation ? { ...base, ...compensation } : base)
+      .where(eq(employees.id, id))
+      .returning();
+    await audit(
+      ctx,
+      "employee.update",
+      "employee",
+      id,
+      canEditCompensation ? { before: pickComp(before), after: compensation } : undefined,
+    );
+    return row;
+  }
+  const [row] = await ctx.db
+    .insert(employees)
+    .values({
+      ...base,
+      ...(canEditCompensation
+        ? compensation
+        : { compensationType: "FIXED" as const, fixedSalary: 0, commissionRate: 0 }),
+      salonId: ctx.salonId,
+    })
+    .returning();
+  await audit(ctx, "employee.create", "employee", row.id);
+  return row;
+}
+
+function pickComp(e: { compensationType: string; fixedSalary: number; commissionRate: number }) {
+  return { compensationType: e.compensationType, fixedSalary: e.fixedSalary, commissionRate: e.commissionRate };
+}
+
+/* ───────────── Prestations ───────────── */
+
+export async function saveService(ctx: ServiceContext, raw: z.input<typeof serviceSchema>, id?: string) {
+  const input = serviceSchema.parse(raw);
+  if (input.categoryId) {
+    const [cat] = await ctx.db
+      .select({ id: serviceCategories.id })
+      .from(serviceCategories)
+      .where(and(eq(serviceCategories.id, input.categoryId), eq(serviceCategories.salonId, ctx.salonId)));
+    if (!cat) throw new DomainError("Catégorie introuvable.");
+  }
+  const values = {
+    name: input.name,
+    categoryId: input.categoryId,
+    price: input.price,
+    durationMinutes: input.durationMinutes,
+    commissionRate: input.commissionPercent === null ? null : percentToBps(input.commissionPercent),
+    description: input.description,
+    isActive: input.isActive,
+  };
+  if (id) {
+    const [before] = await ctx.db
+      .select()
+      .from(services)
+      .where(and(eq(services.id, id), eq(services.salonId, ctx.salonId), isNull(services.deletedAt)));
+    if (!before) throw new DomainError("Prestation introuvable.");
+    // Les ventes passées gardent leur prix : il est figé dans chaque ligne de vente.
+    const [row] = await ctx.db.update(services).set(values).where(eq(services.id, id)).returning();
+    if (before.price !== values.price) {
+      await audit(ctx, "service.price_change", "service", id, { name: row.name, from: before.price, to: values.price });
+    } else {
+      await audit(ctx, "service.update", "service", id, { name: row.name });
+    }
+    return row;
+  }
+  const [row] = await ctx.db
+    .insert(services)
+    .values({ ...values, salonId: ctx.salonId })
+    .returning();
+  await audit(ctx, "service.create", "service", row.id, { name: row.name, price: row.price });
+  return row;
+}
+
+export async function archiveService(ctx: ServiceContext, id: string) {
+  const [row] = await ctx.db
+    .update(services)
+    .set({ deletedAt: new Date(), isActive: false })
+    .where(and(eq(services.id, id), eq(services.salonId, ctx.salonId)))
+    .returning();
+  if (!row) throw new DomainError("Prestation introuvable.");
+  await audit(ctx, "service.update", "service", id, { name: row.name, archived: true });
+}
+
+export async function saveCategory(ctx: ServiceContext, raw: z.input<typeof categorySchema>, id?: string) {
+  const input = categorySchema.parse(raw);
+  if (id) {
+    const [row] = await ctx.db
+      .update(serviceCategories)
+      .set(input)
+      .where(and(eq(serviceCategories.id, id), eq(serviceCategories.salonId, ctx.salonId)))
+      .returning();
+    if (!row) throw new DomainError("Catégorie introuvable.");
+    return row;
+  }
+  const [row] = await ctx.db
+    .insert(serviceCategories)
+    .values({ ...input, salonId: ctx.salonId })
+    .returning();
+  return row;
+}
+
+export async function deleteCategory(ctx: ServiceContext, id: string) {
+  const [used] = await ctx.db
+    .select({ id: services.id })
+    .from(services)
+    .where(and(eq(services.categoryId, id), isNull(services.deletedAt)))
+    .limit(1);
+  if (used)
+    throw new DomainError("Cette catégorie contient des prestations : déplacez-les ou désactivez la catégorie.");
+  await ctx.db
+    .delete(serviceCategories)
+    .where(and(eq(serviceCategories.id, id), eq(serviceCategories.salonId, ctx.salonId)));
+}

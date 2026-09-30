@@ -1,0 +1,113 @@
+import { PAYMENT_METHOD_LABELS, SALE_STATUS_LABELS, type PaymentMethod, type SaleStatus } from "@/lib/domain/constants";
+import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
+
+/**
+ * Modèle de ticket indépendant du support : le même contenu sert au rendu HTML
+ * (impression navigateur, Wi-Fi / USB / AirPrint) et à l'encodage ESC/POS (Bluetooth).
+ */
+export const RECEIPT_WIDTHS = [58, 80] as const;
+export type ReceiptWidth = (typeof RECEIPT_WIDTHS)[number];
+
+/** Nombre de caractères par ligne en police standard (police A, 12×24). */
+export const RECEIPT_COLUMNS: Record<ReceiptWidth, number> = { 58: 32, 80: 48 };
+
+export type ReceiptLine =
+  | { kind: "text"; text: string; align?: "left" | "center"; bold?: boolean; large?: boolean; small?: boolean }
+  | { kind: "row"; left: string; right: string; bold?: boolean; large?: boolean }
+  | { kind: "rule" };
+
+export type Receipt = { width: ReceiptWidth; logoUrl: string | null; lines: ReceiptLine[] };
+
+export type ReceiptInput = {
+  width: number | undefined;
+  salon: {
+    name: string;
+    address: string | null;
+    phone: string | null;
+    currency: string;
+    timezone: string;
+    footer: string;
+    logoFileId: string | null;
+  };
+  sale: {
+    number: number;
+    createdAt: Date;
+    status: SaleStatus;
+    cashierName: string;
+    customerName: string | null;
+    subtotal: number;
+    discountAmount: number;
+    total: number;
+    items: Array<{
+      name: string;
+      quantity: number;
+      lineSubtotal: number;
+      employeeName: string | null;
+      customerCardId?: string | null;
+    }>;
+    payments: Array<{
+      kind: "PAYMENT" | "REFUND";
+      method: PaymentMethod;
+      amount: number;
+      amountReceived: number | null;
+      changeGiven: number;
+      reference: string | null;
+    }>;
+  };
+};
+
+export function normalizeReceiptWidth(width: number | undefined): ReceiptWidth {
+  return width === 58 ? 58 : 80;
+}
+
+export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
+  const lines: ReceiptLine[] = [];
+  const text = (t: string, o: Omit<Extract<ReceiptLine, { kind: "text" }>, "kind" | "text"> = {}) =>
+    lines.push({ kind: "text", text: t, ...o });
+  const row = (left: string, right: string, o: { bold?: boolean; large?: boolean } = {}) =>
+    lines.push({ kind: "row", left, right, ...o });
+  const rule = () => lines.push({ kind: "rule" });
+
+  text(salon.name, { align: "center", bold: true, large: true });
+  if (salon.address) text(salon.address, { align: "center" });
+  if (salon.phone) text(`Tél. ${salon.phone}`, { align: "center" });
+  rule();
+  row("Reçu", formatSaleNumber(sale.number));
+  row("Date", formatDate(sale.createdAt, "dd/MM/yyyy HH:mm", salon.timezone));
+  row("Caisse", sale.cashierName);
+  if (sale.customerName) row("Cliente", sale.customerName);
+  if (sale.status !== "COMPLETED")
+    text(`*** ${SALE_STATUS_LABELS[sale.status].toUpperCase()} ***`, { align: "center", bold: true });
+  rule();
+  for (const i of sale.items) {
+    row(
+      `${i.quantity > 1 ? `${i.quantity} x ` : ""}${i.name}`,
+      i.customerCardId ? "Carte" : formatNumber(i.lineSubtotal),
+    );
+    if (i.employeeName) text(`  par ${i.employeeName}`, { small: true });
+  }
+  rule();
+  row("Sous-total", formatNumber(sale.subtotal));
+  if (sale.discountAmount > 0) row("Réduction", `-${formatNumber(sale.discountAmount)}`);
+  row("TOTAL", `${formatNumber(sale.total)} ${salon.currency}`, { bold: true, large: true });
+  for (const p of sale.payments.filter((x) => x.kind === "PAYMENT")) {
+    row(PAYMENT_METHOD_LABELS[p.method], formatNumber(p.amount));
+    if (p.amountReceived !== null && p.changeGiven > 0) {
+      row("  Reçu", formatNumber(p.amountReceived));
+      row("  Rendu", formatNumber(p.changeGiven));
+    }
+    if (p.reference) text(`  Réf. ${p.reference}`, { small: true });
+  }
+  for (const p of sale.payments.filter((x) => x.kind === "REFUND")) {
+    row(`Remboursé (${PAYMENT_METHOD_LABELS[p.method]})`, formatNumber(p.amount));
+  }
+  if (salon.footer) {
+    rule();
+    text(salon.footer, { align: "center" });
+  }
+  return {
+    width: normalizeReceiptWidth(width),
+    logoUrl: salon.logoFileId ? `/api/files/${salon.logoFileId}` : null,
+    lines,
+  };
+}
