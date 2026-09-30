@@ -22,7 +22,7 @@ export async function createExpenseAction(form: FormData) {
         date: String(form.get("date") ?? ""),
         description: (form.get("description") as string) || null,
         paymentMethod: String(form.get("paymentMethod")) as "CASH",
-        // Une caissière ne paie des dépenses que depuis la caisse.
+        // Un caissier ne paie des dépenses que depuis la caisse.
         paidFromRegister: can(ctx.role, "expenses.view") ? form.get("paidFromRegister") === "true" : true,
       },
       attachment,

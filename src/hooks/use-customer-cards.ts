@@ -10,7 +10,7 @@ export type UsableCardDto = {
   expiresAt: string | null;
 };
 
-/** Cartes d'abonnement utilisables de la cliente sélectionnée en caisse. */
+/** Cartes d'abonnement utilisables du client sélectionné en caisse. */
 export function useCustomerCards(customerId: string | null | undefined) {
   return useQuery({
     queryKey: ["customers", customerId, "cards"],

@@ -163,7 +163,7 @@ export const employees = pgTable(
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull().default(""),
     phone: text("phone"),
-    jobTitle: text("job_title").notNull().default("Coiffeuse"),
+    jobTitle: text("job_title").notNull().default("Coiffeur"),
     status: employeeStatus("status").notNull().default("ACTIVE"),
     hireDate: date("hire_date"),
     compensationType: compensationType("compensation_type").notNull().default("COMMISSION"),
@@ -268,7 +268,7 @@ export const cardPlans = pgTable(
   (t) => [index("card_plans_salon_idx").on(t.salonId)],
 );
 
-/** Carte détenue par une cliente (conditions figées au moment de l'achat). */
+/** Carte détenue par un client (conditions figées au moment de l'achat). */
 export const customerCards = pgTable(
   "customer_cards",
   {
@@ -441,7 +441,7 @@ export const payments = pgTable(
     method: paymentMethod("method").notNull(),
     /** Montant affecté à la vente (négatif pour un remboursement). */
     amount: integer("amount").notNull(),
-    /** Espèces : montant remis par la cliente et monnaie rendue. */
+    /** Espèces : montant remis par le client et monnaie rendue. */
     amountReceived: integer("amount_received"),
     changeGiven: integer("change_given").notNull().default(0),
     reference: text("reference"),

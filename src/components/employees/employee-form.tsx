@@ -32,7 +32,7 @@ export function EmployeeForm({
       firstName: "",
       lastName: "",
       phone: "",
-      jobTitle: "Coiffeuse",
+      jobTitle: "Coiffeur",
       status: "ACTIVE",
       hireDate: "",
       color: EMPLOYEE_COLORS[0],

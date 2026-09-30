@@ -34,7 +34,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
       </Button>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="kicker mb-2">Fiche cliente</div>
+          <div className="kicker mb-2">Fiche client</div>
           <h1 className="text-[28px] font-bold tracking-[-0.02em] sm:text-3xl">{fullName(c)}</h1>
           <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]">
             {c.phone && (
@@ -46,7 +46,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
               </a>
             )}
             {c.birthDate && <span>Née le {formatDate(c.birthDate, "d MMMM")}</span>}
-            <span>Cliente depuis {formatDate(stats.firstVisit ?? c.createdAt, "MMMM yyyy", tz)}</span>
+            <span>Client depuis {formatDate(stats.firstVisit ?? c.createdAt, "MMMM yyyy", tz)}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

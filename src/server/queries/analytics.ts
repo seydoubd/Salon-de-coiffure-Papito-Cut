@@ -133,7 +133,7 @@ export async function getRevenueByCategory({ salonId, db: x = db }: Scope, range
     .orderBy(desc(sql`sum(${saleItems.lineTotal} - ${saleItems.refundedAmount})`));
 }
 
-/** CA, prestations, clientes et commissions par coiffeur. */
+/** CA, prestations, clients et commissions par coiffeur. */
 export async function getEmployeePerformance({ salonId, db: x = db }: Scope, range: DateRange) {
   const perf = await x
     .select({
@@ -241,7 +241,7 @@ export async function getExpensesByMethod({ salonId, tz, db: x = db }: Scope, ra
     .groupBy(expenses.paymentMethod);
 }
 
-/** Clientes nouvelles (première visite dans la période) vs récurrentes. */
+/** Clients nouveaux (première visite dans la période) vs récurrents. */
 export async function getCustomerStats({ salonId, db: x = db }: Scope, range: DateRange) {
   const firstVisits = x
     .select({

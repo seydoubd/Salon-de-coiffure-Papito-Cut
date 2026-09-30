@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DrawerBar } from "@/components/pos/drawer-bar";
 import { OpenRegister } from "@/components/pos/open-register";
 import { PosTerminal, type PosInitial } from "@/components/pos/pos-terminal";
 import { serviceLine } from "@/components/pos/use-cart";
@@ -7,21 +8,22 @@ import { requirePageAuth } from "@/server/auth/guard";
 import { param } from "@/server/period";
 import { getCurrentCash } from "@/server/queries/analytics";
 import { listCardPlans } from "@/server/queries/cards";
-import { getAppointment, getCustomerBrief, getPosCatalog } from "@/server/queries/records";
+import { getAppointment, getCustomerBrief, getPosCatalog, getSalonProfile } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Caisse" };
 
 export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
-  const { salon } = await requirePageAuth(["pos.use"]);
+  const { user, salon } = await requirePageAuth(["pos.use"]);
   const sp = await searchParams;
-  const [cash, catalog, plans] = await Promise.all([
+  const [cash, catalog, plans, profile] = await Promise.all([
     getCurrentCash({ salonId: salon.id, tz: salon.timezone }),
     getPosCatalog(salon.id),
     listCardPlans(salon.id, true),
+    getSalonProfile(salon.id),
   ]);
   if (!cash) return <OpenRegister currency={salon.currency} suggested={50000} />;
 
-  // Encaissement d'un rendez-vous : cliente, prestation et coiffeur pré-remplis.
+  // Encaissement d'un rendez-vous : client, prestation et coiffeur pré-remplis.
   let initial: PosInitial = null;
   const rdv = param(sp, "rdv");
   if (rdv && /^[0-9a-f-]{36}$/.test(rdv)) {
@@ -44,7 +46,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
     }
   }
 
-  // Encaissement depuis une fiche cliente : cliente pré-sélectionnée.
+  // Encaissement depuis une fiche client : client présélectionné.
   const client = param(sp, "client");
   if (!initial && client && /^[0-9a-f-]{36}$/.test(client)) {
     const customer = await getCustomerBrief(salon.id, client);
@@ -67,7 +69,14 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
       employees={catalog.employees}
       currency={salon.currency}
       tz={salon.timezone}
-      cashLabel={`depuis ${formatDate(cash.openedAt, "HH:mm", salon.timezone)}`}
+      drawer={
+        <DrawerBar
+          expected={cash.expected}
+          openedAtLabel={formatDate(cash.openedAt, "HH:mm", salon.timezone)}
+          currency={salon.currency}
+          noteRequired={profile?.settings.varianceNoteRequiredFor.includes(user.role) ?? false}
+        />
+      }
       initial={initial}
     />
   );

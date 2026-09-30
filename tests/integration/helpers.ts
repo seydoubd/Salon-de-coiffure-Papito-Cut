@@ -83,13 +83,13 @@ export async function createFixture() {
     .values({ salonId: salon.id, firstName: "Aïssatou", lastName: "Ndiaye", phone: "77 123 45 67" })
     .returning();
   const cashier = await createUser(ownerCtx, {
-    fullName: "Caissière",
+    fullName: "Caissier",
     email: `cashier-${Date.now()}@test.local`,
     role: "CASHIER",
     employeeId: null,
     password: "motdepasse",
   });
-  const cashierCtx = ctxFor(cashier.id, "Caissière", "CASHIER");
+  const cashierCtx = ctxFor(cashier.id, "Caissier", "CASHIER");
   const cats = await db
     .select()
     .from(expenseCategories)

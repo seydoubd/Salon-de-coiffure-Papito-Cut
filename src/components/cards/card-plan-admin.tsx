@@ -68,7 +68,7 @@ export function CardPlanAdmin({
         <div>
           <h2 className="kicker">Forfaits prépayés</h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            La cliente paie le forfait une fois en caisse ; sa carte (gratuite) est créditée des séances, utilisées au
+            Le client paie le forfait une fois en caisse ; sa carte (gratuite) est créditée des séances, utilisées au
             fil des visites.
           </p>
         </div>

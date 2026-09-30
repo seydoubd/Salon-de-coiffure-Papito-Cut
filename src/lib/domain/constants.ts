@@ -5,12 +5,14 @@ export type Role = (typeof ROLES)[number];
 export const ROLE_LABELS: Record<Role, string> = {
   OWNER: "Propriétaire",
   MANAGER: "Manager",
-  CASHIER: "Caissier·ère",
+  CASHIER: "Caissier",
   STYLIST: "Coiffeur·se",
 };
 
 export const PAYMENT_METHODS = ["CASH", "WAVE", "ORANGE_MONEY", "CARD"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** Choix fait dans le panier avant l'encaissement ("MIXED" = plusieurs moyens). */
+export type CheckoutMethod = PaymentMethod | "MIXED";
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: "Espèces",
   WAVE: "Wave",

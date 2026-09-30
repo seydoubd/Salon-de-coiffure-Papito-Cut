@@ -1,13 +1,14 @@
 "use client";
-import { BookOpenCheck, Search, ShoppingCart, Ticket, X } from "lucide-react";
+import { Search, ShoppingCart, Ticket, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { formatDuration, formatNumber } from "@/lib/format";
+import type { CheckoutMethod } from "@/lib/domain/constants";
 import { cn } from "@/lib/utils";
 import { CartPanel } from "./cart-panel";
 import { PaymentDialog } from "./payment-dialog";
@@ -31,7 +32,7 @@ export function PosTerminal({
   employees,
   currency,
   tz,
-  cashLabel,
+  drawer,
   initial,
 }: {
   categories: { id: string; name: string }[];
@@ -40,7 +41,8 @@ export function PosTerminal({
   employees: PosEmployee[];
   currency: string;
   tz: string;
-  cashLabel: string;
+  /** Barre du tiroir-caisse (espèces, entrées/sorties, fermeture). */
+  drawer: ReactNode;
   initial: PosInitial;
 }) {
   const router = useRouter();
@@ -50,6 +52,7 @@ export function PosTerminal({
   const [query, setQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState<CheckoutMethod>("CASH");
   const [pressed, setPressed] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const completedRef = useRef(false);
@@ -105,26 +108,30 @@ export function PosTerminal({
     if (!v && completedRef.current) {
       completedRef.current = false;
       dispatch({ type: "reset" });
+      setPayMethod("CASH");
       if (initial?.appointmentId) router.replace("/caisse");
     }
   }
-  const panel = <CartPanel cart={cart} employees={employees} currency={currency} tz={tz} onCheckout={checkout} />;
+  const panel = (
+    <CartPanel
+      cart={cart}
+      employees={employees}
+      currency={currency}
+      tz={tz}
+      method={payMethod}
+      onMethodChange={setPayMethod}
+      onCheckout={checkout}
+    />
+  );
 
   return (
     <div className="grid h-[calc(100dvh-3.5rem)] grid-cols-1 md:grid-cols-[minmax(0,1fr)_360px] lg:h-dvh xl:grid-cols-[minmax(0,1fr)_420px]">
       {/* Catalogue */}
       <section className="flex min-h-0 flex-col">
         <div className="border-border bg-background flex flex-col gap-3 border-b px-4 pt-4 pb-3 sm:px-6 lg:pt-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="kicker">Caisse ouverte · {cashLabel}</div>
-              <h1 className="text-2xl font-bold tracking-[-0.02em]">Nouvelle vente</h1>
-            </div>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/caisse/journal">
-                <BookOpenCheck /> <span className="hidden sm:inline">Caisse physique</span>
-              </Link>
-            </Button>
+          <div className="flex flex-col gap-2">
+            <h1 className="shrink-0 text-2xl font-bold tracking-[-0.02em] whitespace-nowrap">Nouvelle vente</h1>
+            {drawer}
           </div>
           <div className="relative">
             <Search className="text-muted-foreground absolute top-1/2 left-3.5 size-5 -translate-y-1/2" />
@@ -291,6 +298,7 @@ export function PosTerminal({
 
       <PaymentDialog
         open={payOpen}
+        initialMethod={payMethod}
         onOpenChange={onPaymentDialogChange}
         cart={cart}
         employees={employees}

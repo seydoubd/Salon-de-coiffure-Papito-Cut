@@ -20,7 +20,7 @@ const DESCRIPTIONS: Record<ReportKind, string> = {
   prestations: "Quantités et chiffre d'affaires par prestation.",
   coiffeurs: "CA généré et commissions par coiffeur.",
   paiements: "Montants encaissés par moyen de paiement.",
-  clients: "Nouvelles clientes, fidélité et meilleures clientes.",
+  clients: "Nouveaux clients, fidélité et meilleurs clients.",
   depenses: "Détail des dépenses de la période.",
   forfaits: "Forfaits vendus, séances utilisées et séances dues.",
 };

@@ -18,7 +18,7 @@ import { formatDate, formatPhone, fullName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PosCustomer } from "./use-cart";
 
-/** Bloc « Cliente » de la caisse : rechercher, créer rapidement ou continuer sans cliente. */
+/** Bloc « Client » de la caisse : rechercher, créer rapidement ou continuer sans client. */
 export function CustomerPicker({
   customer,
   onChange,
@@ -56,7 +56,7 @@ export function CustomerPicker({
               {customer.lastVisitAt && <> · Dernière visite : {formatDate(customer.lastVisitAt, "d MMMM", tz)}</>}
             </div>
           </button>
-          <Button variant="ghost" size="icon-sm" onClick={() => onChange(null)} aria-label="Retirer la cliente">
+          <Button variant="ghost" size="icon-sm" onClick={() => onChange(null)} aria-label="Retirer le client">
             <X />
           </Button>
         </div>
@@ -66,7 +66,7 @@ export function CustomerPicker({
           className="rounded-asym-sm border-input bg-card text-muted-foreground hover:border-brand hover:text-foreground flex h-14 w-full items-center gap-3 border border-dashed px-4 text-left text-[15px] font-semibold transition"
         >
           <Search className="size-5" />
-          Rechercher une cliente
+          Rechercher un client
           {optional && <span className="ml-auto text-xs font-medium italic">facultatif</span>}
         </button>
       )}
@@ -80,7 +80,7 @@ export function CustomerPicker({
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{creating ? "Nouvelle cliente" : "Choisir une cliente"}</DialogTitle>
+            <DialogTitle>{creating ? "Nouveau client" : "Choisir un client"}</DialogTitle>
             <DialogDescription>
               {creating ? "Seul le prénom est obligatoire." : "Recherchez par nom ou numéro de téléphone."}
             </DialogDescription>
@@ -107,10 +107,10 @@ export function CustomerPicker({
                 </div>
                 <div className="flex gap-2">
                   <Button variant="brand" className="flex-1" onClick={() => setCreating(true)}>
-                    <UserPlus /> Nouvelle cliente
+                    <UserPlus /> Nouveau client
                   </Button>
                   <Button variant="outline" className="flex-1" onClick={() => select(null)}>
-                    Sans cliente
+                    Sans client
                   </Button>
                 </div>
                 <div className="min-h-40">
@@ -149,7 +149,7 @@ export function CustomerPicker({
                     </ul>
                   ) : (
                     <p className="text-muted-foreground py-6 text-center text-sm">
-                      {query ? "Aucune cliente trouvée." : "Aucune cliente enregistrée."}
+                      {query ? "Aucun client trouvé." : "Aucun client enregistré."}
                     </p>
                   )}
                 </div>

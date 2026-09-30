@@ -32,7 +32,7 @@ export type UserRow = {
 const ROLE_HINTS: Record<Role, string> = {
   OWNER: "Accès complet, y compris salaires et paramètres.",
   MANAGER: "Gestion quotidienne, rapports et équipe, sans les salaires.",
-  CASHIER: "Caisse, clientes, rendez-vous et dépenses de caisse.",
+  CASHIER: "Caisse, clients, rendez-vous et dépenses de caisse.",
   STYLIST: "Ses rendez-vous et ses performances. Doit être lié à une fiche coiffeur.",
 };
 

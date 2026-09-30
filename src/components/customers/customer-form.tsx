@@ -20,7 +20,7 @@ export type SavedCustomer = {
   lastVisitAt: Date | null;
 };
 
-/** Formulaire cliente : version rapide (caisse) ou complète (fiche). */
+/** Formulaire client : version rapide (caisse) ou complète (fiche). */
 export function CustomerForm({
   customerId,
   defaultValues,
@@ -60,7 +60,7 @@ export function CustomerForm({
           form.setError(k as keyof Values, { message: msg });
         return;
       }
-      toast.success(customerId ? "Fiche cliente mise à jour" : "Cliente créée");
+      toast.success(customerId ? "Fiche client mise à jour" : "Client créé");
       onSaved?.(res.data);
     });
   });

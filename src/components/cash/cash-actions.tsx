@@ -19,7 +19,16 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cashMovementAction, closeRegisterAction } from "@/server/actions/cash";
 
-export function CashMovementButton({ type, currency }: { type: "IN" | "OUT"; currency: string }) {
+export function CashMovementButton({
+  type,
+  currency,
+  compact = false,
+}: {
+  type: "IN" | "OUT";
+  currency: string;
+  /** Version courte pour la barre du tiroir en caisse. */
+  compact?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(0);
   const [description, setDescription] = useState("");
@@ -29,13 +38,23 @@ export function CashMovementButton({ type, currency }: { type: "IN" | "OUT"; cur
     <>
       <Button
         variant="outline"
+        size={compact ? "sm" : "default"}
         onClick={() => {
           setAmount(0);
           setDescription("");
           setOpen(true);
         }}
+        aria-label={type === "IN" ? "Entrée d'argent" : "Sortie d'argent"}
+        data-testid={`cash-${type.toLowerCase()}`}
       >
-        <Icon /> {type === "IN" ? "Entrée d'argent" : "Sortie d'argent"}
+        <Icon />
+        {compact ? (
+          <span className="hidden sm:inline">{type === "IN" ? "Entrée" : "Sortie"}</span>
+        ) : type === "IN" ? (
+          "Entrée d'argent"
+        ) : (
+          "Sortie d'argent"
+        )}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -88,10 +107,12 @@ export function CloseRegisterButton({
   expected,
   currency,
   noteRequired,
+  compact = false,
 }: {
   expected: number;
   currency: string;
   noteRequired: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [counted, setCounted] = useState(0);
@@ -104,16 +125,17 @@ export function CloseRegisterButton({
     <>
       <Button
         variant="default"
-        size="lg"
+        size={compact ? "sm" : "lg"}
         onClick={() => {
           setCounted(0);
           setTouched(false);
           setNote("");
           setOpen(true);
         }}
+        aria-label="Fermer la caisse"
         data-testid="close-register"
       >
-        <LockKeyhole /> Fermer la caisse
+        <LockKeyhole /> {compact ? <span className="hidden sm:inline">Fermer</span> : "Fermer la caisse"}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">

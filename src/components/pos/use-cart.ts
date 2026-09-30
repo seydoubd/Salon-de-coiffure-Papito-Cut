@@ -161,7 +161,7 @@ function reducer(state: State, action: Action): State {
         lastAddedKey: null,
       };
     case "customer":
-      // Les cartes appartiennent à la cliente : changer de cliente retire leur utilisation.
+      // Les cartes appartiennent au client : changer de client retire leur utilisation.
       return {
         ...state,
         customer: action.customer,

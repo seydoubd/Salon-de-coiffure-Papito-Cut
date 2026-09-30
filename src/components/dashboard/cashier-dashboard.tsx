@@ -52,7 +52,7 @@ export async function CashierDashboard({ auth }: { auth: AuthContext }) {
             <>
               <p className="mt-3 text-lg font-bold">Caisse fermée</p>
               <Button asChild size="sm" className="mt-3">
-                <Link href="/caisse/journal">Ouvrir la caisse</Link>
+                <Link href="/caisse">Ouvrir la caisse</Link>
               </Button>
             </>
           )}

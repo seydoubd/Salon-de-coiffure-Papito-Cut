@@ -1,0 +1,1 @@
+ALTER TABLE "employees" ALTER COLUMN "job_title" SET DEFAULT 'Coiffeur';

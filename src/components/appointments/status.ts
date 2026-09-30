@@ -28,7 +28,7 @@ export const OWN_STATUSES: AppointmentStatus[] = ["CONFIRMED", "ARRIVED", "COMPL
 export const STATUS_ACTION_LABELS: Record<AppointmentStatus, string> = {
   SCHEDULED: "Remettre au planning",
   CONFIRMED: "Confirmer",
-  ARRIVED: "Cliente arrivée",
+  ARRIVED: "Client arrivé",
   COMPLETED: "Terminer",
   CANCELLED: "Annuler le RDV",
   NO_SHOW: "Absente",

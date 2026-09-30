@@ -10,7 +10,7 @@ export type CustomerHit = {
   lastVisitAt: string | null;
 };
 
-/** Recherche de clientes (nom ou téléphone), mise en cache par TanStack Query. */
+/** Recherche de clients (nom ou téléphone), mise en cache par TanStack Query. */
 export function useCustomerSearch(query: string, enabled = true) {
   const q = useDeferredValue(query.trim());
   return useQuery({

@@ -31,7 +31,7 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
   prestations: "Prestations",
   coiffeurs: "Coiffeurs",
   paiements: "Paiements",
-  clients: "Clientes",
+  clients: "Clients",
   depenses: "Dépenses",
   forfaits: "Forfaits prépayés",
 };

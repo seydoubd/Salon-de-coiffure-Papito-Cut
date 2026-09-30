@@ -110,7 +110,7 @@ export default async function EmployeePage({ params, searchParams }: PageProps<"
         <StatCard label="Chiffre d'affaires" value={<Money amount={stats.revenue} currency={currency} />} />
         <StatCard label="Prestations" value={<span className="font-extrabold">{formatNumber(stats.services)}</span>} />
         <StatCard
-          label="Clientes servies"
+          label="Clients servis"
           value={<span className="font-extrabold">{formatNumber(stats.customers)}</span>}
         />
         <StatCard

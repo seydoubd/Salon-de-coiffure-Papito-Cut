@@ -3,7 +3,7 @@ import type { PaymentMethod } from "./constants";
 export type PaymentInput = {
   method: PaymentMethod;
   amount: number;
-  /** Espèces uniquement : montant remis par la cliente. */
+  /** Espèces uniquement : montant remis par le client. */
   amountReceived?: number | null;
   reference?: string | null;
 };

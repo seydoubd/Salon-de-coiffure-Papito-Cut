@@ -81,7 +81,7 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/coiffe
                     <div className="font-bold">{formatNumber(r.services)}</div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground text-xs">Clientes</div>
+                    <div className="text-muted-foreground text-xs">Clients</div>
                     <div className="font-bold">{formatNumber(r.customers)}</div>
                   </div>
                   <div>

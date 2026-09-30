@@ -31,7 +31,7 @@ export async function saveAppointment(ctx: ServiceContext, raw: z.input<typeof a
       .from(employees)
       .where(and(eq(employees.id, input.employeeId), eq(employees.salonId, ctx.salonId))),
   ]);
-  if (!customer) throw new DomainError("Cliente introuvable.");
+  if (!customer) throw new DomainError("Client introuvable.");
   if (!service) throw new DomainError("Prestation introuvable.");
   if (!employee) throw new DomainError("Coiffeur introuvable.");
 

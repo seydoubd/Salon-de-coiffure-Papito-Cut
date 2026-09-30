@@ -9,7 +9,7 @@ import { formatPhone } from "@/lib/format";
 import type { NavItem } from "@/lib/navigation";
 import { NAV_ICONS } from "./app-shell";
 
-/** Recherche globale (Ctrl/Cmd + K) : pages et clientes. */
+/** Recherche globale (Ctrl/Cmd + K) : pages et clients. */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -41,7 +41,7 @@ export function CommandPalette({
             <Command.Input
               value={query}
               onValueChange={setQuery}
-              placeholder="Rechercher une page ou une cliente…"
+              placeholder="Rechercher une page ou un client…"
               className="placeholder:text-muted-foreground/70 h-14 flex-1 bg-transparent text-base outline-none"
             />
             <kbd className="border-border text-muted-foreground hidden rounded border px-1.5 text-xs sm:block">
@@ -73,7 +73,7 @@ export function CommandPalette({
             </Command.Group>
             {canSearchCustomers && (data?.customers.length ?? 0) > 0 && (
               <Command.Group
-                heading="Clientes"
+                heading="Clients"
                 className="[&_[cmdk-group-heading]]:kicker-muted [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
               >
                 {data!.customers.map((c) => (

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AuthError, requireAuth } from "@/server/auth/guard";
 import { getUsableCards } from "@/server/queries/cards";
 
-/** Cartes d'abonnement utilisables en caisse pour une cliente. */
+/** Cartes d'abonnement utilisables en caisse pour un client. */
 export async function GET(_request: NextRequest, { params }: RouteContext<"/api/customers/[id]/cards">) {
   try {
     const auth = await requireAuth("pos.use");

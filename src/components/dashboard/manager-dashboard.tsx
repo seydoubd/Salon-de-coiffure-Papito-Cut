@@ -92,7 +92,7 @@ export async function ManagerDashboard({ auth }: { auth: AuthContext }) {
           </span>
         }
         kpis={[
-          { label: "Clientes", value: formatNumber(todaySummary.customers) },
+          { label: "Clients", value: formatNumber(todaySummary.customers) },
           { label: "Prestations", value: formatNumber(todaySummary.services) },
           { label: "Dépenses", value: formatNumber(todaySummary.expenses) },
           { label: "Bénéfice estimé", value: formatNumber(todaySummary.profit), accent: true },

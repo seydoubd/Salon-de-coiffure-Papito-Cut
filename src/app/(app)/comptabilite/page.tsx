@@ -1,4 +1,4 @@
-import { Info, Landmark, TicketCheck } from "lucide-react";
+import { History, Info, Landmark, TicketCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
@@ -6,6 +6,7 @@ import { Money } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { PeriodFilter } from "@/components/shared/period-filter";
 import { StatCard, Trend } from "@/components/shared/stat-card";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { buildIncomeStatement, buildTreasury, mergeMonthly } from "@/lib/domain/accounting";
@@ -69,6 +70,13 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
         title="Comptabilité"
         description="Compte de résultat, trésorerie et évolution du salon."
         className="mb-0 sm:mb-0"
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/caisse/journal">
+              <History /> Journal de caisse
+            </Link>
+          </Button>
+        }
       />
       <PeriodFilter value={p.period} from={p.from} to={p.to} />
 
@@ -218,11 +226,11 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                 </div>
                 <div className="text-muted-foreground text-sm">
                   {formatNumber(cards.outstanding.sessions)} séance(s), {formatNumber(cards.outstanding.cards)}{" "}
-                  cliente(s)
+                  client(s)
                 </div>
               </div>
               <p className="text-muted-foreground col-span-2 text-sm">
-                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clientes, pas une recette
+                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clients, pas une recette
                 à venir.
               </p>
             </CardContent>

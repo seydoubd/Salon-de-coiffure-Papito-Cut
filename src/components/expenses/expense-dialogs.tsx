@@ -47,7 +47,7 @@ export function NewExpenseButton({
 }: {
   categories: { id: string; name: string }[];
   today: string;
-  /** Caissière : dépense payée en espèces depuis la caisse uniquement. */
+  /** Caissier : dépense payée en espèces depuis la caisse uniquement. */
   cashierMode: boolean;
   registerOpen: boolean;
 }) {

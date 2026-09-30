@@ -22,7 +22,7 @@ export default async function RegisterDetailPage({ params }: PageProps<"/caisse/
     <div className="flex flex-col gap-6">
       <Button asChild variant="ghost" size="sm" className="self-start">
         <Link href="/caisse/journal">
-          <ArrowLeft /> Caisse physique
+          <ArrowLeft /> Journal de caisse
         </Link>
       </Button>
       <PageHeader

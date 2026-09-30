@@ -22,7 +22,7 @@ export async function listCardPlans(salonId: string, onlyActive = false) {
 }
 export type CardPlanRow = Awaited<ReturnType<typeof listCardPlans>>[number];
 
-/** Cartes d'une cliente avec leur état et l'historique des séances. */
+/** Cartes d'un client avec leur état et l'historique des séances. */
 export async function getCustomerCards(salonId: string, customerId: string) {
   const cards = await db
     .select({ card: customerCards, saleNumber: sales.number })
@@ -64,7 +64,7 @@ export async function getCustomerCards(salonId: string, customerId: string) {
 }
 export type CustomerCardRow = Awaited<ReturnType<typeof getCustomerCards>>[number];
 
-/** Cartes utilisables en caisse pour une cliente (actives, non expirées, avec séances). */
+/** Cartes utilisables en caisse pour un client (actives, non expirées, avec séances). */
 export async function getUsableCards(salonId: string, customerId: string) {
   const rows = await db
     .select({
@@ -165,7 +165,7 @@ export async function getCardsReport(salonId: string, range: DateRange) {
   return { sold, used, outstanding, byPlan };
 }
 
-/** Clientes détentrices d'une carte active (pour la liste Clients). */
+/** Clients détenteurs d'une carte active (pour la liste Clients). */
 export async function customersWithActiveCards(salonId: string, customerIds: string[]) {
   if (!customerIds.length) return new Map<string, number>();
   const rows = await db
