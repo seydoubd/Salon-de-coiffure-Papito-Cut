@@ -23,7 +23,9 @@ export type ReceiptLine =
       xl?: boolean;
     }
   | { kind: "row"; left: string; right: string; bold?: boolean; large?: boolean }
-  | { kind: "rule" };
+  | { kind: "rule" }
+  /** QR code (lien de suivi d'un forfait). */
+  | { kind: "qr"; data: string };
 
 export type Receipt = { width: ReceiptWidth; logoUrl: string | null; lines: ReceiptLine[] };
 
@@ -58,6 +60,8 @@ export type ReceiptInput = {
       employeeName: string | null;
       customerCardId?: string | null;
     }>;
+    /** Forfaits vendus ou utilisés : solde et lien de suivi du client. */
+    cards?: Array<{ name: string; remainingSessions: number; totalSessions: number; url: string }>;
     payments: Array<{
       kind: "PAYMENT" | "REFUND";
       method: PaymentMethod;
@@ -117,6 +121,13 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   }
   for (const p of sale.payments.filter((x) => x.kind === "REFUND")) {
     row(`Remboursé (${PAYMENT_METHOD_LABELS[p.method]})`, formatNumber(p.amount));
+  }
+  for (const c of sale.status === "CANCELLED" ? [] : (sale.cards ?? [])) {
+    rule();
+    text(c.name, { align: "center", bold: true });
+    text(`${c.remainingSessions} / ${c.totalSessions} séances restantes`, { align: "center" });
+    lines.push({ kind: "qr", data: c.url });
+    text("Scannez pour suivre votre forfait", { align: "center", small: true });
   }
   if (salon.footer) {
     rule();

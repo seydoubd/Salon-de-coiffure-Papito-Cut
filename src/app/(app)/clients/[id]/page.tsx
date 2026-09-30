@@ -11,6 +11,7 @@ import { APPOINTMENT_STATUS_LABELS, SALE_STATUS_LABELS } from "@/lib/domain/cons
 import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber, formatPhone, fullName } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
+import { appBaseUrl } from "@/server/app-url";
 import { getCustomerCards } from "@/server/queries/cards";
 import { getCustomerDetail } from "@/server/queries/records";
 
@@ -102,7 +103,17 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
         </Card>
       </div>
 
-      <CustomerCards cards={cards} tz={tz} currency={currency} customerId={c.id} canSell={can(user.role, "pos.use")} />
+      <CustomerCards
+        cards={cards}
+        tz={tz}
+        currency={currency}
+        customerId={c.id}
+        canSell={can(user.role, "pos.use")}
+        canAdjust={can(user.role, "sales.correct")}
+        baseUrl={await appBaseUrl()}
+        customer={{ firstName: c.firstName, phone: c.phone }}
+        salonName={salon.name}
+      />
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <Card>

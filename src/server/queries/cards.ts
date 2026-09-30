@@ -3,7 +3,17 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-o
 import { cardState, sessionValue } from "@/lib/domain/cards";
 import type { DateRange } from "@/lib/domain/dates";
 import { db } from "@/server/db";
-import { cardPlans, cardRedemptions, customerCards, customers, saleItems, sales } from "@/server/db/schema";
+import {
+  cardAdjustments,
+  cardPlans,
+  cardRedemptions,
+  customerCards,
+  customers,
+  saleItems,
+  sales,
+  salons,
+  users,
+} from "@/server/db/schema";
 
 const n = (v: unknown) => Number(v ?? 0);
 
@@ -53,6 +63,25 @@ export async function getCustomerCards(salonId: string, customerId: string) {
       ),
     )
     .orderBy(desc(cardRedemptions.createdAt));
+  const adjustments = await db
+    .select({
+      id: cardAdjustments.id,
+      cardId: cardAdjustments.cardId,
+      previousSessions: cardAdjustments.previousSessions,
+      newSessions: cardAdjustments.newSessions,
+      reason: cardAdjustments.reason,
+      createdAt: cardAdjustments.createdAt,
+      userName: users.fullName,
+    })
+    .from(cardAdjustments)
+    .leftJoin(users, eq(users.id, cardAdjustments.createdById))
+    .where(
+      inArray(
+        cardAdjustments.cardId,
+        cards.map((c) => c.card.id),
+      ),
+    )
+    .orderBy(desc(cardAdjustments.createdAt));
   const now = new Date();
   return cards.map(({ card, saleNumber }) => ({
     ...card,
@@ -60,6 +89,7 @@ export async function getCustomerCards(salonId: string, customerId: string) {
     state: cardState(card, now),
     sessionValue: sessionValue(card.pricePaid, card.totalSessions),
     uses: uses.filter((u) => u.cardId === card.id),
+    adjustments: adjustments.filter((a) => a.cardId === card.id),
   }));
 }
 export type CustomerCardRow = Awaited<ReturnType<typeof getCustomerCards>>[number];
@@ -183,4 +213,44 @@ export async function customersWithActiveCards(salonId: string, customerIds: str
     )
     .groupBy(customerCards.customerId);
   return new Map(rows.map((r) => [r.customerId, r.sessions]));
+}
+
+/**
+ * Forfait vu par le client via son lien personnel (page publique, lecture seule).
+ * Ne renvoie que le strict nécessaire : prénom, séances, dates et prestations.
+ */
+export async function getSharedCard(token: string) {
+  if (!/^[0-9a-f]{32}$/.test(token)) return null;
+  const [row] = await db
+    .select({
+      card: customerCards,
+      firstName: customers.firstName,
+      salonName: salons.name,
+      salonPhone: salons.phone,
+      salonAddress: salons.address,
+      timezone: salons.timezone,
+    })
+    .from(customerCards)
+    .innerJoin(customers, eq(customers.id, customerCards.customerId))
+    .innerJoin(salons, eq(salons.id, customerCards.salonId))
+    .where(eq(customerCards.shareToken, token));
+  if (!row) return null;
+  const uses = await db
+    .select({ createdAt: cardRedemptions.createdAt, sessions: cardRedemptions.sessions, serviceName: saleItems.name })
+    .from(cardRedemptions)
+    .innerJoin(saleItems, eq(saleItems.id, cardRedemptions.saleItemId))
+    .where(and(eq(cardRedemptions.cardId, row.card.id), isNull(cardRedemptions.reversedAt)))
+    .orderBy(desc(cardRedemptions.createdAt));
+  const c = row.card;
+  return {
+    name: c.name,
+    firstName: row.firstName,
+    remainingSessions: c.remainingSessions,
+    totalSessions: c.totalSessions,
+    purchasedAt: c.purchasedAt,
+    expiresAt: c.expiresAt,
+    state: cardState(c),
+    salon: { name: row.salonName, phone: row.salonPhone, address: row.salonAddress, timezone: row.timezone },
+    uses,
+  };
 }

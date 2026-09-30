@@ -6,6 +6,7 @@ import {
   appointments,
   auditLogs,
   commissions,
+  customerCards,
   customers,
   employees,
   expenseCategories,
@@ -164,6 +165,30 @@ export async function listSales(salonId: string, f: SaleFilters) {
   };
 }
 
+/** Forfaits vendus ou utilisés dans une vente, pour le suivi remis au client. */
+async function saleCards(saleId: string, items: Array<{ customerCardId: string | null }>) {
+  const usedIds = items.map((i) => i.customerCardId).filter((v): v is string => !!v);
+  return db
+    .select({
+      id: customerCards.id,
+      name: customerCards.name,
+      remainingSessions: customerCards.remainingSessions,
+      totalSessions: customerCards.totalSessions,
+      expiresAt: customerCards.expiresAt,
+      shareToken: customerCards.shareToken,
+    })
+    .from(customerCards)
+    .where(
+      and(
+        eq(customerCards.status, "ACTIVE"),
+        usedIds.length
+          ? or(eq(customerCards.saleId, saleId), inArray(customerCards.id, usedIds))
+          : eq(customerCards.saleId, saleId),
+      ),
+    )
+    .orderBy(asc(customerCards.createdAt));
+}
+
 export async function getSaleDetail(salonId: string, saleId: string) {
   const [sale] = await db
     .select({
@@ -199,6 +224,7 @@ export async function getSaleDetail(salonId: string, saleId: string) {
     customerPhone: sale.customerPhone,
     cancelledByName: cancelledBy[0]?.name ?? null,
     items,
+    cards: await saleCards(saleId, items),
     payments: pays.map((p) => ({ ...p.payment, userName: p.userName })),
     history,
   };

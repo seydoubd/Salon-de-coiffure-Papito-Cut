@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { planCovers } from "./cart-model";
 import { useCustomerCards, type UsableCardDto } from "@/hooks/use-customer-cards";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CheckoutMethod } from "@/lib/domain/constants";
 import { formatNumber } from "@/lib/format";
@@ -121,6 +122,11 @@ export function CartPanel({
               const usable = line.kind === "SERVICE" ? eligibleCards(line.serviceId, line.key) : [];
               const shortStock = isProduct && line.stock !== undefined && line.quantity > line.stock;
               const usedCard = cards.find((c) => c.id === line.customerCardId);
+              // Forfaits achetés dans ce panier qui couvrent la prestation (première séance).
+              const newPlans =
+                line.kind === "SERVICE"
+                  ? state.lines.filter((p) => p.kind === "CARD" && planCovers(p, line.serviceId))
+                  : [];
               return (
                 <li
                   key={line.key}
@@ -138,7 +144,7 @@ export function CartPanel({
                         {line.name}
                       </div>
                       <div className="tabular text-muted-foreground text-sm font-semibold">
-                        {line.customerCardId ? (
+                        {line.customerCardId || line.newCardPlanId ? (
                           <>
                             <span className="text-brand">Forfait</span>{" "}
                             <span className="line-through opacity-60">{formatNumber(line.listPrice)}</span> 0 {currency}
@@ -187,8 +193,30 @@ export function CartPanel({
                       </Button>
                     </div>
                   </div>
-                  {(usable.length > 0 || usedCard) && (
+                  {(usable.length > 0 || usedCard || newPlans.length > 0) && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
+                      {newPlans.map((p) => {
+                        const selected = line.newCardPlanId === p.cardPlanId;
+                        return (
+                          <button
+                            key={p.key}
+                            onClick={() =>
+                              dispatch({ type: "useNewCard", key: line.key, planId: selected ? null : p.cardPlanId })
+                            }
+                            aria-pressed={selected}
+                            className={cn(
+                              "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
+                              selected
+                                ? "border-brand bg-brand text-white"
+                                : "border-brand/40 bg-brand-soft/50 text-accent-foreground hover:border-brand",
+                            )}
+                            data-testid="use-new-card"
+                          >
+                            <Ticket className="size-3.5" />
+                            {selected ? `1re séance de « ${p.name} »` : `Compter sur « ${p.name} »`}
+                          </button>
+                        );
+                      })}
                       {(usedCard && !usable.some((c) => c.id === usedCard.id) ? [usedCard, ...usable] : usable).map(
                         (c) => {
                           const selected = line.customerCardId === c.id;

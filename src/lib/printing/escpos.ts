@@ -120,6 +120,56 @@ export function formatRow(left: string, right: string, width: number): string[] 
   return [...parts, `${last}${pad}${right}`];
 }
 
+/** QR code natif de l'imprimante (GS ( k, modèle 2, correction M). */
+export function encodeQr(data: string): number[] {
+  const payload = Array.from(new TextEncoder().encode(data));
+  const len = payload.length + 3;
+  return [
+    GS,
+    0x28,
+    0x6b,
+    4,
+    0,
+    0x31,
+    0x41,
+    0x32,
+    0x00, // modèle 2
+    GS,
+    0x28,
+    0x6b,
+    3,
+    0,
+    0x31,
+    0x43,
+    6, // taille du module
+    GS,
+    0x28,
+    0x6b,
+    3,
+    0,
+    0x31,
+    0x45,
+    0x31, // correction d'erreur M
+    GS,
+    0x28,
+    0x6b,
+    len & 0xff,
+    len >> 8,
+    0x31,
+    0x50,
+    0x30,
+    ...payload, // données
+    GS,
+    0x28,
+    0x6b,
+    3,
+    0,
+    0x31,
+    0x51,
+    0x30, // impression
+  ];
+}
+
 export function encodeReceipt(receipt: Receipt, opts: { cut?: boolean } = {}): Uint8Array<ArrayBuffer> {
   const cols = RECEIPT_COLUMNS[receipt.width];
   const bytes: number[] = [ESC, 0x40, ESC, 0x74, 2]; // initialisation + page de code PC850
@@ -132,6 +182,11 @@ export function encodeReceipt(receipt: Receipt, opts: { cut?: boolean } = {}): U
     if (l.kind === "rule") {
       setAlign("left");
       line("-".repeat(cols));
+      continue;
+    }
+    if (l.kind === "qr") {
+      setAlign("center");
+      bytes.push(...encodeQr(l.data), LF);
       continue;
     }
     const factor = l.kind === "text" && l.xl ? 4 : l.large ? 2 : 1;
