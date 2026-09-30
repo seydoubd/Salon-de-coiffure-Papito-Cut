@@ -32,12 +32,12 @@ export function NewCustomerButton() {
   return (
     <>
       <Button variant="brand" onClick={() => setOpen(true)}>
-        <UserPlus /> Nouvelle cliente
+        <UserPlus /> Nouveau client
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Nouvelle cliente</DialogTitle>
+            <DialogTitle>Nouveau client</DialogTitle>
             <DialogDescription>Seul le prénom est obligatoire.</DialogDescription>
           </DialogHeader>
           <DialogBody className="pb-6">
@@ -96,7 +96,7 @@ export function DeleteCustomerButton({ id, name }: { id: string; name: string })
       <AlertDialogContent>
         <AlertDialogTitle>Supprimer {name} ?</AlertDialogTitle>
         <AlertDialogDescription>
-          La fiche disparaît de la liste des clientes. Ses ventes passées sont conservées dans l&apos;historique et la
+          La fiche disparaît de la liste des clients. Ses ventes passées sont conservées dans l&apos;historique et la
           comptabilité.
         </AlertDialogDescription>
         <AlertDialogFooter>
@@ -106,7 +106,7 @@ export function DeleteCustomerButton({ id, name }: { id: string; name: string })
             disabled={pending}
             onClick={() =>
               run(() => deleteCustomerAction(id), {
-                success: "Cliente supprimée",
+                success: "Client supprimé",
                 onSuccess: () => router.push("/clients"),
               })
             }

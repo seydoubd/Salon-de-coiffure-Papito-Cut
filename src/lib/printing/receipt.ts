@@ -75,7 +75,7 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   row("Reçu", formatSaleNumber(sale.number));
   row("Date", formatDate(sale.createdAt, "dd/MM/yyyy HH:mm", salon.timezone));
   row("Caisse", sale.cashierName);
-  if (sale.customerName) row("Cliente", sale.customerName);
+  if (sale.customerName) row("Client", sale.customerName);
   if (sale.status !== "COMPLETED")
     text(`*** ${SALE_STATUS_LABELS[sale.status].toUpperCase()} ***`, { align: "center", bold: true });
   rule();

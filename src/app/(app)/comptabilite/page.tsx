@@ -226,11 +226,11 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                 </div>
                 <div className="text-muted-foreground text-sm">
                   {formatNumber(cards.outstanding.sessions)} séance(s), {formatNumber(cards.outstanding.cards)}{" "}
-                  cliente(s)
+                  client(s)
                 </div>
               </div>
               <p className="text-muted-foreground col-span-2 text-sm">
-                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clientes, pas une recette
+                Les séances dues ont déjà été encaissées : c&apos;est un engagement envers les clients, pas une recette
                 à venir.
               </p>
             </CardContent>

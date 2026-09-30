@@ -9,7 +9,7 @@ import type { AuthContext } from "@/server/auth/session";
 import { getEmployeeDetail, listAppointments } from "@/server/queries/records";
 import { TodayAppointments } from "./today-appointments";
 
-/** Tableau de bord personnel d'une coiffeuse : son CA, ses commissions, ses rendez-vous. */
+/** Tableau de bord personnel d'un coiffeur : son CA, ses commissions, ses rendez-vous. */
 export async function StylistDashboard({ auth }: { auth: AuthContext }) {
   const tz = auth.salon.timezone;
   const employeeId = auth.user.employeeId;
@@ -51,7 +51,7 @@ export async function StylistDashboard({ auth }: { auth: AuthContext }) {
           <span className="kicker-muted">Mon CA ce mois</span>
           <Money amount={monthDetail?.stats.revenue ?? 0} currency={currency} className="mt-3 block text-[26px]" />
           <p className="text-muted-foreground mt-1 text-sm">
-            {formatNumber(monthDetail?.stats.customers ?? 0)} cliente(s)
+            {formatNumber(monthDetail?.stats.customers ?? 0)} client(s)
           </p>
         </Card>
         <Card className="bg-brand-soft p-5">

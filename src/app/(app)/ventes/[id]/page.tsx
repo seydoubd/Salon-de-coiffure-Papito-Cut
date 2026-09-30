@@ -199,7 +199,7 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Cliente & historique</CardTitle>
+            <CardTitle className="text-lg">Client & historique</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 text-[15px]">
             {sale.customerId ? (

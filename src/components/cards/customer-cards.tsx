@@ -15,7 +15,7 @@ const STATE_BADGE: Record<CardState, "success" | "default" | "warning" | "destru
   CANCELLED: "destructive",
 };
 
-/** Forfaits prépayés de la cliente : solde, validité et séances utilisées. */
+/** Forfaits prépayés du client : solde, validité et séances utilisées. */
 export function CustomerCards({
   cards,
   tz,
@@ -45,7 +45,7 @@ export function CustomerCards({
   return (
     <Card>
       <CardHeader>
-        <div className="kicker">Carte cliente</div>
+        <div className="kicker">Carte client</div>
         <CardTitle className="text-lg">Forfaits prépayés</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4 md:grid-cols-2">

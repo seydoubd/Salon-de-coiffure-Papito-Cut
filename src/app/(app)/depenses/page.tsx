@@ -40,7 +40,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
       to: p.toYmdExclusive,
       categoryId: categoryId && /^[0-9a-f-]{36}$/.test(categoryId) ? categoryId : undefined,
       page,
-      // Une caissière ne voit que ses propres saisies.
+      // Un caissier ne voit que ses propres saisies.
       createdById: seeAll ? undefined : user.id,
     }),
     getCurrentCash(scope),

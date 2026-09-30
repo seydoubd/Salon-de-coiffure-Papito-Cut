@@ -98,7 +98,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     if (!p.isActive) throw new DomainError(`Le forfait « ${p.name} » n'est plus proposé.`);
   }
   if (planIds.length && !input.customerId) {
-    throw new DomainError("Choisissez la cliente qui paie le forfait prépayé.");
+    throw new DomainError("Choisissez le client qui paie le forfait prépayé.");
   }
 
   // Cartes utilisées pour régler des prestations : verrouillées le temps de la vente.
@@ -146,7 +146,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       .select()
       .from(customers)
       .where(and(eq(customers.id, input.customerId), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)));
-    if (!c) throw new DomainError("Cliente introuvable.");
+    if (!c) throw new DomainError("Client introuvable.");
     customerName = fullName(c);
   }
 
@@ -546,7 +546,7 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
   });
 }
 
-/** Correction : cliente et/ou coiffeur attribué à chaque ligne. Les montants restent inchangés. */
+/** Correction : client et/ou coiffeur attribué à chaque ligne. Les montants restent inchangés. */
 export async function correctSale(ctx: ServiceContext, raw: z.input<typeof correctSaleSchema>) {
   const input = correctSaleSchema.parse(raw);
   const sale = await loadSaleForUpdate(ctx, input.saleId);
@@ -565,7 +565,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
       )
       .limit(1);
     if (withCard) {
-      throw new DomainError("Cette vente comporte un forfait prépayé : la cliente ne peut pas être modifiée.");
+      throw new DomainError("Cette vente comporte un forfait prépayé : le client ne peut pas être modifié.");
     }
     let customerName: string | null = null;
     if (input.customerId) {
@@ -573,7 +573,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
         .select()
         .from(customers)
         .where(and(eq(customers.id, input.customerId), eq(customers.salonId, ctx.salonId)));
-      if (!c) throw new DomainError("Cliente introuvable.");
+      if (!c) throw new DomainError("Client introuvable.");
       customerName = fullName(c);
       await ctx.db
         .update(customers)

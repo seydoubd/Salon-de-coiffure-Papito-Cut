@@ -6,7 +6,7 @@ describe("permissions", () => {
     expect(can("OWNER", "settings.salon")).toBe(true);
     expect(can("OWNER", "sales.cancel")).toBe(true);
   });
-  it("une caissière ne modifie pas les paramètres financiers", () => {
+  it("un caissier ne modifie pas les paramètres financiers", () => {
     expect(can("CASHIER", "settings.salon")).toBe(false);
     expect(can("CASHIER", "services.manage")).toBe(false);
     expect(can("CASHIER", "employees.compensation")).toBe(false);

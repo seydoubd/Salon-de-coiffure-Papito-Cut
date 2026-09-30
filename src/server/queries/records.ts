@@ -199,7 +199,7 @@ export async function getSaleDetail(salonId: string, saleId: string) {
 }
 export type SaleDetail = NonNullable<Awaited<ReturnType<typeof getSaleDetail>>>;
 
-/* ─────────────────────────── Clientes ─────────────────────────── */
+/* ─────────────────────────── Clients ─────────────────────────── */
 
 export async function searchCustomers(salonId: string, q: string, limit = 8) {
   const term = q.trim();

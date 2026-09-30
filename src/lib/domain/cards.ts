@@ -1,6 +1,6 @@
 /**
  * Forfaits prépayés (ex. « 6 coiffures payées 20 000 FCFA d'avance »).
- * La carte remise à la cliente est gratuite : c'est le forfait qui est payé.
+ * La carte remise au client est gratuite : c'est le forfait qui est payé.
  *
  * Règles :
  * - le paiement du forfait est une vente normale : son prix entre dans le CA le jour de l'achat ;
@@ -64,14 +64,14 @@ export function isServiceEligible(card: Pick<CardSnapshot, "serviceIds">, servic
 
 /**
  * Vérifie qu'une carte peut régler `sessions` séances de la prestation donnée
- * pour la cliente de la vente. Lève une CardError explicite sinon.
+ * pour le client de la vente. Lève une CardError explicite sinon.
  */
 export function assertRedeemable(
   card: CardSnapshot,
   req: { customerId: string | null; serviceId: string; sessions: number; now?: Date },
 ): void {
   if (!req.customerId || req.customerId !== card.customerId) {
-    throw new CardError("Ce forfait n'appartient pas à la cliente de la vente.");
+    throw new CardError("Ce forfait n'appartient pas au client de la vente.");
   }
   const state = cardState(card, req.now);
   if (state === "CANCELLED") throw new CardError("Ce forfait a été annulé.");

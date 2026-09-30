@@ -34,7 +34,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
       <PageHeader
         kicker="Mini CRM"
         title="Clients"
-        description={`${formatNumber(result.total)} fiche(s) cliente`}
+        description={`${formatNumber(result.total)} fiche(s) client`}
         actions={can(user.role, "customers.manage") ? <NewCustomerButton /> : null}
       />
       <FilterBar searchPlaceholder="Nom ou téléphone…" />
@@ -43,16 +43,16 @@ export default async function CustomersPage({ searchParams }: PageProps<"/client
           {result.rows.length === 0 ? (
             <EmptyState
               icon={Users}
-              title={q ? "Aucune cliente trouvée" : "Aucune cliente pour le moment"}
+              title={q ? "Aucun client trouvé" : "Aucun client pour le moment"}
               description={
-                q ? "Essayez un autre nom ou numéro." : "Les clientes créées depuis la caisse apparaîtront ici."
+                q ? "Essayez un autre nom ou numéro." : "Les clients créés depuis la caisse apparaîtront ici."
               }
             />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Cliente</TableHead>
+                  <TableHead>Client</TableHead>
                   <TableHead className="hidden sm:table-cell">Dernière visite</TableHead>
                   <TableHead className="hidden text-right md:table-cell">Visites</TableHead>
                   <TableHead className="text-right">Total dépensé</TableHead>

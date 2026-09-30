@@ -135,7 +135,7 @@ async function ventes(c: Ctx): Promise<ReportTable> {
     columns: [
       { key: "number", label: "N°", type: "number", width: 6 },
       { key: "date", label: "Date", type: "datetime", width: 21 },
-      { key: "customer", label: "Cliente", type: "text", width: 20 },
+      { key: "customer", label: "Client", type: "text", width: 20 },
       { key: "phone", label: "Téléphone", type: "text", width: 15 },
       { key: "items", label: "Prestations", type: "text", width: 30 },
       { key: "stylists", label: "Coiffeur(s)", type: "text", width: 18 },
@@ -186,7 +186,7 @@ async function coiffeurs(c: Ctx): Promise<ReportTable> {
       { key: "name", label: "Coiffeur", type: "text", width: 24 },
       { key: "compensation", label: "Rémunération", type: "text", width: 16 },
       { key: "services", label: "Prestations", type: "number", width: 12 },
-      { key: "customers", label: "Clientes", type: "number", width: 10 },
+      { key: "customers", label: "Clients", type: "number", width: 10 },
       { key: "revenue", label: "CA généré", type: "money", width: 14 },
       { key: "commissions", label: "Commissions", type: "money", width: 14 },
       { key: "pending", label: "Dont à payer", type: "money", width: 14 },
@@ -224,22 +224,22 @@ async function clients(c: Ctx): Promise<ReportTable> {
     spent: r.spent,
   }));
   const summary = [
-    { name: "Clientes identifiées", visits: stats.identified },
-    { name: "Nouvelles clientes", visits: stats.newCount },
-    { name: "Clientes fidèles (déjà venues)", visits: stats.returning },
-    { name: "Ventes sans fiche cliente", visits: stats.anonymousSales },
+    { name: "Clients identifiés", visits: stats.identified },
+    { name: "Nouveaux clients", visits: stats.newCount },
+    { name: "Clients fidèles (déjà venus)", visits: stats.returning },
+    { name: "Ventes sans fiche client", visits: stats.anonymousSales },
     { name: "Panier moyen", spent: stats.averageBasket },
   ].map((r) => ({ phone: null, visits: null, spent: null, ...r }));
   return {
     key: "clients",
     title: REPORT_LABELS.clients,
     columns: [
-      { key: "name", label: "Cliente", type: "text", width: 30 },
+      { key: "name", label: "Client", type: "text", width: 30 },
       { key: "phone", label: "Téléphone", type: "text", width: 16 },
       { key: "visits", label: "Visites", type: "number", width: 10 },
       { key: "spent", label: "Dépensé", type: "money", width: 14 },
     ],
-    rows: [...summary, { name: "Meilleures clientes de la période", phone: null, visits: null, spent: null }, ...rows],
+    rows: [...summary, { name: "Meilleurs clients de la période", phone: null, visits: null, spent: null }, ...rows],
   };
 }
 

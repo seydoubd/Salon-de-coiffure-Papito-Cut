@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </p>
           <p className="mt-5 max-w-md text-base text-white/60 italic">
             Encaissez en quelques secondes. Le chiffre d&apos;affaires, la caisse, les commissions et l&apos;historique
-            des clientes se mettent à jour tout seuls.
+            des clients se mettent à jour tout seuls.
           </p>
         </div>
         <div className="text-brand pointer-events-none absolute top-1/2 -right-6 origin-center -translate-y-1/2 rotate-90 text-[10px] font-bold tracking-[0.3em] uppercase">

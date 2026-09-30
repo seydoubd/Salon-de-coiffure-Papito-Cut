@@ -10,7 +10,7 @@ import { CustomerPicker } from "./customer-picker";
 import { DiscountControl } from "./discount-control";
 import type { CartApi, PosEmployee } from "./use-cart";
 
-/** Panier de la caisse : cliente, lignes avec coiffeur, réduction, total, encaissement. */
+/** Panier de la caisse : client, lignes avec coiffeur, réduction, total, encaissement. */
 export function CartPanel({
   cart,
   employees,
@@ -45,7 +45,7 @@ export function CartPanel({
   const unknownCard = state.lines.some((l) => l.customerCardId && !cards.some((c) => c.id === l.customerCardId));
   const planWithoutCustomer = !state.customer && state.lines.some((l) => l.kind === "CARD");
   const blocker = planWithoutCustomer
-    ? "Choisissez la cliente qui paie le forfait."
+    ? "Choisissez le client qui paie le forfait."
     : overused.length
       ? `Pas assez de séances sur le forfait « ${overused[0].name} ».`
       : missingStylist.length
@@ -66,7 +66,7 @@ export function CartPanel({
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
       <div className="border-border border-b p-4">
-        <div className="kicker-muted mb-2">Cliente</div>
+        <div className="kicker-muted mb-2">Client</div>
         <CustomerPicker
           customer={state.customer}
           onChange={(c) => dispatch({ type: "customer", customer: c })}
@@ -214,8 +214,8 @@ export function CartPanel({
                       )}
                     >
                       {state.customer
-                        ? "Séances créditées sur la carte de la cliente après paiement."
-                        : "Choisissez la cliente qui paie le forfait."}
+                        ? "Séances créditées sur la carte du client après paiement."
+                        : "Choisissez le client qui paie le forfait."}
                     </p>
                   ) : (
                     <div className="mt-3">

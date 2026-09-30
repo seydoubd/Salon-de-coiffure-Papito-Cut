@@ -43,7 +43,7 @@ describe("cartes d'abonnement", () => {
     expect(() => assertRedeemable(card, { customerId: "c1", serviceId: "s1", sessions: 2 })).not.toThrow();
   });
 
-  it("refuse une autre cliente, une carte épuisée, expirée ou un dépassement", () => {
+  it("refuse un autre client, une carte épuisée, expirée ou un dépassement", () => {
     expect(() => assertRedeemable(card, { customerId: "c2", serviceId: "s1", sessions: 1 })).toThrow(
       /n'appartient pas/,
     );

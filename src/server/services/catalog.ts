@@ -8,7 +8,7 @@ import { categorySchema, serviceSchema } from "@/lib/validators/services";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
 
-/* ───────────── Clientes ───────────── */
+/* ───────────── Clients ───────────── */
 
 export async function saveCustomer(ctx: ServiceContext, raw: z.input<typeof customerSchema>, id?: string) {
   const input = customerSchema.parse(raw);
@@ -17,7 +17,7 @@ export async function saveCustomer(ctx: ServiceContext, raw: z.input<typeof cust
       .select({ id: customers.id })
       .from(customers)
       .where(and(eq(customers.salonId, ctx.salonId), eq(customers.phone, input.phone), isNull(customers.deletedAt)));
-    if (dup && dup.id !== id) throw new DomainError("Une cliente avec ce numéro existe déjà.");
+    if (dup && dup.id !== id) throw new DomainError("Un client avec ce numéro existe déjà.");
   }
   if (id) {
     const [row] = await ctx.db
@@ -25,7 +25,7 @@ export async function saveCustomer(ctx: ServiceContext, raw: z.input<typeof cust
       .set(input)
       .where(and(eq(customers.id, id), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)))
       .returning();
-    if (!row) throw new DomainError("Cliente introuvable.");
+    if (!row) throw new DomainError("Client introuvable.");
     await audit(ctx, "customer.update", "customer", id);
     return row;
   }
@@ -44,7 +44,7 @@ export async function deleteCustomer(ctx: ServiceContext, id: string) {
     .set({ deletedAt: new Date() })
     .where(and(eq(customers.id, id), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)))
     .returning({ id: customers.id });
-  if (!row) throw new DomainError("Cliente introuvable.");
+  if (!row) throw new DomainError("Client introuvable.");
   await audit(ctx, "customer.delete", "customer", id);
 }
 

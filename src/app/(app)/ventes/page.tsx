@@ -71,7 +71,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
       />
       <PeriodFilter value={p.period} from={p.from} to={p.to} />
       <FilterBar
-        searchPlaceholder="Cliente, téléphone ou n° de vente…"
+        searchPlaceholder="Client, téléphone ou n° de vente…"
         selects={[
           ...(ownOnly
             ? []
@@ -112,7 +112,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
-                  <TableHead>Cliente</TableHead>
+                  <TableHead>Client</TableHead>
                   <TableHead className="hidden lg:table-cell">Prestations</TableHead>
                   <TableHead className="hidden md:table-cell">Paiement</TableHead>
                   <TableHead className="text-right">Montant</TableHead>

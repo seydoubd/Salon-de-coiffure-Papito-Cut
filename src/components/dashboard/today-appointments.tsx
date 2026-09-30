@@ -32,7 +32,7 @@ export function TodayAppointments({ rows, tz }: { rows: AppointmentRow[]; tz: st
               <div className="truncate text-[15px] font-bold">
                 {a.customerFirstName
                   ? fullName({ firstName: a.customerFirstName, lastName: a.customerLastName })
-                  : "Cliente"}
+                  : "Client"}
               </div>
               <div className="text-muted-foreground truncate text-sm">
                 {a.serviceName} · <span className="italic">{a.employeeName}</span>

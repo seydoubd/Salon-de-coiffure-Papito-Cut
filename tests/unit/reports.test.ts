@@ -6,7 +6,7 @@ const table: ReportTable = {
   title: "Transactions",
   columns: [
     { key: "date", label: "Date", type: "datetime" },
-    { key: "customer", label: "Cliente", type: "text" },
+    { key: "customer", label: "Client", type: "text" },
     { key: "net", label: "CA net", type: "money" },
   ],
   rows: [
@@ -18,7 +18,7 @@ const table: ReportTable = {
 describe("exports", () => {
   it("produit un CSV pour Excel français (BOM, point-virgule, échappement)", () => {
     const csv = toCsv({ ...table, totals: sumColumns(table.rows, ["net"], "customer") });
-    expect(csv.startsWith("﻿Date;Cliente;CA net\r\n")).toBe(true);
+    expect(csv.startsWith("﻿Date;Client;CA net\r\n")).toBe(true);
     expect(csv).toContain('03/09/2026 09:05;"Awa; « la reine »";25000');
     expect(csv).toContain(";Total;30000");
   });

@@ -263,7 +263,7 @@ export function PaymentDialog({
                 <div className="rounded-asym-sm bg-brand-soft/60 flex flex-col items-center gap-4 p-6 text-center">
                   <Ticket className="text-brand size-10" />
                   <p className="text-[15px] font-semibold">
-                    Les prestations sont déjà payées par le forfait prépayé de la cliente.
+                    Les prestations sont déjà payées par le forfait prépayé du client.
                   </p>
                   <Button
                     size="xl"

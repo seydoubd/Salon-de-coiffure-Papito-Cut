@@ -73,7 +73,7 @@ function minutesInTz(d: Date, tz: string) {
 }
 
 function customerLabel(a: BoardAppointment) {
-  return [a.customerFirstName, a.customerLastName].filter(Boolean).join(" ") || "Cliente";
+  return [a.customerFirstName, a.customerLastName].filter(Boolean).join(" ") || "Client";
 }
 
 export function AppointmentBoard(props: Props) {
@@ -578,7 +578,7 @@ function AppointmentDetail({
               href={`/clients/${a.customerId}`}
               className="text-brand text-sm font-semibold underline-offset-4 hover:underline"
             >
-              Voir la fiche cliente
+              Voir la fiche client
             </Link>
           )}
           {statuses.length > 0 && (

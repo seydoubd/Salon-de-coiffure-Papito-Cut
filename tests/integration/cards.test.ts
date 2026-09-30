@@ -36,7 +36,7 @@ beforeAll(async () => {
 });
 
 describe("cartes d'abonnement", () => {
-  it("refuse de vendre une carte sans cliente", async () => {
+  it("refuse de vendre une carte sans client", async () => {
     await expect(
       inTx(f.cashierCtx, (ctx) =>
         createSale(ctx, {
@@ -44,7 +44,7 @@ describe("cartes d'abonnement", () => {
           payments: [{ method: "CASH", amount: 20000 }],
         }),
       ),
-    ).rejects.toThrow(/cliente/);
+    ).rejects.toThrow(/client/);
   });
 
   it("vend une carte : CA encaissé immédiatement, carte créditée", async () => {
@@ -112,7 +112,7 @@ describe("cartes d'abonnement", () => {
     expect(card.remainingSessions).toBe(4);
   });
 
-  it("refuse une prestation non incluse, un dépassement ou une autre cliente", async () => {
+  it("refuse une prestation non incluse, un dépassement ou un autre client", async () => {
     const pay = { payments: [] as never[] };
     await expect(
       inTx(f.cashierCtx, (ctx) =>
@@ -144,7 +144,7 @@ describe("cartes d'abonnement", () => {
     ).rejects.toThrow(/n'appartient pas/);
     await expect(
       inTx(f.cashierCtx, (ctx) =>
-        correctSale(ctx, { saleId: cardSaleId, customerId: other.id, reason: "Erreur de cliente" }),
+        correctSale(ctx, { saleId: cardSaleId, customerId: other.id, reason: "Erreur de client" }),
       ),
     ).rejects.toThrow(/forfait prépayé/);
   });
@@ -160,7 +160,7 @@ describe("cartes d'abonnement", () => {
       }),
     );
     expect((await db.select().from(customerCards).where(eq(customerCards.id, cardId)))[0].remainingSessions).toBe(3);
-    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Cliente partie" }));
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Client parti" }));
     expect((await db.select().from(customerCards).where(eq(customerCards.id, cardId)))[0].remainingSessions).toBe(4);
     const history = await getCustomerCards(f.salon.id, f.customer.id);
     expect(history[0].uses.filter((u) => !u.reversedAt)).toHaveLength(2);

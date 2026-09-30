@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ensureRegisterOpen, isMobile, login, readAmount } from "./helpers";
 
-test("la caissière encaisse une prestation et la retrouve dans les transactions", async ({ page }) => {
+test("le caissier encaisse une prestation et la retrouve dans les transactions", async ({ page }) => {
   await login(page, "caisse@salon.demo");
   await page.goto("/caisse");
   await ensureRegisterOpen(page);
@@ -25,7 +25,7 @@ test("la caissière encaisse une prestation et la retrouve dans les transactions
   await expect(page.locator(`text=${saleRef}`).locator("visible=true").first()).toBeVisible();
 });
 
-test("une caissière n'a pas accès à la comptabilité", async ({ page }) => {
+test("un caissier n'a pas accès à la comptabilité", async ({ page }) => {
   await login(page, "caisse@salon.demo");
   await page.goto("/comptabilite");
   await expect(page).not.toHaveURL(/\/comptabilite/);

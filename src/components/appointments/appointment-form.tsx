@@ -62,7 +62,7 @@ export function AppointmentForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <Field label="Cliente" error={e.customerId ? "Choisissez ou créez une cliente" : undefined}>
+      <Field label="Client" error={e.customerId ? "Choisissez ou créez un client" : undefined}>
         <CustomerPicker
           customer={customer}
           tz={tz}

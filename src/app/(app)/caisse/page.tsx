@@ -23,7 +23,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
   ]);
   if (!cash) return <OpenRegister currency={salon.currency} suggested={50000} />;
 
-  // Encaissement d'un rendez-vous : cliente, prestation et coiffeur pré-remplis.
+  // Encaissement d'un rendez-vous : client, prestation et coiffeur pré-remplis.
   let initial: PosInitial = null;
   const rdv = param(sp, "rdv");
   if (rdv && /^[0-9a-f-]{36}$/.test(rdv)) {
@@ -46,7 +46,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
     }
   }
 
-  // Encaissement depuis une fiche cliente : cliente pré-sélectionnée.
+  // Encaissement depuis une fiche client : client présélectionné.
   const client = param(sp, "client");
   if (!initial && client && /^[0-9a-f-]{36}$/.test(client)) {
     const customer = await getCustomerBrief(salon.id, client);

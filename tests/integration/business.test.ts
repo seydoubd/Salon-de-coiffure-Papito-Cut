@@ -240,7 +240,7 @@ describe("workflow complet de caisse", () => {
       correctSale(ctx, {
         saleId: sale.id,
         items: [{ saleItemId: item.id, employeeId: f.employees.fatou.id }],
-        reason: "Mauvaise coiffeuse",
+        reason: "Mauvais coiffeur",
       }),
     );
     const coms = await db.select().from(commissions).where(eq(commissions.saleItemId, item.id));
@@ -322,7 +322,7 @@ describe("dépenses, caisse et commissions", () => {
     expect(movements.length).toBeGreaterThan(0);
   });
 
-  it("statistiques clientes", async () => {
+  it("statistiques clients", async () => {
     const stats = await getCustomerStats(scope(), today());
     expect(stats.identified).toBe(1);
     expect(stats.newCount).toBe(1);
@@ -345,7 +345,7 @@ describe("rendez-vous", () => {
     await expect(inTx(f.cashierCtx, (ctx) => saveAppointment(ctx, { ...base, time: "12:00" }))).rejects.toThrow(
       /déjà un rendez-vous/,
     );
-    // Une autre coiffeuse peut prendre le créneau
+    // Un autre coiffeur peut prendre le créneau
     await inTx(f.cashierCtx, (ctx) =>
       saveAppointment(ctx, { ...base, employeeId: f.employees.fatou.id, time: "12:00" }),
     );

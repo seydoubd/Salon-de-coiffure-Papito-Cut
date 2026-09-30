@@ -1,16 +1,16 @@
 # Papito Cut · Caisse et gestion de salon de coiffure
 
-Application web de caisse (POS) et de gestion pour salon de coiffure : encaissement, clientes, coiffeurs et commissions, prestations, forfaits prépayés, rendez-vous, caisse physique, dépenses, statistiques. Pensée pour tablette et téléphone, utilisable au comptoir.
+Application web de caisse (POS) et de gestion pour salon de coiffure : encaissement, clients, coiffeurs et commissions, prestations, forfaits prépayés, rendez-vous, caisse physique, dépenses, statistiques. Pensée pour tablette et téléphone, utilisable au comptoir.
 
 **Stack :** Next.js 16 (App Router) · TypeScript strict · Tailwind CSS 4 · composants type shadcn/Radix · Zod · React Hook Form · TanStack Query · Drizzle ORM · PostgreSQL (Supabase) · Vercel.
 
 ## Flux métier
 
 ```
-Cliente → Prestations → Coiffeur → Panier → Paiement → Vente → Caisse → Comptabilité → Statistiques
+Client → Prestations → Coiffeur → Panier → Paiement → Vente → Caisse → Comptabilité → Statistiques
 ```
 
-Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jour, le CA et les commissions par coiffeur, l'historique de la cliente et les rapports. Une vente n'est jamais supprimée : elle est corrigée, remboursée ou annulée avec un motif, et tout est tracé dans le journal d'audit.
+Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jour, le CA et les commissions par coiffeur, l'historique du client et les rapports. Une vente n'est jamais supprimée : elle est corrigée, remboursée ou annulée avec un motif, et tout est tracé dans le journal d'audit.
 
 ## Modules
 
@@ -19,7 +19,7 @@ Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jou
 | Tableau de bord                                                                                              | `/`                          | ✅                  |
 | Caisse (POS) avec tiroir sur le même écran (ouverture, entrées/sorties, clôture, écarts) ; journal de caisse | `/caisse`, `/caisse/journal` | ✅                  |
 | Transactions : correction, remboursement, annulation                                                         | `/ventes`                    | ✅                  |
-| Clientes (fiche, historique, forfaits)                                                                       | `/clients`                   | ✅                  |
+| Clients (fiche, historique, forfaits)                                                                        | `/clients`                   | ✅                  |
 | Coiffeurs (performances, commissions, paiement)                                                              | `/coiffeurs`                 | ✅                  |
 | Prestations, catégories, forfaits prépayés                                                                   | `/prestations`               | ✅                  |
 | Rendez-vous (jour par coiffeur, semaine, mobile)                                                             | `/rendez-vous`               | ✅                  |
@@ -31,12 +31,12 @@ Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jou
 
 ## Rôles
 
-| Rôle                   | Accès                                               |
-| ---------------------- | --------------------------------------------------- |
-| `OWNER` (propriétaire) | tout, y compris rémunérations et paramètres         |
-| `MANAGER`              | gestion quotidienne, rapports, équipe               |
-| `CASHIER` (caisse)     | caisse, clientes, rendez-vous, ses propres dépenses |
-| `STYLIST` (coiffeur)   | ses rendez-vous et ses performances                 |
+| Rôle                   | Accès                                              |
+| ---------------------- | -------------------------------------------------- |
+| `OWNER` (propriétaire) | tout, y compris rémunérations et paramètres        |
+| `MANAGER`              | gestion quotidienne, rapports, équipe              |
+| `CASHIER` (caisse)     | caisse, clients, rendez-vous, ses propres dépenses |
+| `STYLIST` (coiffeur)   | ses rendez-vous et ses performances                |
 
 Les permissions sont définies à un seul endroit (`src/lib/domain/permissions.ts`) et vérifiées côté serveur à chaque action.
 
