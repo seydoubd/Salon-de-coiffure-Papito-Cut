@@ -149,7 +149,7 @@ describe("cartes d'abonnement", () => {
   });
 
   it("une carte déjà utilisée ne peut pas être annulée ; une carte intégralement remboursée est désactivée", async () => {
-    await expect(inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: cardSaleId, reason: "Test" }))).rejects.toThrow(/déjà été utilisée/);
+    await expect(inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: cardSaleId, reason: "Test" }))).rejects.toThrow(/déjà été utilisé/);
     await inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId: cardSaleId, amount: 20000, method: "WAVE", reason: "Geste commercial" }));
     const [card] = await db.select().from(customerCards).where(and(eq(customerCards.id, cardId)));
     expect(card.status).toBe("CANCELLED");
