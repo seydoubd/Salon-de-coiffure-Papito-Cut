@@ -40,6 +40,7 @@ import { bpsToPercent } from "@/lib/domain/money";
 import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { archiveProductAction, saveProductCategoryAction } from "@/server/actions/stock";
+import { ConsignmentPanel, type ConsignmentSupplier } from "./consignment-panel";
 import { ProductForm } from "./product-form";
 import { AdjustDialog, ReceiveDialog, type StockProduct } from "./stock-dialogs";
 
@@ -52,6 +53,8 @@ export type StockAdminProduct = StockProduct & {
   alertThreshold: number;
   commissionRate: number | null;
   isActive: boolean;
+  supplierShareAmount: number | null;
+  supplierShareRate: number | null;
 };
 export type StockAdminCategory = { id: string; name: string; color: string; count: number };
 export type StockAdminMovement = {
@@ -91,6 +94,7 @@ export function StockAdmin({
   today,
   registerOpen,
   initialTab = "products",
+  suppliers,
 }: {
   products: StockAdminProduct[];
   categories: StockAdminCategory[];
@@ -101,7 +105,8 @@ export function StockAdmin({
   tz: string;
   today: string;
   registerOpen: boolean;
-  initialTab?: "products" | "movements";
+  initialTab?: "products" | "movements" | "consignment";
+  suppliers: ConsignmentSupplier[];
 }) {
   const { pending, run } = useServerAction();
   const [dialog, setDialog] = useState<Dialogs>(null);
@@ -193,7 +198,19 @@ export function StockAdmin({
         <TabsList>
           <TabsTrigger value="products">Produits</TabsTrigger>
           <TabsTrigger value="movements">Mouvements</TabsTrigger>
+          <TabsTrigger value="consignment">Dépôt-vente</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="consignment" className="mt-4">
+          <ConsignmentPanel
+            suppliers={suppliers}
+            currency={currency}
+            tz={tz}
+            today={today}
+            registerOpen={registerOpen}
+            canManage={canManage}
+          />
+        </TabsContent>
 
         <TabsContent value="products" className="mt-4 flex flex-col gap-4">
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
@@ -264,6 +281,7 @@ export function StockAdmin({
                             )}
                             <span className="truncate">{p.name}</span>
                             {!p.isActive && <Badge variant="outline">Masqué</Badge>}
+                            {p.consignment && <Badge variant="outline">Dépôt-vente</Badge>}
                           </div>
                           <div className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
                             {[
@@ -416,6 +434,13 @@ export function StockAdmin({
                         commissionPercent:
                           dialog.product.commissionRate === null ? null : bpsToPercent(dialog.product.commissionRate),
                         isActive: dialog.product.isActive,
+                        consignment: dialog.product.consignment,
+                        supplierName: dialog.product.supplierName ?? "",
+                        supplierShareType: dialog.product.supplierShareRate !== null ? "PERCENT" : "AMOUNT",
+                        supplierShareValue:
+                          dialog.product.supplierShareRate !== null
+                            ? bpsToPercent(dialog.product.supplierShareRate)
+                            : (dialog.product.supplierShareAmount ?? 0),
                       }
                     : undefined
                 }

@@ -126,7 +126,6 @@ describe("stock et vente de produits", () => {
         quantity: 10,
         unitCost: 2200,
         supplier: "Grossiste Sandaga",
-        asExpense: true,
         paymentMethod: "CASH",
         paidFromRegister: true,
         date: "2026-09-30",
