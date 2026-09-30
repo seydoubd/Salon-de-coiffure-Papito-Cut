@@ -11,7 +11,13 @@ import {
   getCustomerStats,
 } from "@/server/queries/analytics";
 import { saveAppointment } from "@/server/services/appointments";
-import { addCashMovement, closeRegister, getOpenRegisterRow, getRegisterDetail, openRegister } from "@/server/services/cash";
+import {
+  addCashMovement,
+  closeRegister,
+  getOpenRegisterRow,
+  getRegisterDetail,
+  openRegister,
+} from "@/server/services/cash";
 import { saveService } from "@/server/services/catalog";
 import { DomainError } from "@/server/services/context";
 import { createExpense, deleteExpense, payCommissions } from "@/server/services/expenses";
@@ -211,9 +217,13 @@ describe("workflow complet de caisse", () => {
     expect(awa.revenue).toBe(awaBefore.revenue - 6000); // 30000/35000 × 7000
     expect(awa.commissions).toBe(awaBefore.commissions - 1800);
     await expect(
-      inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId: firstSaleId, amount: 50000, method: "WAVE", reason: "trop" })),
+      inTx(f.ownerCtx, (ctx) =>
+        refundSale(ctx, { saleId: firstSaleId, amount: 50000, method: "WAVE", reason: "trop" }),
+      ),
     ).rejects.toThrow(/dépasser/);
-    await inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId: firstSaleId, amount: 28000, method: "WAVE", reason: "Total" }));
+    await inTx(f.ownerCtx, (ctx) =>
+      refundSale(ctx, { saleId: firstSaleId, amount: 28000, method: "WAVE", reason: "Total" }),
+    );
     const [row2] = await db.select().from(sales).where(eq(sales.id, firstSaleId));
     expect(row2.status).toBe("REFUNDED");
   });
@@ -227,7 +237,11 @@ describe("workflow complet de caisse", () => {
     );
     const [item] = await db.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
     await inTx(f.ownerCtx, (ctx) =>
-      correctSale(ctx, { saleId: sale.id, items: [{ saleItemId: item.id, employeeId: f.employees.fatou.id }], reason: "Mauvaise coiffeuse" }),
+      correctSale(ctx, {
+        saleId: sale.id,
+        items: [{ saleItemId: item.id, employeeId: f.employees.fatou.id }],
+        reason: "Mauvaise coiffeuse",
+      }),
     );
     const coms = await db.select().from(commissions).where(eq(commissions.saleItemId, item.id));
     const active = coms.filter((c) => c.status !== "CANCELLED");
@@ -276,12 +290,16 @@ describe("dépenses, caisse et commissions", () => {
     const after = await getEmployeePerformance(scope(), today());
     expect(after.rows.find((r) => r.employee.firstName === "Awa")!.pendingCommissions).toBe(0);
     await expect(
-      inTx(f.ownerCtx, (ctx) => payCommissions(ctx, { employeeId: f.employees.awa.id, from: ymd, to: ymd, paymentMethod: "WAVE" })),
+      inTx(f.ownerCtx, (ctx) =>
+        payCommissions(ctx, { employeeId: f.employees.awa.id, from: ymd, to: ymd, paymentMethod: "WAVE" }),
+      ),
     ).rejects.toThrow(/Aucune commission/);
   });
 
   it("mouvements de caisse et fermeture avec écart", async () => {
-    await inTx(f.cashierCtx, (ctx) => addCashMovement(ctx, { type: "IN", amount: 10000, description: "Appoint monnaie" }));
+    await inTx(f.cashierCtx, (ctx) =>
+      addCashMovement(ctx, { type: "IN", amount: 10000, description: "Appoint monnaie" }),
+    );
     await inTx(f.cashierCtx, (ctx) => addCashMovement(ctx, { type: "OUT", amount: 2000, description: "Taxi" }));
     await expect(
       inTx(f.cashierCtx, (ctx) => addCashMovement(ctx, { type: "OUT", amount: 10_000_000, description: "Trop" })),
@@ -328,7 +346,9 @@ describe("rendez-vous", () => {
       /déjà un rendez-vous/,
     );
     // Une autre coiffeuse peut prendre le créneau
-    await inTx(f.cashierCtx, (ctx) => saveAppointment(ctx, { ...base, employeeId: f.employees.fatou.id, time: "12:00" }));
+    await inTx(f.cashierCtx, (ctx) =>
+      saveAppointment(ctx, { ...base, employeeId: f.employees.fatou.id, time: "12:00" }),
+    );
     // Juste après la fin : autorisé
     await inTx(f.cashierCtx, (ctx) => saveAppointment(ctx, { ...base, time: "13:00" }));
   });

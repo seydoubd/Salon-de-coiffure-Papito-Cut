@@ -10,7 +10,12 @@ export function useServerAction() {
   const router = useRouter();
   function run<T>(
     action: () => Promise<ActionResult<T>>,
-    opts: { success?: string; onSuccess?: (data: T) => void; onError?: (r: Extract<ActionResult<T>, { ok: false }>) => void; refresh?: boolean } = {},
+    opts: {
+      success?: string;
+      onSuccess?: (data: T) => void;
+      onError?: (r: Extract<ActionResult<T>, { ok: false }>) => void;
+      refresh?: boolean;
+    } = {},
   ) {
     startTransition(async () => {
       const res = await action();

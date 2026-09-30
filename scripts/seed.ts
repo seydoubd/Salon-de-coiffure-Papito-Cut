@@ -9,7 +9,16 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, addMinutes, format, startOfDay, subDays } from "date-fns";
 import { count, eq } from "drizzle-orm";
 import { db } from "@/server/db";
-import { customerCards, customers, employees, expenseCategories, salons, serviceCategories, services, users } from "@/server/db/schema";
+import {
+  customerCards,
+  customers,
+  employees,
+  expenseCategories,
+  salons,
+  serviceCategories,
+  services,
+  users,
+} from "@/server/db/schema";
 import { hashPassword } from "@/server/auth/password";
 import { saveAppointment } from "@/server/services/appointments";
 import { closeRegister, getOpenRegisterRow, getRegisterDetail, openRegister } from "@/server/services/cash";
@@ -34,7 +43,7 @@ function rand() {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
+const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
 const between = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
 function weighted<T>(entries: Array<[T, number]>): T {
   const total = entries.reduce((a, [, w]) => a + w, 0);
@@ -75,10 +84,51 @@ async function main() {
   const staff = await db
     .insert(employees)
     .values([
-      { salonId: salon.id, firstName: "Awa", lastName: "Ndiaye", phone: "77 451 22 10", jobTitle: "Coiffeuse — tresses", compensationType: "COMMISSION", commissionRate: 3000, hireDate: "2023-03-01", color: "#B4694A" },
-      { salonId: salon.id, firstName: "Fatou", lastName: "Sow", phone: "76 220 18 44", jobTitle: "Coiffeuse — soins", compensationType: "MIXED", fixedSalary: 100000, commissionRate: 1000, hireDate: "2022-09-15", color: "#6B8F71" },
-      { salonId: salon.id, firstName: "Mariama", lastName: "Ba", phone: "78 310 55 09", jobTitle: "Coiffeuse", compensationType: "FIXED", fixedSalary: 150000, hireDate: "2024-01-10", color: "#7A6FA8" },
-      { salonId: salon.id, firstName: "Khady", lastName: "Fall", phone: "77 908 41 23", jobTitle: "Coiffeuse — tresses", compensationType: "COMMISSION", commissionRate: 2500, hireDate: "2024-06-03", color: "#C49A3A" },
+      {
+        salonId: salon.id,
+        firstName: "Awa",
+        lastName: "Ndiaye",
+        phone: "77 451 22 10",
+        jobTitle: "Coiffeuse — tresses",
+        compensationType: "COMMISSION",
+        commissionRate: 3000,
+        hireDate: "2023-03-01",
+        color: "#B4694A",
+      },
+      {
+        salonId: salon.id,
+        firstName: "Fatou",
+        lastName: "Sow",
+        phone: "76 220 18 44",
+        jobTitle: "Coiffeuse — soins",
+        compensationType: "MIXED",
+        fixedSalary: 100000,
+        commissionRate: 1000,
+        hireDate: "2022-09-15",
+        color: "#6B8F71",
+      },
+      {
+        salonId: salon.id,
+        firstName: "Mariama",
+        lastName: "Ba",
+        phone: "78 310 55 09",
+        jobTitle: "Coiffeuse",
+        compensationType: "FIXED",
+        fixedSalary: 150000,
+        hireDate: "2024-01-10",
+        color: "#7A6FA8",
+      },
+      {
+        salonId: salon.id,
+        firstName: "Khady",
+        lastName: "Fall",
+        phone: "77 908 41 23",
+        jobTitle: "Coiffeuse — tresses",
+        compensationType: "COMMISSION",
+        commissionRate: 2500,
+        hireDate: "2024-06-03",
+        color: "#C49A3A",
+      },
     ])
     .returning();
   const [awa, fatou, mariama, khady] = staff;
@@ -87,47 +137,183 @@ async function main() {
   const [manager, cashier] = await db
     .insert(users)
     .values([
-      { salonId: salon.id, email: "manager@salon.demo", fullName: "Ibrahima Sarr", role: "MANAGER", passwordHash: cashierHash },
-      { salonId: salon.id, email: "caisse@salon.demo", fullName: "Ndeye Diop", role: "CASHIER", passwordHash: cashierHash },
-      { salonId: salon.id, email: "awa@salon.demo", fullName: "Awa Ndiaye", role: "STYLIST", employeeId: awa.id, passwordHash: cashierHash },
+      {
+        salonId: salon.id,
+        email: "manager@salon.demo",
+        fullName: "Ibrahima Sarr",
+        role: "MANAGER",
+        passwordHash: cashierHash,
+      },
+      {
+        salonId: salon.id,
+        email: "caisse@salon.demo",
+        fullName: "Ndeye Diop",
+        role: "CASHIER",
+        passwordHash: cashierHash,
+      },
+      {
+        salonId: salon.id,
+        email: "awa@salon.demo",
+        fullName: "Awa Ndiaye",
+        role: "STYLIST",
+        employeeId: awa.id,
+        passwordHash: cashierHash,
+      },
     ])
     .returning();
   void manager;
   const cashierCtx: ServiceContext = { ...ownerCtx, userId: cashier.id, userName: cashier.fullName, role: "CASHIER" };
 
   console.log("→ Prestations");
-  const cats = Object.fromEntries(
-    (await db.select().from(serviceCategories)).map((c) => [c.name, c.id]),
-  ) as Record<string, string>;
+  const cats = Object.fromEntries((await db.select().from(serviceCategories)).map((c) => [c.name, c.id])) as Record<
+    string,
+    string
+  >;
   const catalog = await db
     .insert(services)
-    .values([
-      { name: "Knotless Braids", categoryId: cats["Tresses"], price: 30000, durationMinutes: 180, commissionRate: 3000, sortOrder: 1 },
-      { name: "Box Braids", categoryId: cats["Tresses"], price: 25000, durationMinutes: 240, commissionRate: 3000, sortOrder: 2 },
-      { name: "Cornrows", categoryId: cats["Tresses"], price: 15000, durationMinutes: 90, commissionRate: 2500, sortOrder: 3 },
-      { name: "Fulani Braids", categoryId: cats["Tresses"], price: 25000, durationMinutes: 180, commissionRate: 3000, sortOrder: 4 },
-      { name: "Brushing", categoryId: cats["Coiffure"], price: 5000, durationMinutes: 45, commissionRate: 2000, sortOrder: 1 },
-      { name: "Coupe", categoryId: cats["Coiffure"], price: 5000, durationMinutes: 30, commissionRate: 2000, sortOrder: 2 },
-      { name: "Mise en plis", categoryId: cats["Coiffure"], price: 7000, durationMinutes: 60, commissionRate: 2000, sortOrder: 3 },
-      { name: "Soin profond", categoryId: cats["Soins"], price: 7000, durationMinutes: 45, commissionRate: 2500, sortOrder: 1 },
-      { name: "Masque", categoryId: cats["Soins"], price: 5000, durationMinutes: 30, commissionRate: 2500, sortOrder: 2 },
-      { name: "Shampoing", categoryId: cats["Soins"], price: 3000, durationMinutes: 20, sortOrder: 3 },
-      { name: "Coloration complète", categoryId: cats["Coloration"], price: 20000, durationMinutes: 120, commissionRate: 2500, sortOrder: 1 },
-      { name: "Pose perruque", categoryId: cats["Pose"], price: 10000, durationMinutes: 60, commissionRate: 2500, sortOrder: 1 },
-    ].map((s) => ({ ...s, salonId: salon.id, description: null })))
+    .values(
+      [
+        {
+          name: "Knotless Braids",
+          categoryId: cats["Tresses"],
+          price: 30000,
+          durationMinutes: 180,
+          commissionRate: 3000,
+          sortOrder: 1,
+        },
+        {
+          name: "Box Braids",
+          categoryId: cats["Tresses"],
+          price: 25000,
+          durationMinutes: 240,
+          commissionRate: 3000,
+          sortOrder: 2,
+        },
+        {
+          name: "Cornrows",
+          categoryId: cats["Tresses"],
+          price: 15000,
+          durationMinutes: 90,
+          commissionRate: 2500,
+          sortOrder: 3,
+        },
+        {
+          name: "Fulani Braids",
+          categoryId: cats["Tresses"],
+          price: 25000,
+          durationMinutes: 180,
+          commissionRate: 3000,
+          sortOrder: 4,
+        },
+        {
+          name: "Brushing",
+          categoryId: cats["Coiffure"],
+          price: 5000,
+          durationMinutes: 45,
+          commissionRate: 2000,
+          sortOrder: 1,
+        },
+        {
+          name: "Coupe",
+          categoryId: cats["Coiffure"],
+          price: 5000,
+          durationMinutes: 30,
+          commissionRate: 2000,
+          sortOrder: 2,
+        },
+        {
+          name: "Mise en plis",
+          categoryId: cats["Coiffure"],
+          price: 7000,
+          durationMinutes: 60,
+          commissionRate: 2000,
+          sortOrder: 3,
+        },
+        {
+          name: "Soin profond",
+          categoryId: cats["Soins"],
+          price: 7000,
+          durationMinutes: 45,
+          commissionRate: 2500,
+          sortOrder: 1,
+        },
+        {
+          name: "Masque",
+          categoryId: cats["Soins"],
+          price: 5000,
+          durationMinutes: 30,
+          commissionRate: 2500,
+          sortOrder: 2,
+        },
+        { name: "Shampoing", categoryId: cats["Soins"], price: 3000, durationMinutes: 20, sortOrder: 3 },
+        {
+          name: "Coloration complète",
+          categoryId: cats["Coloration"],
+          price: 20000,
+          durationMinutes: 120,
+          commissionRate: 2500,
+          sortOrder: 1,
+        },
+        {
+          name: "Pose perruque",
+          categoryId: cats["Pose"],
+          price: 10000,
+          durationMinutes: 60,
+          commissionRate: 2500,
+          sortOrder: 1,
+        },
+      ].map((s) => ({ ...s, salonId: salon.id, description: null })),
+    )
     .returning();
   const byName = Object.fromEntries(catalog.map((s) => [s.name, s]));
 
   console.log("→ Clientes");
   const clients = await db
     .insert(customers)
-    .values([
-      { firstName: "Aïssatou", lastName: "Ndiaye", phone: "77 123 45 67", notes: "Préfère les tresses fines. Cuir chevelu sensible.", birthDate: "1994-05-18", marketingConsent: true },
-      { firstName: "Mame Diarra", lastName: "Sarr", phone: "76 555 12 90", notes: null, birthDate: null, marketingConsent: true },
-      { firstName: "Coumba", lastName: "Diop", phone: "78 402 77 31", notes: "Vient toujours le samedi matin.", birthDate: "1989-11-02", marketingConsent: false },
-      { firstName: "Ndeye Fatou", lastName: "Gueye", phone: "77 640 08 15", notes: null, birthDate: null, marketingConsent: true },
-      { firstName: "Rokhaya", lastName: "Mbaye", phone: "70 118 93 26", notes: "Allergie à l'ammoniaque : coloration sans ammoniaque uniquement.", birthDate: "2000-02-27", marketingConsent: false },
-    ].map((c) => ({ ...c, salonId: salon.id })))
+    .values(
+      [
+        {
+          firstName: "Aïssatou",
+          lastName: "Ndiaye",
+          phone: "77 123 45 67",
+          notes: "Préfère les tresses fines. Cuir chevelu sensible.",
+          birthDate: "1994-05-18",
+          marketingConsent: true,
+        },
+        {
+          firstName: "Mame Diarra",
+          lastName: "Sarr",
+          phone: "76 555 12 90",
+          notes: null,
+          birthDate: null,
+          marketingConsent: true,
+        },
+        {
+          firstName: "Coumba",
+          lastName: "Diop",
+          phone: "78 402 77 31",
+          notes: "Vient toujours le samedi matin.",
+          birthDate: "1989-11-02",
+          marketingConsent: false,
+        },
+        {
+          firstName: "Ndeye Fatou",
+          lastName: "Gueye",
+          phone: "77 640 08 15",
+          notes: null,
+          birthDate: null,
+          marketingConsent: true,
+        },
+        {
+          firstName: "Rokhaya",
+          lastName: "Mbaye",
+          phone: "70 118 93 26",
+          notes: "Allergie à l'ammoniaque : coloration sans ammoniaque uniquement.",
+          birthDate: "2000-02-27",
+          marketingConsent: false,
+        },
+      ].map((c) => ({ ...c, salonId: salon.id })),
+    )
     .returning();
 
   console.log("→ Forfaits prépayés");
@@ -225,7 +411,11 @@ async function main() {
       await db.transaction((tx) =>
         createSale(
           { ...cashierCtx, db: tx },
-          { customerId: subscriber.id, items: [{ cardPlanId: coiffures.id, quantity: 1 }], payments: [{ method: "WAVE", amount: 20000, reference: `TX${between(100000, 999999)}` }] },
+          {
+            customerId: subscriber.id,
+            items: [{ cardPlanId: coiffures.id, quantity: 1 }],
+            payments: [{ method: "WAVE", amount: 20000, reference: `TX${between(100000, 999999)}` }],
+          },
           { at: addMinutes(day, 10 * 60) },
         ),
       );
@@ -239,7 +429,14 @@ async function main() {
           { ...cashierCtx, db: tx },
           {
             customerId: subscriber.id,
-            items: [{ serviceId: byName["Brushing"].id, quantity: 1, employeeId: mariama.id, customerCardId: subscriberCardId }],
+            items: [
+              {
+                serviceId: byName["Brushing"].id,
+                quantity: 1,
+                employeeId: mariama.id,
+                customerCardId: subscriberCardId,
+              },
+            ],
             payments: [],
           },
           { at: addMinutes(day, 9 * 60 + 45) },
@@ -336,7 +533,14 @@ async function main() {
       const date = `${ym}-${String(dayOfMonth).padStart(2, "0")}`;
       if (date > format(todayStart, "yyyy-MM-dd")) continue;
       if (date < format(subDays(todayStart, DAYS), "yyyy-MM-dd")) continue;
-      await createExpense(ownerCtx, { categoryId: expenseCats[code], amount, date, description, paymentMethod, paidFromRegister: false });
+      await createExpense(ownerCtx, {
+        categoryId: expenseCats[code],
+        amount,
+        date,
+        description,
+        paymentMethod,
+        paidFromRegister: false,
+      });
     }
   }
 
@@ -348,7 +552,12 @@ async function main() {
       await db.transaction((tx) =>
         payCommissions(
           { ...ownerCtx, db: tx },
-          { employeeId: e.id, from: format(prevMonthStart, "yyyy-MM-dd"), to: format(prevMonthEnd, "yyyy-MM-dd"), paymentMethod: "WAVE" },
+          {
+            employeeId: e.id,
+            from: format(prevMonthStart, "yyyy-MM-dd"),
+            to: format(prevMonthEnd, "yyyy-MM-dd"),
+            paymentMethod: "WAVE",
+          },
         ),
       );
     } catch {

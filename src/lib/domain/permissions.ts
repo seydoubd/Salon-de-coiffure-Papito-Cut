@@ -62,13 +62,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "services.view",
     "expenses.create",
   ],
-  STYLIST: [
-    "dashboard.view",
-    "sales.viewOwn",
-    "appointments.viewOwn",
-    "appointments.updateOwnStatus",
-    "services.view",
-  ],
+  STYLIST: ["dashboard.view", "sales.viewOwn", "appointments.viewOwn", "appointments.updateOwnStatus", "services.view"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

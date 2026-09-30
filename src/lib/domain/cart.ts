@@ -1,9 +1,7 @@
 import { allocateProportionally, applyRate, BPS } from "./money";
 
 export type DiscountInput =
-  | { type: "AMOUNT"; value: number }
-  | { type: "PERCENT"; /** points de base */ value: number }
-  | null;
+  { type: "AMOUNT"; value: number } | { type: "PERCENT"; /** points de base */ value: number } | null;
 
 export type CartLineInput = {
   unitPrice: number;

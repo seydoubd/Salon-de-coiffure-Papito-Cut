@@ -58,16 +58,17 @@ Sans données de démo, ouvrez `/setup` pour créer le salon et le compte propri
 
 ## Scripts
 
-| Commande                          | Rôle                                                                                                |
-| --------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm run dev` / `build` / `start` | développement, build, production                                                                    |
-| `npm run check`                   | typecheck + lint + tests unitaires                                                                  |
-| `npm test`                        | tests unitaires et d'intégration (base dédiée, `TEST_DATABASE_URL`, par défaut `salon_test` locale) |
-| `npm run db:generate -- --name X` | génère une migration après modification de `schema.ts`                                              |
-| `npm run db:migrate`              | applique les migrations                                                                             |
-| `npm run db:seed`                 | charge les données de démonstration                                                                 |
-| `npm run db:reset`                | vide et recrée la base **locale** (refuse une base distante)                                        |
-| `npm run format`                  | Prettier                                                                                            |
+| Commande                          | Rôle                                                                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev` / `build` / `start` | développement, build, production                                                                                                              |
+| `npm run check`                   | typecheck + lint + tests unitaires                                                                                                            |
+| `npm test`                        | tests unitaires et d'intégration (base dédiée, `TEST_DATABASE_URL`, par défaut `salon_test` locale)                                           |
+| `npm run test:e2e`                | tests de bout en bout Playwright (ordinateur et mobile) sur une base locale fraîchement chargée : `npm run db:reset && npm run db:seed` avant |
+| `npm run db:generate -- --name X` | génère une migration après modification de `schema.ts`                                                                                        |
+| `npm run db:migrate`              | applique les migrations                                                                                                                       |
+| `npm run db:seed`                 | charge les données de démonstration                                                                                                           |
+| `npm run db:reset`                | vide et recrée la base **locale** (refuse une base distante)                                                                                  |
+| `npm run format`                  | Prettier                                                                                                                                      |
 
 ## Architecture
 
@@ -95,7 +96,7 @@ src/
    └─ db/               Schéma Drizzle et connexion
 drizzle/                Migrations SQL versionnées
 scripts/                migrate, seed, reset
-tests/                  unit/ (règles pures) et integration/ (services sur une vraie base)
+tests/                  unit/ (règles pures), integration/ (services sur une vraie base), e2e/ (Playwright)
 docs/                   Déploiement, impression, forfaits
 ```
 

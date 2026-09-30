@@ -29,10 +29,16 @@ describe("panier", () => {
   });
 
   it("applique une réduction en montant", () => {
-    const t = computeCart([{ unitPrice: 30000, quantity: 1 }, { unitPrice: 5000, quantity: 1 }], {
-      type: "AMOUNT",
-      value: 3500,
-    });
+    const t = computeCart(
+      [
+        { unitPrice: 30000, quantity: 1 },
+        { unitPrice: 5000, quantity: 1 },
+      ],
+      {
+        type: "AMOUNT",
+        value: 3500,
+      },
+    );
     expect(t.discountAmount).toBe(3500);
     expect(t.total).toBe(31500);
     // répartie proportionnellement : 3000 sur 30 000, 500 sur 5 000

@@ -45,12 +45,8 @@ export async function getRegisterDetail(ctx: Pick<ServiceContext, "db" | "salonI
     return acc;
   }, {});
   const closedByName = register.register.closedById
-    ? (
-        await ctx.db
-          .select({ name: users.fullName })
-          .from(users)
-          .where(eq(users.id, register.register.closedById))
-      )[0]?.name ?? null
+    ? ((await ctx.db.select({ name: users.fullName }).from(users).where(eq(users.id, register.register.closedById)))[0]
+        ?.name ?? null)
     : null;
   return { ...register.register, openedByName: register.openedByName, closedByName, movements, expected, byType };
 }
@@ -100,7 +96,11 @@ export async function addCashMovement(ctx: ServiceContext, raw: z.input<typeof c
       createdById: ctx.userId,
     })
     .returning();
-  await audit(ctx, "cash.movement", "cash_register", register.id, { type: input.type, amount, description: input.description });
+  await audit(ctx, "cash.movement", "cash_register", register.id, {
+    type: input.type,
+    amount,
+    description: input.description,
+  });
   return row;
 }
 

@@ -80,7 +80,6 @@ export async function getSummary({ salonId, tz, db: x = db }: Scope, range: Date
   };
 }
 
-
 export async function getRevenueSeries(
   { salonId, tz, db: x = db }: Scope,
   range: DateRange,
@@ -328,7 +327,12 @@ export async function getRecentSales({ salonId, db: x = db }: Scope, limit = 8, 
   const ids = recent.map((r) => r.id);
   const [items, pays] = await Promise.all([
     x
-      .select({ saleId: saleItems.saleId, name: saleItems.name, employeeName: saleItems.employeeName, quantity: saleItems.quantity })
+      .select({
+        saleId: saleItems.saleId,
+        name: saleItems.name,
+        employeeName: saleItems.employeeName,
+        quantity: saleItems.quantity,
+      })
       .from(saleItems)
       .where(inArray(saleItems.saleId, ids)),
     x
@@ -349,14 +353,20 @@ export async function getCurrentCash({ salonId, db: x = db }: Scope) {
       id: cashRegisters.id,
       openingFloat: cashRegisters.openingFloat,
       openedAt: cashRegisters.openedAt,
-      movements: sql`coalesce((select sum(cm.amount) from cash_movements cm where cm.cash_register_id = "cash_registers"."id"), 0)`.mapWith(
-        n,
-      ),
+      movements:
+        sql`coalesce((select sum(cm.amount) from cash_movements cm where cm.cash_register_id = "cash_registers"."id"), 0)`.mapWith(
+          n,
+        ),
     })
     .from(cashRegisters)
     .where(and(eq(cashRegisters.salonId, salonId), eq(cashRegisters.status, "OPEN")));
   if (!reg) return null;
-  return { id: reg.id, openedAt: reg.openedAt, openingFloat: reg.openingFloat, expected: reg.openingFloat + reg.movements };
+  return {
+    id: reg.id,
+    openedAt: reg.openedAt,
+    openingFloat: reg.openingFloat,
+    expected: reg.openingFloat + reg.movements,
+  };
 }
 
 /** Évolution mensuelle CA / dépenses sur les N derniers mois (inclus le mois courant). */

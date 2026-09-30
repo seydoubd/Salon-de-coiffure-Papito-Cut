@@ -4,7 +4,15 @@ import { buildReceipt, normalizeReceiptWidth, type ReceiptInput } from "@/lib/pr
 
 const input: ReceiptInput = {
   width: 58,
-  salon: { name: "Salon Élégance", address: "Dakar", phone: "77 000 00 00", currency: "FCFA", timezone: "Africa/Dakar", footer: "Merci !", logoFileId: null },
+  salon: {
+    name: "Salon Élégance",
+    address: "Dakar",
+    phone: "77 000 00 00",
+    currency: "FCFA",
+    timezone: "Africa/Dakar",
+    footer: "Merci !",
+    logoFileId: null,
+  },
   sale: {
     number: 12,
     createdAt: new Date("2026-09-29T10:30:00Z"),
@@ -18,7 +26,9 @@ const input: ReceiptInput = {
       { name: "Knotless Braids très longues avec extensions", quantity: 1, lineSubtotal: 15000, employeeName: "Awa" },
       { name: "Brushing", quantity: 2, lineSubtotal: 5000, employeeName: null },
     ],
-    payments: [{ kind: "PAYMENT", method: "CASH", amount: 18000, amountReceived: 20000, changeGiven: 2000, reference: null }],
+    payments: [
+      { kind: "PAYMENT", method: "CASH", amount: 18000, amountReceived: 20000, changeGiven: 2000, reference: null },
+    ],
   },
 };
 

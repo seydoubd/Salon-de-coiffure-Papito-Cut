@@ -12,10 +12,7 @@ export type CommissionEmployee = {
  * - Salaire fixe : aucune commission.
  * - Commission / mixte : le taux propre à la prestation prime, sinon le taux de l'employé.
  */
-export function resolveCommissionRate(
-  employee: CommissionEmployee | null,
-  serviceRate: number | null,
-): number {
+export function resolveCommissionRate(employee: CommissionEmployee | null, serviceRate: number | null): number {
   if (!employee || employee.compensationType === "FIXED") return 0;
   return serviceRate ?? employee.commissionRate;
 }

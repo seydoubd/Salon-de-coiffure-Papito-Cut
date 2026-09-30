@@ -29,7 +29,10 @@ export async function saveCustomer(ctx: ServiceContext, raw: z.input<typeof cust
     await audit(ctx, "customer.update", "customer", id);
     return row;
   }
-  const [row] = await ctx.db.insert(customers).values({ ...input, salonId: ctx.salonId }).returning();
+  const [row] = await ctx.db
+    .insert(customers)
+    .values({ ...input, salonId: ctx.salonId })
+    .returning();
   await audit(ctx, "customer.create", "customer", row.id);
   return row;
 }
@@ -79,14 +82,22 @@ export async function saveEmployee(
       .set(canEditCompensation ? { ...base, ...compensation } : base)
       .where(eq(employees.id, id))
       .returning();
-    await audit(ctx, "employee.update", "employee", id, canEditCompensation ? { before: pickComp(before), after: compensation } : undefined);
+    await audit(
+      ctx,
+      "employee.update",
+      "employee",
+      id,
+      canEditCompensation ? { before: pickComp(before), after: compensation } : undefined,
+    );
     return row;
   }
   const [row] = await ctx.db
     .insert(employees)
     .values({
       ...base,
-      ...(canEditCompensation ? compensation : { compensationType: "FIXED" as const, fixedSalary: 0, commissionRate: 0 }),
+      ...(canEditCompensation
+        ? compensation
+        : { compensationType: "FIXED" as const, fixedSalary: 0, commissionRate: 0 }),
       salonId: ctx.salonId,
     })
     .returning();
@@ -133,7 +144,10 @@ export async function saveService(ctx: ServiceContext, raw: z.input<typeof servi
     }
     return row;
   }
-  const [row] = await ctx.db.insert(services).values({ ...values, salonId: ctx.salonId }).returning();
+  const [row] = await ctx.db
+    .insert(services)
+    .values({ ...values, salonId: ctx.salonId })
+    .returning();
   await audit(ctx, "service.create", "service", row.id, { name: row.name, price: row.price });
   return row;
 }
@@ -159,7 +173,10 @@ export async function saveCategory(ctx: ServiceContext, raw: z.input<typeof cate
     if (!row) throw new DomainError("Catégorie introuvable.");
     return row;
   }
-  const [row] = await ctx.db.insert(serviceCategories).values({ ...input, salonId: ctx.salonId }).returning();
+  const [row] = await ctx.db
+    .insert(serviceCategories)
+    .values({ ...input, salonId: ctx.salonId })
+    .returning();
   return row;
 }
 
@@ -169,7 +186,8 @@ export async function deleteCategory(ctx: ServiceContext, id: string) {
     .from(services)
     .where(and(eq(services.categoryId, id), isNull(services.deletedAt)))
     .limit(1);
-  if (used) throw new DomainError("Cette catégorie contient des prestations : déplacez-les ou désactivez la catégorie.");
+  if (used)
+    throw new DomainError("Cette catégorie contient des prestations : déplacez-les ou désactivez la catégorie.");
   await ctx.db
     .delete(serviceCategories)
     .where(and(eq(serviceCategories.id, id), eq(serviceCategories.salonId, ctx.salonId)));

@@ -41,9 +41,9 @@ describe("commissions", () => {
     expect(computeEstimatedPay({ compensationType: "FIXED", commissionRate: 0, fixedSalary: 200000 }, 50000)).toBe(
       200000,
     );
-    expect(
-      computeEstimatedPay({ compensationType: "MIXED", commissionRate: 1000, fixedSalary: 100000 }, 25000),
-    ).toBe(125000);
+    expect(computeEstimatedPay({ compensationType: "MIXED", commissionRate: 1000, fixedSalary: 100000 }, 25000)).toBe(
+      125000,
+    );
     expect(computeEstimatedPay({ compensationType: "COMMISSION", commissionRate: 3000, fixedSalary: 0 }, 42000)).toBe(
       42000,
     );

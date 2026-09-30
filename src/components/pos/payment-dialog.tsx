@@ -192,7 +192,9 @@ export function PaymentDialog({
               <div className="text-muted-foreground mt-1">{summary.services}</div>
               {summary.stylists && <div className="text-muted-foreground italic">{summary.stylists}</div>}
               <div className="mt-2 font-semibold">{done.methods}</div>
-              <div className="text-muted-foreground mt-1 text-xs">{formatSaleNumber(done.number)}</div>
+              <div className="text-muted-foreground mt-1 text-xs" data-testid="sale-number">
+                {formatSaleNumber(done.number)}
+              </div>
             </div>
             <div className="mt-6 grid w-full max-w-sm gap-2">
               <Button size="xl" variant="brand" onClick={() => onOpenChange(false)} autoFocus data-testid="new-sale">

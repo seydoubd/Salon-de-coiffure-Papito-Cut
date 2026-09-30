@@ -39,7 +39,10 @@ describe("cartes d'abonnement", () => {
   it("refuse de vendre une carte sans cliente", async () => {
     await expect(
       inTx(f.cashierCtx, (ctx) =>
-        createSale(ctx, { items: [{ cardPlanId: planId, quantity: 1 }], payments: [{ method: "CASH", amount: 20000 }] }),
+        createSale(ctx, {
+          items: [{ cardPlanId: planId, quantity: 1 }],
+          payments: [{ method: "CASH", amount: 20000 }],
+        }),
       ),
     ).rejects.toThrow(/cliente/);
   });
@@ -69,7 +72,9 @@ describe("cartes d'abonnement", () => {
     const res = await inTx(f.cashierCtx, (ctx) =>
       createSale(ctx, {
         customerId: f.customer.id,
-        items: [{ serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id, customerCardId: cardId }],
+        items: [
+          { serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id, customerCardId: cardId },
+        ],
         payments: [],
       }),
     );
@@ -111,18 +116,30 @@ describe("cartes d'abonnement", () => {
     const pay = { payments: [] as never[] };
     await expect(
       inTx(f.cashierCtx, (ctx) =>
-        createSale(ctx, { customerId: f.customer.id, items: [{ serviceId: f.services.knotless.id, quantity: 1, customerCardId: cardId }], ...pay }),
+        createSale(ctx, {
+          customerId: f.customer.id,
+          items: [{ serviceId: f.services.knotless.id, quantity: 1, customerCardId: cardId }],
+          ...pay,
+        }),
       ),
     ).rejects.toThrow(/pas incluse/);
     await expect(
       inTx(f.cashierCtx, (ctx) =>
-        createSale(ctx, { customerId: f.customer.id, items: [{ serviceId: f.services.brushing.id, quantity: 5, customerCardId: cardId }], ...pay }),
+        createSale(ctx, {
+          customerId: f.customer.id,
+          items: [{ serviceId: f.services.brushing.id, quantity: 5, customerCardId: cardId }],
+          ...pay,
+        }),
       ),
     ).rejects.toThrow(/que 4 séance/);
     const [other] = await db.insert(customers).values({ salonId: f.salon.id, firstName: "Khadija" }).returning();
     await expect(
       inTx(f.cashierCtx, (ctx) =>
-        createSale(ctx, { customerId: other.id, items: [{ serviceId: f.services.brushing.id, quantity: 1, customerCardId: cardId }], ...pay }),
+        createSale(ctx, {
+          customerId: other.id,
+          items: [{ serviceId: f.services.brushing.id, quantity: 1, customerCardId: cardId }],
+          ...pay,
+        }),
       ),
     ).rejects.toThrow(/n'appartient pas/);
     await expect(
@@ -136,7 +153,9 @@ describe("cartes d'abonnement", () => {
     const res = await inTx(f.cashierCtx, (ctx) =>
       createSale(ctx, {
         customerId: f.customer.id,
-        items: [{ serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id, customerCardId: cardId }],
+        items: [
+          { serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id, customerCardId: cardId },
+        ],
         payments: [],
       }),
     );
@@ -149,9 +168,16 @@ describe("cartes d'abonnement", () => {
   });
 
   it("une carte déjà utilisée ne peut pas être annulée ; une carte intégralement remboursée est désactivée", async () => {
-    await expect(inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: cardSaleId, reason: "Test" }))).rejects.toThrow(/déjà été utilisé/);
-    await inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId: cardSaleId, amount: 20000, method: "WAVE", reason: "Geste commercial" }));
-    const [card] = await db.select().from(customerCards).where(and(eq(customerCards.id, cardId)));
+    await expect(inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: cardSaleId, reason: "Test" }))).rejects.toThrow(
+      /déjà été utilisé/,
+    );
+    await inTx(f.ownerCtx, (ctx) =>
+      refundSale(ctx, { saleId: cardSaleId, amount: 20000, method: "WAVE", reason: "Geste commercial" }),
+    );
+    const [card] = await db
+      .select()
+      .from(customerCards)
+      .where(and(eq(customerCards.id, cardId)));
     expect(card.status).toBe("CANCELLED");
     expect(await getUsableCards(f.salon.id, f.customer.id)).toHaveLength(0);
   });

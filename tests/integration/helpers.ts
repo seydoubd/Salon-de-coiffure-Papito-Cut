@@ -15,7 +15,9 @@ export async function resetDatabase() {
     throw new Error("Les tests d'intégration doivent tourner sur une base locale de test.");
   }
   const client = postgres(url, { max: 1, onnotice: () => {} });
-  await client.unsafe("drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;");
+  await client.unsafe(
+    "drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;",
+  );
   await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
   await client.end();
 }
@@ -38,13 +40,33 @@ export async function createFixture() {
   });
   const ownerCtx = ctxFor(owner.id, owner.fullName, "OWNER");
 
-  const [tresses] = await db.select().from(serviceCategories).where(sql`${serviceCategories.name} = 'Tresses'`);
-  const [soins] = await db.select().from(serviceCategories).where(sql`${serviceCategories.name} = 'Soins'`);
+  const [tresses] = await db
+    .select()
+    .from(serviceCategories)
+    .where(sql`${serviceCategories.name} = 'Tresses'`);
+  const [soins] = await db
+    .select()
+    .from(serviceCategories)
+    .where(sql`${serviceCategories.name} = 'Soins'`);
   const [knotless, soin, brushing] = await db
     .insert(services)
     .values([
-      { salonId: salon.id, categoryId: tresses.id, name: "Knotless Braids", price: 30000, durationMinutes: 180, commissionRate: 3000 },
-      { salonId: salon.id, categoryId: soins.id, name: "Soin profond", price: 5000, durationMinutes: 30, commissionRate: 2500 },
+      {
+        salonId: salon.id,
+        categoryId: tresses.id,
+        name: "Knotless Braids",
+        price: 30000,
+        durationMinutes: 180,
+        commissionRate: 3000,
+      },
+      {
+        salonId: salon.id,
+        categoryId: soins.id,
+        name: "Soin profond",
+        price: 5000,
+        durationMinutes: 30,
+        commissionRate: 2500,
+      },
       { salonId: salon.id, categoryId: soins.id, name: "Brushing", price: 5000, durationMinutes: 45 },
     ])
     .returning();
@@ -68,7 +90,10 @@ export async function createFixture() {
     password: "motdepasse",
   });
   const cashierCtx = ctxFor(cashier.id, "Caissière", "CASHIER");
-  const cats = await db.select().from(expenseCategories).where(sql`${expenseCategories.salonId} = ${salon.id}`);
+  const cats = await db
+    .select()
+    .from(expenseCategories)
+    .where(sql`${expenseCategories.salonId} = ${salon.id}`);
   return {
     salon,
     ownerCtx,

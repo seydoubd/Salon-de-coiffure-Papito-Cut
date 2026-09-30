@@ -11,7 +11,13 @@ export async function listCardPlans(salonId: string, onlyActive = false) {
   return db
     .select()
     .from(cardPlans)
-    .where(and(eq(cardPlans.salonId, salonId), isNull(cardPlans.deletedAt), onlyActive ? eq(cardPlans.isActive, true) : undefined))
+    .where(
+      and(
+        eq(cardPlans.salonId, salonId),
+        isNull(cardPlans.deletedAt),
+        onlyActive ? eq(cardPlans.isActive, true) : undefined,
+      ),
+    )
     .orderBy(asc(cardPlans.sortOrder), asc(cardPlans.price));
 }
 export type CardPlanRow = Awaited<ReturnType<typeof listCardPlans>>[number];
@@ -40,7 +46,12 @@ export async function getCustomerCards(salonId: string, customerId: string) {
     .from(cardRedemptions)
     .innerJoin(sales, eq(sales.id, cardRedemptions.saleId))
     .innerJoin(saleItems, eq(saleItems.id, cardRedemptions.saleItemId))
-    .where(inArray(cardRedemptions.cardId, cards.map((c) => c.card.id)))
+    .where(
+      inArray(
+        cardRedemptions.cardId,
+        cards.map((c) => c.card.id),
+      ),
+    )
     .orderBy(desc(cardRedemptions.createdAt));
   const now = new Date();
   return cards.map(({ card, saleNumber }) => ({
@@ -117,7 +128,10 @@ export async function getCardsReport(salonId: string, range: DateRange) {
       .select({
         cards: sql`count(*)`.mapWith(n),
         sessions: sql`coalesce(sum(${customerCards.remainingSessions}), 0)`.mapWith(n),
-        value: sql`coalesce(sum(round(${customerCards.pricePaid}::numeric * ${customerCards.remainingSessions} / ${customerCards.totalSessions})), 0)`.mapWith(n),
+        value:
+          sql`coalesce(sum(round(${customerCards.pricePaid}::numeric * ${customerCards.remainingSessions} / ${customerCards.totalSessions})), 0)`.mapWith(
+            n,
+          ),
       })
       .from(customerCards)
       .where(

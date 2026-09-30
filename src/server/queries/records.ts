@@ -45,7 +45,12 @@ export async function getPosCatalog(salonId: string) {
       .where(and(eq(services.salonId, salonId), eq(services.isActive, true), isNull(services.deletedAt)))
       .orderBy(asc(services.sortOrder), asc(services.name)),
     db
-      .select({ id: employees.id, firstName: employees.firstName, lastName: employees.lastName, color: employees.color })
+      .select({
+        id: employees.id,
+        firstName: employees.firstName,
+        lastName: employees.lastName,
+        color: employees.color,
+      })
       .from(employees)
       .where(and(eq(employees.salonId, salonId), eq(employees.status, "ACTIVE"), isNull(employees.deletedAt)))
       .orderBy(asc(employees.firstName)),
@@ -73,10 +78,14 @@ export async function listSales(salonId: string, f: SaleFilters) {
   if (f.customerId) conds.push(eq(sales.customerId, f.customerId));
   if (f.status) conds.push(eq(sales.status, f.status));
   if (f.employeeId) {
-    conds.push(sql`exists (select 1 from sale_items si where si.sale_id = "sales"."id" and si.employee_id = ${f.employeeId})`);
+    conds.push(
+      sql`exists (select 1 from sale_items si where si.sale_id = "sales"."id" and si.employee_id = ${f.employeeId})`,
+    );
   }
   if (f.serviceId) {
-    conds.push(sql`exists (select 1 from sale_items si where si.sale_id = "sales"."id" and si.service_id = ${f.serviceId})`);
+    conds.push(
+      sql`exists (select 1 from sale_items si where si.sale_id = "sales"."id" and si.service_id = ${f.serviceId})`,
+    );
   }
   if (f.method) {
     conds.push(
@@ -116,7 +125,9 @@ export async function listSales(salonId: string, f: SaleFilters) {
     db
       .select({
         total: count(),
-        sum: sql`coalesce(sum(case when ${sales.status} <> 'CANCELLED' then ${sales.total} - ${sales.refundedAmount} else 0 end), 0)`.mapWith(n),
+        sum: sql`coalesce(sum(case when ${sales.status} <> 'CANCELLED' then ${sales.total} - ${sales.refundedAmount} else 0 end), 0)`.mapWith(
+          n,
+        ),
       })
       .from(sales)
       .where(where),
@@ -317,7 +328,12 @@ export async function getCustomerDetail(salonId: string, id: string) {
   const ids = history.map((h) => h.id);
   const items = ids.length
     ? await db
-        .select({ saleId: saleItems.saleId, name: saleItems.name, employeeName: saleItems.employeeName, lineTotal: saleItems.lineTotal })
+        .select({
+          saleId: saleItems.saleId,
+          name: saleItems.name,
+          employeeName: saleItems.employeeName,
+          lineTotal: saleItems.lineTotal,
+        })
         .from(saleItems)
         .where(inArray(saleItems.saleId, ids))
     : [];
@@ -399,8 +415,13 @@ export async function getEmployeeDetail(salonId: string, id: string, range: Date
     db
       .select({
         total: sql`coalesce(sum(${commissions.amount}), 0)`.mapWith(n),
-        pending: sql`coalesce(sum(case when ${commissions.status} = 'PENDING' then ${commissions.amount} else 0 end), 0)`.mapWith(n),
-        paid: sql`coalesce(sum(case when ${commissions.status} = 'PAID' then ${commissions.amount} else 0 end), 0)`.mapWith(n),
+        pending:
+          sql`coalesce(sum(case when ${commissions.status} = 'PENDING' then ${commissions.amount} else 0 end), 0)`.mapWith(
+            n,
+          ),
+        paid: sql`coalesce(sum(case when ${commissions.status} = 'PAID' then ${commissions.amount} else 0 end), 0)`.mapWith(
+          n,
+        ),
       })
       .from(commissions)
       .where(
@@ -593,4 +614,3 @@ export async function listUsers(salonId: string) {
     .where(eq(users.salonId, salonId))
     .orderBy(asc(users.role), asc(users.fullName));
 }
-

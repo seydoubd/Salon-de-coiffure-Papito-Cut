@@ -10,8 +10,7 @@ import type { AuthContext } from "@/server/auth/session";
 import { DomainError, type ServiceContext } from "@/server/services/context";
 
 export type ActionResult<T = null> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+  { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export function toServiceContext(auth: AuthContext, executor: ServiceContext["db"] = db): ServiceContext {
   return {
@@ -56,7 +55,12 @@ export function toActionError(err: unknown): { ok: false; error: string; fieldEr
     }
     return { ok: false, error: err.issues[0]?.message ?? "Données invalides", fieldErrors };
   }
-  if (err instanceof DomainError || err instanceof CartError || err instanceof PaymentError || err instanceof AuthError) {
+  if (
+    err instanceof DomainError ||
+    err instanceof CartError ||
+    err instanceof PaymentError ||
+    err instanceof AuthError
+  ) {
     return { ok: false, error: err.message };
   }
   console.error("[action]", err);

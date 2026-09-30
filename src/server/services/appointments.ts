@@ -18,9 +18,18 @@ export async function saveAppointment(ctx: ServiceContext, raw: z.input<typeof a
   const endsAt = addMinutes(startsAt, input.durationMinutes);
 
   const [[customer], [service], [employee]] = await Promise.all([
-    ctx.db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, input.customerId), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt))),
-    ctx.db.select({ id: services.id }).from(services).where(and(eq(services.id, input.serviceId), eq(services.salonId, ctx.salonId))),
-    ctx.db.select({ id: employees.id }).from(employees).where(and(eq(employees.id, input.employeeId), eq(employees.salonId, ctx.salonId))),
+    ctx.db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(and(eq(customers.id, input.customerId), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt))),
+    ctx.db
+      .select({ id: services.id })
+      .from(services)
+      .where(and(eq(services.id, input.serviceId), eq(services.salonId, ctx.salonId))),
+    ctx.db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(eq(employees.id, input.employeeId), eq(employees.salonId, ctx.salonId))),
   ]);
   if (!customer) throw new DomainError("Cliente introuvable.");
   if (!service) throw new DomainError("Prestation introuvable.");

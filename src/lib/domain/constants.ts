@@ -33,14 +33,7 @@ export const COMPENSATION_LABELS: Record<CompensationType, string> = {
   MIXED: "Mixte (fixe + commission)",
 };
 
-export const APPOINTMENT_STATUSES = [
-  "SCHEDULED",
-  "CONFIRMED",
-  "ARRIVED",
-  "COMPLETED",
-  "CANCELLED",
-  "NO_SHOW",
-] as const;
+export const APPOINTMENT_STATUSES = ["SCHEDULED", "CONFIRMED", "ARRIVED", "COMPLETED", "CANCELLED", "NO_SHOW"] as const;
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 export const APPOINTMENT_STATUS_LABELS: Record<AppointmentStatus, string> = {
   SCHEDULED: "Prévu",

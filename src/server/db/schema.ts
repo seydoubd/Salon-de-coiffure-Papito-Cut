@@ -58,12 +58,7 @@ export const appointmentStatus = pgEnum("appointment_status", [
   "CANCELLED",
   "NO_SHOW",
 ]);
-export const saleStatus = pgEnum("sale_status", [
-  "COMPLETED",
-  "PARTIALLY_REFUNDED",
-  "REFUNDED",
-  "CANCELLED",
-]);
+export const saleStatus = pgEnum("sale_status", ["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "CANCELLED"]);
 export const discountType = pgEnum("discount_type", ["AMOUNT", "PERCENT"]);
 export const saleItemType = pgEnum("sale_item_type", ["SERVICE", "PRODUCT", "CARD"]);
 export const customerCardStatus = pgEnum("customer_card_status", ["ACTIVE", "CANCELLED"]);
@@ -86,12 +81,7 @@ export const cashMovementType = pgEnum("cash_movement_type", [
   "EXPENSE",
 ]);
 export const commissionStatus = pgEnum("commission_status", ["PENDING", "PAID", "CANCELLED"]);
-export const stockMovementType = pgEnum("stock_movement_type", [
-  "PURCHASE",
-  "SALE",
-  "USAGE",
-  "ADJUSTMENT",
-]);
+export const stockMovementType = pgEnum("stock_movement_type", ["PURCHASE", "SALE", "USAGE", "ADJUSTMENT"]);
 
 /* ─────────────────────────────── Salon ─────────────────────────────── */
 
@@ -210,10 +200,7 @@ export const customers = pgTable(
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [
-    index("customers_salon_idx").on(t.salonId),
-    index("customers_phone_idx").on(t.salonId, t.phone),
-  ],
+  (t) => [index("customers_salon_idx").on(t.salonId), index("customers_phone_idx").on(t.salonId, t.phone)],
 );
 
 /* ─────────────────────────────── Prestations ─────────────────────────────── */
@@ -268,7 +255,10 @@ export const cardPlans = pgTable(
     /** Durée de validité en jours après l'achat ; null = sans limite. */
     validityDays: integer("validity_days"),
     /** Prestations utilisables avec la carte ; vide = toutes. */
-    serviceIds: uuid("service_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    serviceIds: uuid("service_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
@@ -293,7 +283,10 @@ export const customerCards = pgTable(
     pricePaid: integer("price_paid").notNull(),
     totalSessions: integer("total_sessions").notNull(),
     remainingSessions: integer("remaining_sessions").notNull(),
-    serviceIds: uuid("service_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    serviceIds: uuid("service_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     saleId: uuid("sale_id").references(() => sales.id),
     saleItemId: uuid("sale_item_id"),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }).notNull(),
@@ -353,7 +346,9 @@ export const cashRegisters = pgTable(
   (t) => [
     index("cash_registers_salon_idx").on(t.salonId, t.openedAt),
     // Une seule caisse ouverte à la fois par salon.
-    uniqueIndex("cash_registers_one_open").on(t.salonId).where(sql`${t.status} = 'OPEN'`),
+    uniqueIndex("cash_registers_one_open")
+      .on(t.salonId)
+      .where(sql`${t.status} = 'OPEN'`),
   ],
 );
 

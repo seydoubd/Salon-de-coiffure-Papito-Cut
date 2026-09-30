@@ -48,7 +48,10 @@ export function computeExpiry(purchasedAt: Date, validityDays: number | null): D
   return new Date(purchasedAt.getTime() + validityDays * 24 * 3600 * 1000);
 }
 
-export function cardState(card: Pick<CardSnapshot, "status" | "remainingSessions" | "expiresAt">, now: Date = new Date()): CardState {
+export function cardState(
+  card: Pick<CardSnapshot, "status" | "remainingSessions" | "expiresAt">,
+  now: Date = new Date(),
+): CardState {
   if (card.status === "CANCELLED") return "CANCELLED";
   if (card.remainingSessions <= 0) return "USED_UP";
   if (card.expiresAt && card.expiresAt.getTime() <= now.getTime()) return "EXPIRED";
@@ -74,7 +77,8 @@ export function assertRedeemable(
   if (state === "CANCELLED") throw new CardError("Ce forfait a été annulé.");
   if (state === "EXPIRED") throw new CardError("Ce forfait a expiré.");
   if (state === "USED_UP") throw new CardError("Ce forfait n'a plus de séance disponible.");
-  if (!isServiceEligible(card, req.serviceId)) throw new CardError("Cette prestation n'est pas incluse dans le forfait.");
+  if (!isServiceEligible(card, req.serviceId))
+    throw new CardError("Cette prestation n'est pas incluse dans le forfait.");
   if (req.sessions > card.remainingSessions) {
     throw new CardError(`Il ne reste que ${card.remainingSessions} séance(s) sur ce forfait.`);
   }
@@ -84,7 +88,9 @@ export function assertRedeemable(
  * Additionne les séances demandées par carte sur tout le panier, pour refuser
  * un panier qui consommerait plus de séances que disponible.
  */
-export function sessionsByCard(lines: Array<{ customerCardId?: string | null; quantity: number }>): Map<string, number> {
+export function sessionsByCard(
+  lines: Array<{ customerCardId?: string | null; quantity: number }>,
+): Map<string, number> {
   const m = new Map<string, number>();
   for (const l of lines) if (l.customerCardId) m.set(l.customerCardId, (m.get(l.customerCardId) ?? 0) + l.quantity);
   return m;

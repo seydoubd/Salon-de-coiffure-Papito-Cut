@@ -12,4 +12,3 @@ export const cardPlanSchema = z.object({
   isActive: z.boolean(),
 });
 export type CardPlanInput = z.input<typeof cardPlanSchema>;
-

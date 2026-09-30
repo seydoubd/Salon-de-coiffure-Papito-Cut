@@ -52,11 +52,7 @@ export function resolvePeriod(
   return plain(resolvePeriodTz(period, tz, opts));
 }
 
-function resolvePeriodTz(
-  period: PeriodKey,
-  tz: string,
-  opts: { from?: string; to?: string; now?: Date },
-): DateRange {
+function resolvePeriodTz(period: PeriodKey, tz: string, opts: { from?: string; to?: string; now?: Date }): DateRange {
   const now = nowInTz(tz, opts.now);
   const today = startOfDay(now);
   switch (period) {

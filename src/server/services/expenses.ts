@@ -4,14 +4,7 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { dayStart } from "@/lib/domain/dates";
 import { fullName } from "@/lib/format";
-import {
-  cashMovements,
-  commissions,
-  employees,
-  expenseCategories,
-  expenses,
-  files,
-} from "@/server/db/schema";
+import { cashMovements, commissions, employees, expenseCategories, expenses, files } from "@/server/db/schema";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, expenseSchema, payCommissionsSchema } from "@/lib/validators/expenses";
 import { audit } from "./audit";
 import { getOpenRegisterRow, getRegisterDetail } from "./cash";
@@ -121,10 +114,7 @@ export async function deleteExpense(ctx: ServiceContext, expenseId: string, reas
       });
     }
   }
-  await ctx.db
-    .update(expenses)
-    .set({ deletedAt: new Date(), deletedById: ctx.userId })
-    .where(eq(expenses.id, row.id));
+  await ctx.db.update(expenses).set({ deletedAt: new Date(), deletedById: ctx.userId }).where(eq(expenses.id, row.id));
   await audit(ctx, "expense.delete", "expense", row.id, { amount: row.amount, reason });
 }
 
@@ -146,7 +136,10 @@ export async function payCommissions(ctx: ServiceContext, raw: z.input<typeof pa
     gte(commissions.createdAt, start),
     lt(commissions.createdAt, end),
   );
-  const [{ total }] = await ctx.db.select({ total: sum(commissions.amount).mapWith(Number) }).from(commissions).where(where);
+  const [{ total }] = await ctx.db
+    .select({ total: sum(commissions.amount).mapWith(Number) })
+    .from(commissions)
+    .where(where);
   const amount = total ?? 0;
   if (amount <= 0) throw new DomainError("Aucune commission à payer sur cette période.");
 
@@ -176,4 +169,3 @@ export async function payCommissions(ctx: ServiceContext, raw: z.input<typeof pa
   await audit(ctx, "commission.payout", "employee", employee.id, { amount, from: input.from, to: input.to });
   return { amount, expenseId: expense.id };
 }
-

@@ -20,7 +20,15 @@ export type Receipt = { width: ReceiptWidth; logoUrl: string | null; lines: Rece
 
 export type ReceiptInput = {
   width: number | undefined;
-  salon: { name: string; address: string | null; phone: string | null; currency: string; timezone: string; footer: string; logoFileId: string | null };
+  salon: {
+    name: string;
+    address: string | null;
+    phone: string | null;
+    currency: string;
+    timezone: string;
+    footer: string;
+    logoFileId: string | null;
+  };
   sale: {
     number: number;
     createdAt: Date;
@@ -30,7 +38,13 @@ export type ReceiptInput = {
     subtotal: number;
     discountAmount: number;
     total: number;
-    items: Array<{ name: string; quantity: number; lineSubtotal: number; employeeName: string | null; customerCardId?: string | null }>;
+    items: Array<{
+      name: string;
+      quantity: number;
+      lineSubtotal: number;
+      employeeName: string | null;
+      customerCardId?: string | null;
+    }>;
     payments: Array<{
       kind: "PAYMENT" | "REFUND";
       method: PaymentMethod;
@@ -48,8 +62,10 @@ export function normalizeReceiptWidth(width: number | undefined): ReceiptWidth {
 
 export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   const lines: ReceiptLine[] = [];
-  const text = (t: string, o: Omit<Extract<ReceiptLine, { kind: "text" }>, "kind" | "text"> = {}) => lines.push({ kind: "text", text: t, ...o });
-  const row = (left: string, right: string, o: { bold?: boolean; large?: boolean } = {}) => lines.push({ kind: "row", left, right, ...o });
+  const text = (t: string, o: Omit<Extract<ReceiptLine, { kind: "text" }>, "kind" | "text"> = {}) =>
+    lines.push({ kind: "text", text: t, ...o });
+  const row = (left: string, right: string, o: { bold?: boolean; large?: boolean } = {}) =>
+    lines.push({ kind: "row", left, right, ...o });
   const rule = () => lines.push({ kind: "rule" });
 
   text(salon.name, { align: "center", bold: true, large: true });
@@ -60,10 +76,14 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   row("Date", formatDate(sale.createdAt, "dd/MM/yyyy HH:mm", salon.timezone));
   row("Caisse", sale.cashierName);
   if (sale.customerName) row("Cliente", sale.customerName);
-  if (sale.status !== "COMPLETED") text(`*** ${SALE_STATUS_LABELS[sale.status].toUpperCase()} ***`, { align: "center", bold: true });
+  if (sale.status !== "COMPLETED")
+    text(`*** ${SALE_STATUS_LABELS[sale.status].toUpperCase()} ***`, { align: "center", bold: true });
   rule();
   for (const i of sale.items) {
-    row(`${i.quantity > 1 ? `${i.quantity} x ` : ""}${i.name}`, i.customerCardId ? "Carte" : formatNumber(i.lineSubtotal));
+    row(
+      `${i.quantity > 1 ? `${i.quantity} x ` : ""}${i.name}`,
+      i.customerCardId ? "Carte" : formatNumber(i.lineSubtotal),
+    );
     if (i.employeeName) text(`  par ${i.employeeName}`, { small: true });
   }
   rule();

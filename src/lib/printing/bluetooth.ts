@@ -35,7 +35,7 @@ let cached: { device: BtDevice; characteristic: BtCharacteristic } | null = null
 
 function api(): BtApi | null {
   if (typeof navigator === "undefined") return null;
-  return ((navigator as unknown as { bluetooth?: BtApi }).bluetooth ?? null);
+  return (navigator as unknown as { bluetooth?: BtApi }).bluetooth ?? null;
 }
 
 export function isBluetoothPrintingSupported(): boolean {
@@ -121,7 +121,10 @@ async function write(c: BtCharacteristic, data: Uint8Array<ArrayBuffer>) {
 }
 
 /** Envoie les octets ESC/POS à l'imprimante ; demande l'imprimante au premier usage. */
-export async function printViaBluetooth(data: Uint8Array<ArrayBuffer>, opts: { chooseNew?: boolean } = {}): Promise<string> {
+export async function printViaBluetooth(
+  data: Uint8Array<ArrayBuffer>,
+  opts: { chooseNew?: boolean } = {},
+): Promise<string> {
   try {
     const { device, characteristic } = await connect(!!opts.chooseNew);
     await write(characteristic, data);

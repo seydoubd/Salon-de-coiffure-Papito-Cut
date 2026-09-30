@@ -24,14 +24,22 @@ export async function saveCardPlan(ctx: ServiceContext, raw: z.input<typeof card
       .where(and(eq(cardPlans.id, id), eq(cardPlans.salonId, ctx.salonId), isNull(cardPlans.deletedAt)))
       .returning();
     if (!row) throw new DomainError("Forfait prépayé introuvable.");
-    await audit(ctx, "card_plan.update", "card_plan", row.id, { name: row.name, price: row.price, sessions: row.sessions });
+    await audit(ctx, "card_plan.update", "card_plan", row.id, {
+      name: row.name,
+      price: row.price,
+      sessions: row.sessions,
+    });
     return row;
   }
   const [row] = await ctx.db
     .insert(cardPlans)
     .values({ ...values, salonId: ctx.salonId })
     .returning();
-  await audit(ctx, "card_plan.create", "card_plan", row.id, { name: row.name, price: row.price, sessions: row.sessions });
+  await audit(ctx, "card_plan.create", "card_plan", row.id, {
+    name: row.name,
+    price: row.price,
+    sessions: row.sessions,
+  });
   return row;
 }
 

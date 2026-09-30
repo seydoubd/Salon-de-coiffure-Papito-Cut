@@ -9,7 +9,10 @@ export const employeeSchema = z.object({
   jobTitle: requiredText("Poste", 60),
   status: z.enum(["ACTIVE", "INACTIVE"]),
   hireDate: optionalYmd,
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#B4694A"),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .default("#B4694A"),
   compensationType: z.enum(COMPENSATION_TYPES),
   fixedSalary: money.default(0),
   commissionPercent: percent.default(0),

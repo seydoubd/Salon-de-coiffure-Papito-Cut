@@ -17,13 +17,25 @@ export async function loginAction(raw: { email: string; password: string }): Pro
   const parsed = loginSchema.safeParse(raw);
   if (!parsed.success) return toActionError(parsed.error);
   const { email, password } = parsed.data;
-  const [user] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`).limit(1);
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email}`)
+    .limit(1);
   const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) return { ok: false, error: "E-mail ou mot de passe incorrect." };
   if (!user.isActive) return { ok: false, error: "Ce compte est désactivé. Contactez le propriétaire du salon." };
   await createSession(user.id);
   await audit(
-    { db, salonId: user.salonId, userId: user.id, userName: user.fullName, role: user.role, employeeId: user.employeeId, timezone: "UTC" },
+    {
+      db,
+      salonId: user.salonId,
+      userId: user.id,
+      userName: user.fullName,
+      role: user.role,
+      employeeId: user.employeeId,
+      timezone: "UTC",
+    },
     "auth.login",
     "user",
     user.id,

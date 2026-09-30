@@ -1,7 +1,14 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { computeCart } from "@/lib/domain/cart";
-import { CARD_CATEGORY_NAME, CardError, assertRedeemable, computeExpiry, sessionValue, sessionsByCard } from "@/lib/domain/cards";
+import {
+  CARD_CATEGORY_NAME,
+  CardError,
+  assertRedeemable,
+  computeExpiry,
+  sessionValue,
+  sessionsByCard,
+} from "@/lib/domain/cards";
 import { computeCommission, resolveCommissionRate } from "@/lib/domain/commissions";
 import { allocateProportionally, applyRate } from "@/lib/domain/money";
 import { cashPortion, settlePayments } from "@/lib/domain/payments";
@@ -25,12 +32,7 @@ import {
 import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
-import {
-  cancelSaleSchema,
-  correctSaleSchema,
-  createSaleSchema,
-  refundSaleSchema,
-} from "@/lib/validators/sales";
+import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
 
 export type CreateSaleInput = z.input<typeof createSaleSchema>;
 
@@ -131,9 +133,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     ? await ctx.db
         .select()
         .from(employees)
-        .where(
-          and(eq(employees.salonId, ctx.salonId), inArray(employees.id, employeeIds), isNull(employees.deletedAt)),
-        )
+        .where(and(eq(employees.salonId, ctx.salonId), inArray(employees.id, employeeIds), isNull(employees.deletedAt)))
     : [];
   const employeeMap = new Map(employeeRows.map((e) => [e.id, e]));
   for (const id of employeeIds) {
@@ -199,7 +199,13 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       ...stamp,
     };
     if (l.plan) {
-      return { ...common, itemType: "CARD" as const, cardPlanId: l.plan.id, name: l.plan.name, categoryName: CARD_CATEGORY_NAME };
+      return {
+        ...common,
+        itemType: "CARD" as const,
+        cardPlanId: l.plan.id,
+        name: l.plan.name,
+        categoryName: CARD_CATEGORY_NAME,
+      };
     }
     const employee = l.employeeId ? employeeMap.get(l.employeeId)! : null;
     const rate = resolveCommissionRate(employee, l.service!.commissionRate);
@@ -223,7 +229,10 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   for (const [i, it] of insertedItems.entries()) {
     const plan = lines[i].plan;
     if (!plan) continue;
-    const shares = allocateProportionally(it.lineTotal, Array.from({ length: it.quantity }, () => 1));
+    const shares = allocateProportionally(
+      it.lineTotal,
+      Array.from({ length: it.quantity }, () => 1),
+    );
     await ctx.db.insert(customerCards).values(
       shares.map((pricePaid) => ({
         salonId: ctx.salonId,
@@ -308,7 +317,9 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   if (input.customerId) {
     await ctx.db
       .update(customers)
-      .set({ lastVisitAt: sql`greatest(coalesce(${customers.lastVisitAt}, ${at.toISOString()}::timestamptz), ${at.toISOString()}::timestamptz)` })
+      .set({
+        lastVisitAt: sql`greatest(coalesce(${customers.lastVisitAt}, ${at.toISOString()}::timestamptz), ${at.toISOString()}::timestamptz)`,
+      })
       .where(eq(customers.id, input.customerId));
   }
 
@@ -382,7 +393,9 @@ async function assertSoldCardsUnused(ctx: ServiceContext, saleId: string) {
     .select({ id: cardRedemptions.id })
     .from(cardRedemptions)
     .innerJoin(customerCards, eq(customerCards.id, cardRedemptions.cardId))
-    .where(and(eq(customerCards.saleId, saleId), isNull(cardRedemptions.reversedAt), ne(cardRedemptions.saleId, saleId)))
+    .where(
+      and(eq(customerCards.saleId, saleId), isNull(cardRedemptions.reversedAt), ne(cardRedemptions.saleId, saleId)),
+    )
     .limit(1);
   if (used) {
     throw new DomainError(
@@ -407,7 +420,12 @@ async function reverseCardEffects(ctx: ServiceContext, saleId: string) {
     await ctx.db
       .update(cardRedemptions)
       .set({ reversedAt: new Date() })
-      .where(inArray(cardRedemptions.id, used.map((r) => r.id)));
+      .where(
+        inArray(
+          cardRedemptions.id,
+          used.map((r) => r.id),
+        ),
+      );
   }
   await cancelCards(ctx, and(eq(customerCards.saleId, saleId), eq(customerCards.status, "ACTIVE")));
 }
@@ -539,7 +557,12 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
     const [withCard] = await ctx.db
       .select({ id: saleItems.id })
       .from(saleItems)
-      .where(and(eq(saleItems.saleId, sale.id), sql`(${saleItems.itemType} = 'CARD' or ${saleItems.customerCardId} is not null)`))
+      .where(
+        and(
+          eq(saleItems.saleId, sale.id),
+          sql`(${saleItems.itemType} = 'CARD' or ${saleItems.customerCardId} is not null)`,
+        ),
+      )
       .limit(1);
     if (withCard) {
       throw new DomainError("Cette vente comporte un forfait prépayé : la cliente ne peut pas être modifiée.");
@@ -554,7 +577,9 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
       customerName = fullName(c);
       await ctx.db
         .update(customers)
-        .set({ lastVisitAt: sql`greatest(coalesce(${customers.lastVisitAt}, ${sale.createdAt.toISOString()}::timestamptz), ${sale.createdAt.toISOString()}::timestamptz)` })
+        .set({
+          lastVisitAt: sql`greatest(coalesce(${customers.lastVisitAt}, ${sale.createdAt.toISOString()}::timestamptz), ${sale.createdAt.toISOString()}::timestamptz)`,
+        })
         .where(eq(customers.id, c.id));
     }
     await ctx.db.update(sales).set({ customerId: input.customerId, customerName }).where(eq(sales.id, sale.id));
@@ -576,7 +601,10 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
         : [null];
       if (change.employeeId && !employee) throw new DomainError("Coiffeur introuvable.");
       const [service] = item.serviceId
-        ? await ctx.db.select({ commissionRate: services.commissionRate }).from(services).where(eq(services.id, item.serviceId))
+        ? await ctx.db
+            .select({ commissionRate: services.commissionRate })
+            .from(services)
+            .where(eq(services.id, item.serviceId))
         : [null];
       const rate = resolveCommissionRate(employee ?? null, service?.commissionRate ?? null);
       // Séance de carte : la base reste la valeur des séances ; sinon le montant net encaissé.
@@ -602,7 +630,12 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
           amount: computeCommission(net, rate),
         });
       }
-      changes.push({ field: "employee", item: item.name, from: item.employeeName, to: employee ? fullName(employee) : null });
+      changes.push({
+        field: "employee",
+        item: item.name,
+        from: item.employeeName,
+        to: employee ? fullName(employee) : null,
+      });
     }
   }
 

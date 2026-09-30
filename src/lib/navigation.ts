@@ -20,7 +20,12 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", href: "/", label: "Tableau de bord", permissions: ["dashboard.view"] },
   { key: "pos", href: "/caisse", label: "Caisse", permissions: ["pos.use"] },
   { key: "sales", href: "/ventes", label: "Transactions", permissions: ["sales.view", "sales.viewOwn"] },
-  { key: "appointments", href: "/rendez-vous", label: "Rendez-vous", permissions: ["appointments.view", "appointments.viewOwn"] },
+  {
+    key: "appointments",
+    href: "/rendez-vous",
+    label: "Rendez-vous",
+    permissions: ["appointments.view", "appointments.viewOwn"],
+  },
   { key: "customers", href: "/clients", label: "Clients", permissions: ["customers.view"] },
   { key: "employees", href: "/coiffeurs", label: "Coiffeurs", permissions: ["employees.view"] },
   { key: "services", href: "/prestations", label: "Prestations", permissions: ["services.view"] },

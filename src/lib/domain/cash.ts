@@ -10,10 +10,6 @@ export function computeVariance(expected: number, counted: number): number {
   return counted - expected;
 }
 
-export function isVarianceNoteRequired(
-  variance: number,
-  role: string,
-  requiredFor: readonly string[],
-): boolean {
+export function isVarianceNoteRequired(variance: number, role: string, requiredFor: readonly string[]): boolean {
   return variance !== 0 && requiredFor.includes(role);
 }

@@ -13,7 +13,9 @@ async function main() {
     process.exit(1);
   }
   const client = postgres(url, { max: 1, onnotice: () => {} });
-  await client.unsafe("drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;");
+  await client.unsafe(
+    "drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;",
+  );
   await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
   await client.end();
   console.log("✓ Base réinitialisée");

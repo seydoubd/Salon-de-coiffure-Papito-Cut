@@ -10,7 +10,12 @@ export async function cancelSaleAction(input: { saleId: string; reason: string }
   return runAction("sales.cancel", (ctx) => cancelSale(ctx, input));
 }
 
-export async function refundSaleAction(input: { saleId: string; amount: number; method: "CASH" | "WAVE" | "ORANGE_MONEY" | "CARD"; reason: string }) {
+export async function refundSaleAction(input: {
+  saleId: string;
+  amount: number;
+  method: "CASH" | "WAVE" | "ORANGE_MONEY" | "CARD";
+  reason: string;
+}) {
   return runAction("sales.refund", (ctx) => refundSale(ctx, input));
 }
 

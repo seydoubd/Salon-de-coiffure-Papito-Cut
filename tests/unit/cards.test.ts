@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { assertRedeemable, cardState, computeExpiry, sessionValue, sessionsByCard, type CardSnapshot } from "@/lib/domain/cards";
+import {
+  assertRedeemable,
+  cardState,
+  computeExpiry,
+  sessionValue,
+  sessionsByCard,
+  type CardSnapshot,
+} from "@/lib/domain/cards";
 
 const card: CardSnapshot = {
   customerId: "c1",
@@ -37,11 +44,20 @@ describe("cartes d'abonnement", () => {
   });
 
   it("refuse une autre cliente, une carte épuisée, expirée ou un dépassement", () => {
-    expect(() => assertRedeemable(card, { customerId: "c2", serviceId: "s1", sessions: 1 })).toThrow(/n'appartient pas/);
-    expect(() => assertRedeemable(card, { customerId: null, serviceId: "s1", sessions: 1 })).toThrow(/n'appartient pas/);
-    expect(() => assertRedeemable({ ...card, remainingSessions: 0 }, { customerId: "c1", serviceId: "s1", sessions: 1 })).toThrow(/plus de séance/);
+    expect(() => assertRedeemable(card, { customerId: "c2", serviceId: "s1", sessions: 1 })).toThrow(
+      /n'appartient pas/,
+    );
+    expect(() => assertRedeemable(card, { customerId: null, serviceId: "s1", sessions: 1 })).toThrow(
+      /n'appartient pas/,
+    );
     expect(() =>
-      assertRedeemable({ ...card, expiresAt: new Date(Date.now() - 1000) }, { customerId: "c1", serviceId: "s1", sessions: 1 }),
+      assertRedeemable({ ...card, remainingSessions: 0 }, { customerId: "c1", serviceId: "s1", sessions: 1 }),
+    ).toThrow(/plus de séance/);
+    expect(() =>
+      assertRedeemable(
+        { ...card, expiresAt: new Date(Date.now() - 1000) },
+        { customerId: "c1", serviceId: "s1", sessions: 1 },
+      ),
     ).toThrow(/expiré/);
     expect(() => assertRedeemable(card, { customerId: "c1", serviceId: "s1", sessions: 5 })).toThrow(/que 4 séance/);
   });
