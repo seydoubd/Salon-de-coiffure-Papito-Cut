@@ -92,11 +92,11 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   const planMap = new Map(planRows.map((p) => [p.id, p]));
   for (const id of planIds) {
     const p = planMap.get(id);
-    if (!p) throw new DomainError("Une carte d'abonnement du panier n'existe plus.");
-    if (!p.isActive) throw new DomainError(`La carte « ${p.name} » n'est plus proposée.`);
+    if (!p) throw new DomainError("Un forfait du panier n'existe plus.");
+    if (!p.isActive) throw new DomainError(`Le forfait « ${p.name} » n'est plus proposé.`);
   }
   if (planIds.length && !input.customerId) {
-    throw new DomainError("Choisissez la cliente à qui la carte d'abonnement est vendue.");
+    throw new DomainError("Choisissez la cliente qui paie le forfait prépayé.");
   }
 
   // Cartes utilisées pour régler des prestations : verrouillées le temps de la vente.
@@ -113,7 +113,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     for (const item of input.items) {
       if (!item.customerCardId) continue;
       const card = cardMap.get(item.customerCardId);
-      if (!card) throw new CardError("Carte d'abonnement introuvable.");
+      if (!card) throw new CardError("Forfait prépayé introuvable.");
       assertRedeemable(card, {
         customerId: input.customerId ?? null,
         serviceId: item.serviceId!,
@@ -386,7 +386,7 @@ async function assertSoldCardsUnused(ctx: ServiceContext, saleId: string) {
     .limit(1);
   if (used) {
     throw new DomainError(
-      "La carte d'abonnement vendue dans cette transaction a déjà été utilisée : annulez d'abord les ventes qui l'utilisent, ou faites un remboursement.",
+      "Le forfait payé dans cette transaction a déjà été utilisé : annulez d'abord les ventes qui l'utilisent, ou faites un remboursement.",
     );
   }
 }
@@ -542,7 +542,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
       .where(and(eq(saleItems.saleId, sale.id), sql`(${saleItems.itemType} = 'CARD' or ${saleItems.customerCardId} is not null)`))
       .limit(1);
     if (withCard) {
-      throw new DomainError("Cette vente comporte une carte d'abonnement : la cliente ne peut pas être modifiée.");
+      throw new DomainError("Cette vente comporte un forfait prépayé : la cliente ne peut pas être modifiée.");
     }
     let customerName: string | null = null;
     if (input.customerId) {
@@ -567,7 +567,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
       const item = items.find((i) => i.id === change.saleItemId);
       if (!item) throw new DomainError("Ligne de vente introuvable.");
       if (item.employeeId === change.employeeId) continue;
-      if (item.itemType === "CARD") throw new DomainError("La vente d'une carte n'est pas attribuée à un coiffeur.");
+      if (item.itemType === "CARD") throw new DomainError("Le paiement d'un forfait n'est pas attribué à un coiffeur.");
       const [employee] = change.employeeId
         ? await ctx.db
             .select()

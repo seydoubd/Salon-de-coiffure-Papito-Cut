@@ -39,9 +39,9 @@ export function CartPanel({
   const unknownCard = state.lines.some((l) => l.customerCardId && !cards.some((c) => c.id === l.customerCardId));
   const planWithoutCustomer = !state.customer && state.lines.some((l) => l.kind === "CARD");
   const blocker = planWithoutCustomer
-    ? "Choisissez la cliente à qui la carte est vendue."
+    ? "Choisissez la cliente qui paie le forfait."
     : overused.length
-      ? `Pas assez de séances sur la carte « ${overused[0].name} ».`
+      ? `Pas assez de séances sur le forfait « ${overused[0].name} ».`
       : missingStylist.length
         ? "Choisissez le coiffeur de chaque prestation pour encaisser."
         : null;
@@ -125,7 +125,7 @@ export function CartPanel({
                       <div className="tabular text-muted-foreground text-sm font-semibold">
                         {line.customerCardId ? (
                           <>
-                            <span className="text-brand">Carte</span>{" "}
+                            <span className="text-brand">Forfait</span>{" "}
                             <span className="line-through opacity-60">{formatNumber(line.listPrice)}</span> 0 {currency}
                           </>
                         ) : (
@@ -208,8 +208,8 @@ export function CartPanel({
                       )}
                     >
                       {state.customer
-                        ? "Carte créditée sur la fiche de la cliente après paiement."
-                        : "Choisissez la cliente pour vendre la carte."}
+                        ? "Séances créditées sur la carte de la cliente après paiement."
+                        : "Choisissez la cliente qui paie le forfait."}
                     </p>
                   ) : (
                     <div className="mt-3">

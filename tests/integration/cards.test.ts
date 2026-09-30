@@ -129,7 +129,7 @@ describe("cartes d'abonnement", () => {
       inTx(f.cashierCtx, (ctx) =>
         correctSale(ctx, { saleId: cardSaleId, customerId: other.id, reason: "Erreur de cliente" }),
       ),
-    ).rejects.toThrow(/carte d'abonnement/);
+    ).rejects.toThrow(/forfait prépayé/);
   });
 
   it("l'annulation d'une vente recrédite la séance", async () => {

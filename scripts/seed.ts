@@ -130,12 +130,12 @@ async function main() {
     ].map((c) => ({ ...c, salonId: salon.id })))
     .returning();
 
-  console.log("→ Cartes d'abonnement");
+  console.log("→ Forfaits prépayés");
   const coiffures = await db.transaction((tx) =>
     saveCardPlan(
       { ...ownerCtx, db: tx },
       {
-        name: "Carte 6 coiffures",
+        name: "Forfait 6 coiffures",
         description: "Brushing, coupe ou mise en plis.",
         price: 20000,
         sessions: 6,
@@ -149,7 +149,7 @@ async function main() {
     saveCardPlan(
       { ...ownerCtx, db: tx },
       {
-        name: "Carte 5 soins",
+        name: "Forfait 5 soins",
         description: "Soin profond ou masque.",
         price: 25000,
         sessions: 5,

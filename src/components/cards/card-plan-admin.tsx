@@ -39,7 +39,7 @@ export type AdminCardPlan = {
   isActive: boolean;
 };
 
-/** Formules de cartes d'abonnement (ex. 6 coiffures pour 20 000 FCFA). */
+/** Forfaits prépayés (ex. 6 coiffures pour 20 000 FCFA). */
 export function CardPlanAdmin({
   plans,
   services,
@@ -59,21 +59,21 @@ export function CardPlanAdmin({
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="kicker">Cartes d&apos;abonnement</h2>
+          <h2 className="kicker">Forfaits prépayés</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Vendues en caisse, créditées sur la fiche cliente, utilisées séance par séance.
+            La cliente paie le forfait une fois en caisse ; sa carte (gratuite) est créditée des séances, utilisées au fil des visites.
           </p>
         </div>
         {canManage && (
           <Button variant="outline" onClick={() => setEditing("new")}>
-            <Plus /> Nouvelle carte
+            <Plus /> Nouveau forfait
           </Button>
         )}
       </div>
       {plans.length === 0 ? (
         <Card className="flex items-center gap-4 p-5 text-sm text-muted-foreground">
           <Ticket className="size-8 shrink-0 text-faint" />
-          Aucune carte d&apos;abonnement. Exemple : « 6 coiffures » à 20 000 {currency}, valable 6 mois.
+          Aucun forfait prépayé. Exemple : 6 coiffures payées 20 000 {currency} d&apos;avance, valables 6 mois.
         </Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -104,7 +104,7 @@ export function CardPlanAdmin({
                     </Badge>
                   ))
                 )}
-                {!p.isActive && <Badge>Plus proposée</Badge>}
+                {!p.isActive && <Badge>Plus proposé</Badge>}
               </div>
               {canManage && (
                 <div className="mt-auto flex justify-end gap-1 border-t border-border pt-3">
@@ -120,13 +120,13 @@ export function CardPlanAdmin({
                     <AlertDialogContent>
                       <AlertDialogTitle>Archiver « {p.name} » ?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        Elle ne sera plus vendue en caisse. Les cartes déjà vendues restent utilisables jusqu&apos;à leur dernière séance.
+                        Il ne sera plus proposé en caisse. Les forfaits déjà payés restent utilisables jusqu&apos;à leur dernière séance.
                       </AlertDialogDescription>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Annuler</AlertDialogCancel>
                         <AlertDialogAction
                           className="bg-destructive hover:bg-destructive/90"
-                          onClick={() => run(() => archiveCardPlanAction(p.id), { success: "Carte archivée" })}
+                          onClick={() => run(() => archiveCardPlanAction(p.id), { success: "Forfait archivé" })}
                         >
                           Archiver
                         </AlertDialogAction>
@@ -143,8 +143,8 @@ export function CardPlanAdmin({
       <Dialog open={editing !== null} onOpenChange={(v) => !v && setEditing(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing === "new" ? "Nouvelle carte d'abonnement" : "Modifier la carte"}</DialogTitle>
-            <DialogDescription>Les cartes déjà vendues conservent les conditions de leur achat.</DialogDescription>
+            <DialogTitle>{editing === "new" ? "Nouveau forfait prépayé" : "Modifier le forfait"}</DialogTitle>
+            <DialogDescription>Les forfaits déjà payés conservent leurs conditions d&apos;origine.</DialogDescription>
           </DialogHeader>
           <DialogBody className="pb-6">
             {editing !== null && (
@@ -193,7 +193,7 @@ function CardPlanForm({
         for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) form.setError(k as keyof CardPlanInput, { message: msg });
         return;
       }
-      toast.success(plan ? "Carte mise à jour" : "Carte créée");
+      toast.success(plan ? "Forfait mis à jour" : "Forfait créé");
       onSaved();
     });
   });
@@ -201,7 +201,7 @@ function CardPlanForm({
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <Field label="Nom" htmlFor="cp-name" error={e.name?.message}>
-        <Input id="cp-name" autoFocus placeholder="Ex. 6 coiffures" {...form.register("name")} />
+        <Input id="cp-name" autoFocus placeholder="Ex. Forfait 6 coiffures" {...form.register("name")} />
       </Field>
       <div className="grid grid-cols-2 gap-4">
         <Field label={`Prix (${currency})`} htmlFor="cp-price" error={e.price?.message}>
@@ -217,7 +217,7 @@ function CardPlanForm({
           {" "}(base des commissions des coiffeurs).
         </p>
       )}
-      <Field label="Validité (jours)" htmlFor="cp-validity" error={e.validityDays?.message} hint="Laissez vide pour une carte sans limite de durée.">
+      <Field label="Validité (jours)" htmlFor="cp-validity" error={e.validityDays?.message} hint="Laissez vide pour un forfait sans limite de durée.">
         <Input
           id="cp-validity"
           type="number"
@@ -226,7 +226,7 @@ function CardPlanForm({
           {...form.register("validityDays", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
         />
       </Field>
-      <Field label="Prestations incluses" error={e.serviceIds?.message} hint="Aucune case cochée : la carte est valable sur toutes les prestations.">
+      <Field label="Prestations incluses" error={e.serviceIds?.message} hint="Aucune prestation choisie : le forfait est valable sur toutes.">
         <Controller
           control={form.control}
           name="serviceIds"
@@ -258,8 +258,8 @@ function CardPlanForm({
       </Field>
       <label className="flex items-center justify-between gap-4 rounded-[10px] border border-border p-4">
         <span>
-          <span className="block text-sm font-semibold">Proposée en caisse</span>
-          <span className="block text-sm text-muted-foreground">Désactivez pour arrêter de la vendre.</span>
+          <span className="block text-sm font-semibold">Proposé en caisse</span>
+          <span className="block text-sm text-muted-foreground">Désactivez pour ne plus le proposer.</span>
         </span>
         <Switch checked={form.watch("isActive")} onCheckedChange={(v) => form.setValue("isActive", v)} />
       </label>

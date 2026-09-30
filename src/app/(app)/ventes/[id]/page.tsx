@@ -84,8 +84,8 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
                 <div className="min-w-0">
                   <div className="font-bold">
                     {i.name} {i.quantity > 1 && <span className="text-muted-foreground">×{i.quantity}</span>}
-                    {i.itemType === "CARD" && <Badge variant="brand" className="ml-2">Carte d&apos;abonnement</Badge>}
-                    {i.customerCardId && <Badge variant="brand" className="ml-2">Réglé par carte</Badge>}
+                    {i.itemType === "CARD" && <Badge variant="brand" className="ml-2">Forfait prépayé</Badge>}
+                    {i.customerCardId && <Badge variant="brand" className="ml-2">Réglé par forfait</Badge>}
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {i.employeeName ? <span className="italic">{i.employeeName}</span> : "Non attribué"}

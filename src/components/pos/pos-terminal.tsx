@@ -137,7 +137,7 @@ export function PosTerminal({
             )}
           </div>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6" role="tablist" aria-label="Catégories">
-            {[{ id: "all", name: "Toutes" }, ...categories, ...(plans.length ? [{ id: CARDS_TAB, name: "Cartes" }] : [])].map((c) => (
+            {[{ id: "all", name: "Toutes" }, ...categories, ...(plans.length ? [{ id: CARDS_TAB, name: "Forfaits" }] : [])].map((c) => (
               <button
                 key={c.id}
                 role="tab"
@@ -175,7 +175,7 @@ export function PosTerminal({
                       </span>
                     )}
                     <span className="flex items-center gap-1.5 pr-7 text-[11px] font-bold uppercase tracking-[0.12em] text-brand">
-                      <Ticket className="size-3.5" /> Carte · {p.sessions} séances
+                      <Ticket className="size-3.5" /> Forfait · {p.sessions} séances
                     </span>
                     <span className="text-[15px] font-extrabold uppercase leading-tight">{p.name}</span>
                     <span className="tabular text-xl font-extrabold tracking-[-0.02em]">

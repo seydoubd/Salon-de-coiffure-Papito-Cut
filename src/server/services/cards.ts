@@ -23,7 +23,7 @@ export async function saveCardPlan(ctx: ServiceContext, raw: z.input<typeof card
       .set(values)
       .where(and(eq(cardPlans.id, id), eq(cardPlans.salonId, ctx.salonId), isNull(cardPlans.deletedAt)))
       .returning();
-    if (!row) throw new DomainError("Carte d'abonnement introuvable.");
+    if (!row) throw new DomainError("Forfait prépayé introuvable.");
     await audit(ctx, "card_plan.update", "card_plan", row.id, { name: row.name, price: row.price, sessions: row.sessions });
     return row;
   }
@@ -42,6 +42,6 @@ export async function archiveCardPlan(ctx: ServiceContext, id: string) {
     .set({ deletedAt: new Date(), isActive: false })
     .where(and(eq(cardPlans.id, id), eq(cardPlans.salonId, ctx.salonId), isNull(cardPlans.deletedAt)))
     .returning();
-  if (!row) throw new DomainError("Carte d'abonnement introuvable.");
+  if (!row) throw new DomainError("Forfait prépayé introuvable.");
   await audit(ctx, "card_plan.archive", "card_plan", row.id, { name: row.name });
 }

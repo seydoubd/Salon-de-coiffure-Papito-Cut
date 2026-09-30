@@ -15,7 +15,7 @@ const STATE_BADGE: Record<CardState, "success" | "default" | "warning" | "destru
   CANCELLED: "destructive",
 };
 
-/** Cartes d'abonnement de la cliente : solde, validité et séances utilisées. */
+/** Forfaits prépayés de la cliente : solde, validité et séances utilisées. */
 export function CustomerCards({
   cards,
   tz,
@@ -33,10 +33,10 @@ export function CustomerCards({
     return (
       <Card className="flex flex-wrap items-center gap-4 p-5">
         <Ticket className="size-7 shrink-0 text-faint" />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">Aucune carte d&apos;abonnement.</p>
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">Aucun forfait prépayé.</p>
         {canSell && (
           <Button asChild variant="outline" size="sm">
-            <Link href={`/caisse?client=${customerId}`}>Vendre une carte</Link>
+            <Link href={`/caisse?client=${customerId}`}>Payer un forfait</Link>
           </Button>
         )}
       </Card>
@@ -45,8 +45,8 @@ export function CustomerCards({
   return (
     <Card>
       <CardHeader>
-        <div className="kicker">Abonnements</div>
-        <CardTitle className="text-lg">Cartes d&apos;abonnement</CardTitle>
+        <div className="kicker">Carte cliente</div>
+        <CardTitle className="text-lg">Forfaits prépayés</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4 md:grid-cols-2">
         {cards.map((card) => {
@@ -63,7 +63,7 @@ export function CustomerCards({
                     <Ticket className="size-4 shrink-0 text-brand" /> {card.name}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    Achetée le {formatDate(card.purchasedAt, "d MMM yyyy", tz)}
+                    Payé le {formatDate(card.purchasedAt, "d MMM yyyy", tz)}
                     {card.saleNumber && card.saleId && (
                       <>
                         {" · "}

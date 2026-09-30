@@ -64,7 +64,7 @@ export function PaymentDialog({
 
   const splitSum = Object.values(split).reduce((a, b) => a + b, 0);
   const remaining = total - splitSum;
-  // Tout est réglé par carte d'abonnement : rien à encaisser.
+  // Tout est réglé par forfait prépayé : rien à encaisser.
   const coveredByCard = total === 0;
   const canValidate =
     !pending &&
@@ -106,7 +106,7 @@ export function PaymentDialog({
       setSummary(snapshot);
       setDone({
         ...res.data,
-        methods: coveredByCard ? "Réglé par carte d'abonnement" : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
+        methods: coveredByCard ? "Réglé par forfait prépayé" : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
       });
       setStep("done");
       onCompleted();
@@ -187,7 +187,7 @@ export function PaymentDialog({
               {step === "method" && coveredByCard && (
                 <div className="flex flex-col items-center gap-4 rounded-asym-sm bg-brand-soft/60 p-6 text-center">
                   <Ticket className="size-10 text-brand" />
-                  <p className="text-[15px] font-semibold">Les prestations sont réglées avec la carte d&apos;abonnement de la cliente.</p>
+                  <p className="text-[15px] font-semibold">Les prestations sont déjà payées par le forfait prépayé de la cliente.</p>
                   <Button size="xl" variant="success" className="w-full" disabled={!canValidate} onClick={submit} data-testid="validate-card">
                     <Check /> {pending ? "Enregistrement…" : "Valider la séance"}
                   </Button>
