@@ -16,6 +16,8 @@ export const discountSchema = z
 export const createSaleSchema = z.object({
   customerId: uuid.nullable().optional(),
   appointmentId: uuid.nullable().optional(),
+  /** Ticket de file d'attente encaissé : il passe à « terminé ». */
+  queueTicketId: uuid.nullable().optional(),
   items: z
     .array(
       z

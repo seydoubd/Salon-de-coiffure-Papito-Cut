@@ -117,6 +117,7 @@ export function PaymentDialog({
       const res = await createSaleAction({
         customerId: state.customer?.id ?? null,
         appointmentId: state.appointmentId,
+        queueTicketId: state.queueTicketId,
         items: state.lines.map((l) =>
           l.kind === "CARD"
             ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }

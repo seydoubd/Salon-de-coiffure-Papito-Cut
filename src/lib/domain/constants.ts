@@ -40,10 +40,19 @@ export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 export const APPOINTMENT_STATUS_LABELS: Record<AppointmentStatus, string> = {
   SCHEDULED: "Prévu",
   CONFIRMED: "Confirmé",
-  ARRIVED: "Arrivée",
+  ARRIVED: "Arrivé",
   COMPLETED: "Terminé",
   CANCELLED: "Annulé",
-  NO_SHOW: "Absente",
+  NO_SHOW: "Absent",
+};
+
+export const QUEUE_STATUSES = ["WAITING", "IN_PROGRESS", "DONE", "LEFT"] as const;
+export type QueueStatus = (typeof QUEUE_STATUSES)[number];
+export const QUEUE_STATUS_LABELS: Record<QueueStatus, string> = {
+  WAITING: "En attente",
+  IN_PROGRESS: "En cours",
+  DONE: "Terminé",
+  LEFT: "Parti",
 };
 
 export const SALE_STATUSES = ["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "CANCELLED"] as const;

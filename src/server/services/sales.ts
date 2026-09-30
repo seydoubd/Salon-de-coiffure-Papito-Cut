@@ -31,6 +31,7 @@ import {
 } from "@/server/db/schema";
 import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
+import { completeTicketWithSale } from "./queue";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
 import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
 
@@ -329,6 +330,8 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       .set({ status: "COMPLETED", saleId: sale.id })
       .where(and(eq(appointments.id, input.appointmentId), eq(appointments.salonId, ctx.salonId)));
   }
+
+  if (input.queueTicketId) await completeTicketWithSale(ctx, input.queueTicketId, sale.id, at);
 
   await audit(ctx, "sale.create", "sale", sale.id, { number, total: totals.total }, at);
 

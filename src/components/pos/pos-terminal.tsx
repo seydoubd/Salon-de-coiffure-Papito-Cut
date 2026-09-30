@@ -23,7 +23,12 @@ import {
 
 const CARDS_TAB = "__cards";
 
-export type PosInitial = { customer: PosCustomer | null; lines: CartLine[]; appointmentId: string | null } | null;
+export type PosInitial = {
+  customer: PosCustomer | null;
+  lines: CartLine[];
+  appointmentId: string | null;
+  queueTicketId?: string | null;
+} | null;
 
 export function PosTerminal({
   categories,
@@ -110,7 +115,7 @@ export function PosTerminal({
       completedRef.current = false;
       dispatch({ type: "reset" });
       setPayMethod("CASH");
-      if (initial?.appointmentId) router.replace("/caisse");
+      if (initial?.appointmentId || initial?.queueTicketId) router.replace("/caisse");
     }
   }
   const panel = (
