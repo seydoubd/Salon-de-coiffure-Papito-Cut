@@ -3,6 +3,7 @@ import { AlertCircle, Minus, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-re
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { useCustomerCards, type UsableCardDto } from "@/hooks/use-customer-cards";
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CheckoutMethod } from "@/lib/domain/constants";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CustomerPicker } from "./customer-picker";
@@ -15,6 +16,8 @@ export function CartPanel({
   employees,
   currency,
   tz,
+  method,
+  onMethodChange,
   onCheckout,
   className,
 }: {
@@ -22,6 +25,9 @@ export function CartPanel({
   employees: PosEmployee[];
   currency: string;
   tz: string;
+  /** Moyen de paiement choisi dans le panier. */
+  method: CheckoutMethod;
+  onMethodChange: (m: CheckoutMethod) => void;
   onCheckout: () => void;
   className?: string;
 }) {
@@ -284,6 +290,34 @@ export function CartPanel({
             {formatNumber(totals.total)} <span className="text-base font-bold opacity-55">{currency}</span>
           </span>
         </div>
+        {totals.total > 0 && (
+          <div className="mt-3">
+            <div className="kicker-muted mb-1.5">Paiement</div>
+            <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Moyen de paiement">
+              {[...PAYMENT_METHODS, "MIXED" as const].map((m) => {
+                const selected = method === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onMethodChange(m)}
+                    data-testid={`method-${m}`}
+                    className={cn(
+                      "flex h-11 items-center justify-center rounded-lg border px-1 text-center text-[12px] leading-tight font-bold transition active:scale-95",
+                      selected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card hover:border-foreground/30",
+                    )}
+                  >
+                    {m === "MIXED" ? "Mixte" : m === "ORANGE_MONEY" ? "OM" : PAYMENT_METHOD_LABELS[m]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {state.lines.length > 0 && blocker && (
           <p className="text-warning mt-2 text-center text-sm font-semibold">{blocker}</p>
         )}
@@ -297,7 +331,9 @@ export function CartPanel({
         >
           {state.lines.length > 0 && totals.total === 0
             ? "Valider la séance"
-            : `Encaisser ${formatNumber(totals.total)} ${currency}`}
+            : `Encaisser ${formatNumber(totals.total)} ${currency}${
+                method === "MIXED" ? "" : ` · ${method === "ORANGE_MONEY" ? "OM" : PAYMENT_METHOD_LABELS[method]}`
+              }`}
         </Button>
       </div>
     </div>

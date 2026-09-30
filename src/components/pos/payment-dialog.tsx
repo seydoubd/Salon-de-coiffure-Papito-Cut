@@ -25,7 +25,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/domain/constants";
+import {
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHODS,
+  type CheckoutMethod,
+  type PaymentMethod,
+} from "@/lib/domain/constants";
 import { computeChange } from "@/lib/domain/payments";
 import { formatNumber, formatSaleNumber, fullName } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -50,6 +55,7 @@ export function PaymentDialog({
   cart,
   employees,
   currency,
+  initialMethod,
   onCompleted,
 }: {
   open: boolean;
@@ -57,6 +63,8 @@ export function PaymentDialog({
   cart: CartApi;
   employees: PosEmployee[];
   currency: string;
+  /** Moyen choisi dans le panier : le dialogue s'ouvre directement sur cette étape. */
+  initialMethod: CheckoutMethod;
   onCompleted: () => void;
 }) {
   const total = cart.totals.total;
@@ -75,8 +83,14 @@ export function PaymentDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setStep("method");
-      setReceived(0);
+      // Séance entièrement couverte par un forfait : simple validation, pas de moyen de paiement.
+      if (total === 0) setStep("method");
+      else if (initialMethod === "MIXED") setStep("mixed");
+      else {
+        setMethod(initialMethod);
+        setStep(initialMethod === "CASH" ? "cash" : "mobile");
+      }
+      setReceived(initialMethod === "CASH" ? total : 0);
       setReference("");
       setSplit({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
       setActiveSplit("CASH");

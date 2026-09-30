@@ -12,8 +12,10 @@ test("la caissière encaisse une prestation et la retrouve dans les transactions
 
   // Coiffeur obligatoire avant l'encaissement.
   await page.locator("[role=radio]:visible", { hasText: "Mariama" }).first().click();
+  // Le moyen de paiement se choisit directement dans le panier.
+  await page.locator("[data-testid=method-WAVE]:visible").click();
+  await expect(page.locator("[data-testid=checkout]:visible")).toContainText("Wave");
   await page.locator("[data-testid=checkout]:visible").click();
-  await page.getByTestId("pay-WAVE").click();
   await page.getByTestId("validate-payment").click();
   await expect(page.getByTestId("payment-success")).toBeVisible();
   const saleRef = (await page.getByTestId("sale-number").textContent())?.trim();

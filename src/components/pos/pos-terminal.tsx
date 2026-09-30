@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { formatDuration, formatNumber } from "@/lib/format";
+import type { CheckoutMethod } from "@/lib/domain/constants";
 import { cn } from "@/lib/utils";
 import { CartPanel } from "./cart-panel";
 import { PaymentDialog } from "./payment-dialog";
@@ -51,6 +52,7 @@ export function PosTerminal({
   const [query, setQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState<CheckoutMethod>("CASH");
   const [pressed, setPressed] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const completedRef = useRef(false);
@@ -106,10 +108,21 @@ export function PosTerminal({
     if (!v && completedRef.current) {
       completedRef.current = false;
       dispatch({ type: "reset" });
+      setPayMethod("CASH");
       if (initial?.appointmentId) router.replace("/caisse");
     }
   }
-  const panel = <CartPanel cart={cart} employees={employees} currency={currency} tz={tz} onCheckout={checkout} />;
+  const panel = (
+    <CartPanel
+      cart={cart}
+      employees={employees}
+      currency={currency}
+      tz={tz}
+      method={payMethod}
+      onMethodChange={setPayMethod}
+      onCheckout={checkout}
+    />
+  );
 
   return (
     <div className="grid h-[calc(100dvh-3.5rem)] grid-cols-1 md:grid-cols-[minmax(0,1fr)_360px] lg:h-dvh xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -285,6 +298,7 @@ export function PosTerminal({
 
       <PaymentDialog
         open={payOpen}
+        initialMethod={payMethod}
         onOpenChange={onPaymentDialogChange}
         cart={cart}
         employees={employees}
