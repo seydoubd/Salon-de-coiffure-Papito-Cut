@@ -46,6 +46,10 @@ export type ReceiptInput = {
     customerName: string | null;
     subtotal: number;
     discountAmount: number;
+    /** Prestation à domicile. */
+    atHome?: boolean;
+    travelFee?: number;
+    homeAddress?: string | null;
     total: number;
     items: Array<{
       name: string;
@@ -98,6 +102,10 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   rule();
   row("Sous-total", formatNumber(sale.subtotal));
   if (sale.discountAmount > 0) row("Réduction", `-${formatNumber(sale.discountAmount)}`);
+  if (sale.atHome) {
+    row("Déplacement à domicile", formatNumber(sale.travelFee ?? 0));
+    if (sale.homeAddress) text(`  ${sale.homeAddress}`, { small: true });
+  }
   row("TOTAL", `${formatNumber(sale.total)} ${salon.currency}`, { bold: true, large: true });
   for (const p of sale.payments.filter((x) => x.kind === "PAYMENT")) {
     row(PAYMENT_METHOD_LABELS[p.method], formatNumber(p.amount));

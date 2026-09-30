@@ -11,6 +11,9 @@ export const appointmentSchema = z.object({
   durationMinutes: z.coerce.number().int().min(5).max(720),
   status: z.enum(APPOINTMENT_STATUSES).default("SCHEDULED"),
   notes: optionalText(500),
+  /** Rendez-vous chez le client. */
+  atHome: z.boolean().default(false),
+  address: optionalText(200),
 });
 export type AppointmentInput = z.input<typeof appointmentSchema>;
 

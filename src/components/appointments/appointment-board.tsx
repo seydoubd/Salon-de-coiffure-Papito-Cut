@@ -1,5 +1,5 @@
 "use client";
-import { CalendarPlus, ChevronLeft, ChevronRight, Clock, MessageCircle, Phone, ShoppingBag } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Clock, House, MessageCircle, Phone, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -31,6 +31,8 @@ export type BoardAppointment = {
   durationMinutes: number;
   status: AppointmentStatus;
   notes: string | null;
+  atHome: boolean;
+  address: string | null;
   saleId: string | null;
   saleNumber: number | null;
   customerId: string | null;
@@ -227,6 +229,8 @@ export function AppointmentBoard(props: Props) {
               durationMinutes: a.durationMinutes,
               status: a.status,
               notes: a.notes ?? "",
+              atHome: a.atHome,
+              address: a.address ?? "",
             },
           });
         }}
@@ -351,6 +355,7 @@ function DayGrid({
                       <div className="truncate text-[13px] font-bold">{customerLabel(a)}</div>
                       <div className="text-muted-foreground truncate text-xs">
                         {formatDate(a.startsAt, "HH:mm", tz)} · {a.serviceName}
+                        {a.atHome && " · à domicile"}
                       </div>
                     </button>
                   );
@@ -439,6 +444,7 @@ function AppointmentChip({
         <div className={cn("text-muted-foreground truncate", compact ? "text-[11px]" : "text-sm")}>
           {a.serviceName}
           {!compact && a.employeeName && ` · ${a.employeeName}`}
+          {a.atHome && " · à domicile"}
         </div>
       </div>
       {!compact && <Badge variant={STATUS_BADGE[a.status]}>{APPOINTMENT_STATUS_LABELS[a.status]}</Badge>}
@@ -554,6 +560,11 @@ function AppointmentDetail({
               </dd>
             </div>
           </dl>
+          {a.atHome && (
+            <p className="bg-muted/60 flex items-start gap-2 rounded-[10px] p-3 text-sm font-semibold">
+              <House className="mt-0.5 size-4 shrink-0" />À domicile{a.address ? ` : ${a.address}` : ""}
+            </p>
+          )}
           {a.notes && <p className="border-border rounded-[10px] border p-3 text-sm italic">{a.notes}</p>}
           {phone && (
             <div className="flex flex-wrap gap-2">

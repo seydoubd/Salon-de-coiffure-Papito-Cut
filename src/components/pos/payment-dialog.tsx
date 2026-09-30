@@ -118,6 +118,7 @@ export function PaymentDialog({
         customerId: state.customer?.id ?? null,
         appointmentId: state.appointmentId,
         queueTicketId: state.queueTicketId,
+        home: state.home ? { travelFee: state.home.travelFee, address: state.home.address.trim() || null } : null,
         items: state.lines.map((l) =>
           l.kind === "CARD"
             ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }

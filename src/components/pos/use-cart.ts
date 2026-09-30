@@ -13,6 +13,7 @@ export {
   type PosService,
 } from "./cart-model";
 
+export type HomeDraft = { travelFee: number; address: string } | null;
 export type DiscountDraft = { type: "AMOUNT" | "PERCENT"; value: number } | null;
 
 type State = {
@@ -21,6 +22,8 @@ type State = {
   discount: DiscountDraft;
   appointmentId: string | null;
   queueTicketId: string | null;
+  /** Prestation à domicile : frais de déplacement et adresse. */
+  home: HomeDraft;
   lastAddedKey: string | null;
 };
 
@@ -33,6 +36,7 @@ type Action =
   | { type: "employee"; key: string; employeeId: string | null }
   | { type: "customer"; customer: PosCustomer | null }
   | { type: "discount"; discount: DiscountDraft }
+  | { type: "home"; home: HomeDraft }
   | { type: "reset"; initial?: Partial<State> };
 
 const empty: State = {
@@ -41,6 +45,7 @@ const empty: State = {
   discount: null,
   appointmentId: null,
   queueTicketId: null,
+  home: null,
   lastAddedKey: null,
 };
 
@@ -122,6 +127,8 @@ function reducer(state: State, action: Action): State {
       };
     case "discount":
       return { ...state, discount: action.discount };
+    case "home":
+      return { ...state, home: action.home };
     case "reset":
       return { ...empty, ...action.initial };
   }
@@ -136,14 +143,15 @@ export function toDiscountInput(d: DiscountDraft): DiscountInput {
 
 export function useCart(initial?: Partial<State>) {
   const [state, dispatch] = useReducer(reducer, { ...empty, ...initial });
-  const totals = useMemo(
-    () =>
-      computeCart(
-        state.lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
-        toDiscountInput(state.discount),
-      ),
-    [state.lines, state.discount],
-  );
+  const totals = useMemo(() => {
+    const cart = computeCart(
+      state.lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
+      toDiscountInput(state.discount),
+    );
+    // Les frais de déplacement s'ajoutent après la réduction.
+    const travelFee = state.home?.travelFee ?? 0;
+    return { ...cart, travelFee, total: cart.total + travelFee };
+  }, [state.lines, state.discount, state.home]);
   const itemCount = state.lines.reduce((a, l) => a + l.quantity, 0);
   const missingStylist = state.lines.filter((l) => l.kind === "SERVICE" && !l.employeeId).map((l) => l.key);
   return { state, dispatch, totals, itemCount, missingStylist };

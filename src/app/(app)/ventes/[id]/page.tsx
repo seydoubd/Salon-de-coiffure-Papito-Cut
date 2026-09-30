@@ -151,6 +151,17 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
                 </span>
               </div>
             )}
+            {sale.atHome && (
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">
+                  Déplacement à domicile
+                  {sale.homeAddress && <span className="block text-xs italic">{sale.homeAddress}</span>}
+                </span>
+                <span className="tabular font-semibold">
+                  + {formatNumber(sale.travelFee)} {currency}
+                </span>
+              </div>
+            )}
             <div className="flex items-baseline justify-between">
               <span className="kicker-muted">Total encaissé</span>
               <Money amount={sale.total} currency={currency} className="text-2xl" />

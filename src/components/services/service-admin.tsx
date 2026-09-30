@@ -483,7 +483,7 @@ function PriceButton({ service, currency }: { service: AdminService; currency: s
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="hover:bg-muted -m-1 rounded-lg p-1 text-right transition"
+          className="hover:bg-muted -m-1 shrink-0 rounded-lg p-1 text-right whitespace-nowrap transition"
           aria-label={`Modifier le prix de ${service.name}`}
           data-testid="service-price"
         >

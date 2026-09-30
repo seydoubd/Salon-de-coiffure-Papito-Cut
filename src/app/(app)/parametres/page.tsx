@@ -112,6 +112,7 @@ async function SalonTab({ salonId }: { salonId: string }) {
           timezone: profile.timezone,
           receiptFooter: profile.settings.receiptFooter ?? "",
           receiptWidth: profile.settings.receiptWidth ?? 80,
+          homeTravelFee: profile.settings.homeTravelFee ?? 0,
           varianceNoteRequiredFor: profile.settings.varianceNoteRequiredFor ?? ["CASHIER"],
           openingHours: profile.openingHours ?? DEFAULT_OPENING_HOURS,
         }}

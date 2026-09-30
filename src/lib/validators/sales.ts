@@ -36,6 +36,11 @@ export const createSaleSchema = z.object({
     .min(1, { error: "Le panier est vide" })
     .max(50),
   discount: discountSchema,
+  /** Prestation à domicile : frais de déplacement ajoutés au total (sans commission). */
+  home: z
+    .object({ travelFee: money, address: optionalText(200) })
+    .nullable()
+    .optional(),
   payments: z
     .array(
       z.object({

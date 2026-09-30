@@ -99,7 +99,7 @@ export function QueueBoard({
       <div className="grid grid-cols-3 gap-3">
         <Stat label="En attente" value={waiting.length} testId="waiting-count" />
         <Stat label="En cours" value={inProgress.length} />
-        <Stat label="Servis aujourd'hui" value={tickets.filter((t) => t.status === "DONE").length} />
+        <Stat label="Servis" value={tickets.filter((t) => t.status === "DONE").length} />
       </div>
 
       <section className="flex flex-col gap-3">
@@ -185,7 +185,7 @@ export function QueueBoard({
               {waiting.map((t, i) => (
                 <li key={t.id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="tabular w-12 text-3xl font-black">{t.number}</span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[12rem] flex-1">
                     <div className="truncate font-semibold">
                       {t.customerName ?? "Client"}
                       {t.serviceName && <span className="text-muted-foreground font-normal"> · {t.serviceName}</span>}
@@ -196,7 +196,7 @@ export function QueueBoard({
                       {t.waitMinutes !== null && <> · attente {formatWait(t.waitMinutes)}</>}
                     </div>
                   </div>
-                  <div className="flex gap-1">
+                  <div className="ml-auto flex gap-1">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button size="sm" variant="outline" disabled={pending || barbers.length === 0}>

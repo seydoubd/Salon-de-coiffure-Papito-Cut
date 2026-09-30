@@ -57,6 +57,9 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
             }
           : null,
         lines: [serviceLine(service, row.appointment.employeeId, "rdv")],
+        home: row.appointment.atHome
+          ? { travelFee: profile?.settings.homeTravelFee ?? 0, address: row.appointment.address ?? "" }
+          : null,
       };
     }
   }
@@ -118,6 +121,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
         />
       }
       initial={initial}
+      homeTravelFee={profile?.settings.homeTravelFee ?? 0}
     />
   );
 }

@@ -111,6 +111,7 @@ export async function updateSalonSettings(
       settings: {
         receiptFooter: input.receiptFooter,
         receiptWidth: input.receiptWidth,
+        homeTravelFee: input.homeTravelFee,
         varianceNoteRequiredFor: input.varianceNoteRequiredFor,
       },
       ...(logoFileId !== undefined ? { logoFileId } : {}),

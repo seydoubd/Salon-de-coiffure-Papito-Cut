@@ -30,6 +30,7 @@ export const salonSettingsSchema = z.object({
     .number()
     .pipe(z.union([z.literal(58), z.literal(80)]))
     .default(80),
+  homeTravelFee: z.coerce.number().int().min(0).max(1_000_000).default(0),
   varianceNoteRequiredFor: z.array(z.enum(ROLES)),
   openingHours: z.object({
     mon: dayHours,

@@ -41,6 +41,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
   const ownOnly = !can(user.role, "sales.view");
   const method = param(sp, "method");
   const status = param(sp, "status");
+  const place = param(sp, "lieu");
   const uuid = (v?: string) => (v && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
   const [result, catalog] = await Promise.all([
     listSales(salon.id, {
@@ -51,6 +52,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
       customerId: uuid(param(sp, "customer")),
       method: (PAYMENT_METHODS as readonly string[]).includes(method ?? "") ? (method as PaymentMethod) : undefined,
       status: (SALE_STATUSES as readonly string[]).includes(status ?? "") ? (status as SaleStatus) : undefined,
+      place: place === "salon" || place === "domicile" ? place : undefined,
       page: Number(param(sp, "page") ?? 1) || 1,
     }),
     getPosCatalog(salon.id),
@@ -93,6 +95,14 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
             options: PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] })),
           },
           {
+            name: "lieu",
+            placeholder: "Salon et domicile",
+            options: [
+              { value: "salon", label: "Au salon" },
+              { value: "domicile", label: "À domicile" },
+            ],
+          },
+          {
             name: "status",
             placeholder: "Tous les statuts",
             options: SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })),
@@ -130,7 +140,14 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="font-semibold">{s.customerName ?? "Client de passage"}</div>
+                      <div className="font-semibold">
+                        {s.customerName ?? "Client de passage"}
+                        {s.atHome && (
+                          <Badge variant="outline" className="ml-2 align-middle">
+                            À domicile
+                          </Badge>
+                        )}
+                      </div>
                       <div className="text-muted-foreground max-w-[12rem] truncate text-xs lg:hidden">
                         {s.items.map((i) => i.name).join(" + ")}
                       </div>
