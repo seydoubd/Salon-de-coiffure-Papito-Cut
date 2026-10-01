@@ -49,8 +49,8 @@ export function SetupForm() {
       <Field label="Votre nom" htmlFor="fullName" error={e.fullName?.message}>
         <Input id="fullName" autoComplete="name" {...form.register("fullName")} />
       </Field>
-      <Field label="E-mail" htmlFor="email" error={e.email?.message}>
-        <Input id="email" type="email" autoComplete="email" {...form.register("email")} />
+      <Field label="Identifiant de connexion" htmlFor="email" error={e.email?.message} hint="Téléphone, nom ou e-mail.">
+        <Input id="email" autoComplete="username" autoCapitalize="none" {...form.register("email")} />
       </Field>
       <Field label="Mot de passe" htmlFor="password" error={e.password?.message} hint="8 caractères minimum.">
         <Input id="password" type="password" autoComplete="new-password" {...form.register("password")} />

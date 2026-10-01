@@ -150,7 +150,7 @@ export async function createUser(ctx: ServiceContext, raw: z.input<typeof userCr
     .select({ id: users.id })
     .from(users)
     .where(sql`lower(${users.email}) = ${input.email}`);
-  if (exists) throw new DomainError("Cet e-mail est déjà utilisé.");
+  if (exists) throw new DomainError("Cet identifiant est déjà utilisé.");
   const [row] = await ctx.db
     .insert(users)
     .values({

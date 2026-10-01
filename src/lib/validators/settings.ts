@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeLoginId } from "@/lib/domain/login";
 import { ROLES } from "@/lib/domain/constants";
 import { optionalText, phone, requiredText, uuid } from "./common";
 
@@ -44,6 +45,19 @@ export const salonSettingsSchema = z.object({
 });
 export type SalonSettingsInput = z.input<typeof salonSettingsSchema>;
 
+/** Téléphone, nom d'utilisateur (ex. « fatou ») ou e-mail. */
+export const loginId = z.string({ error: "Identifiant requis" }).transform((v, ctx) => {
+  const id = normalizeLoginId(v);
+  if (!id) {
+    ctx.addIssue({
+      code: "custom",
+      message: v.trim() ? "Téléphone, nom (3 lettres minimum, sans espace) ou e-mail" : "Identifiant requis",
+    });
+    return z.NEVER;
+  }
+  return id;
+});
+
 export const password = z
   .string()
   .min(8, { error: "8 caractères minimum" })
@@ -51,7 +65,7 @@ export const password = z
 
 export const userCreateSchema = z.object({
   fullName: requiredText("Nom", 80),
-  email: z.email({ error: "E-mail invalide" }).transform((v) => v.toLowerCase().trim()),
+  email: loginId,
   role: z.enum(ROLES),
   employeeId: uuid.nullable(),
   password,
@@ -68,7 +82,7 @@ export const userUpdateSchema = z.object({
 export const resetPasswordSchema = z.object({ id: uuid, password });
 
 export const loginSchema = z.object({
-  email: z.email({ error: "E-mail invalide" }).transform((v) => v.toLowerCase().trim()),
+  email: loginId,
   password: z.string().min(1, { error: "Mot de passe requis" }),
 });
 
@@ -77,6 +91,6 @@ export const setupSchema = z.object({
   salonPhone: phone,
   salonAddress: optionalText(200),
   fullName: requiredText("Votre nom", 80),
-  email: z.email({ error: "E-mail invalide" }).transform((v) => v.toLowerCase().trim()),
+  email: loginId,
   password,
 });
