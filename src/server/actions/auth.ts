@@ -10,7 +10,7 @@ import { audit } from "@/server/services/audit";
 import { loginSchema, setupSchema } from "@/lib/validators/settings";
 import { toActionError, type ActionResult } from "./run";
 
-// Empreinte factice pour garder un temps de réponse constant si l'e-mail est inconnu.
+// Empreinte factice pour garder un temps de réponse constant si l'identifiant est inconnu.
 const DUMMY_HASH = "$2b$11$oJXEkkPnjEoipGQD7Ix0xe9Z3nyqzqeaUUSS93TXNr/9doUPYK0z2";
 
 export async function loginAction(raw: { email: string; password: string }): Promise<ActionResult<null>> {
@@ -23,7 +23,7 @@ export async function loginAction(raw: { email: string; password: string }): Pro
     .where(sql`lower(${users.email}) = ${email}`)
     .limit(1);
   const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !valid) return { ok: false, error: "E-mail ou mot de passe incorrect." };
+  if (!user || !valid) return { ok: false, error: "Identifiant ou mot de passe incorrect." };
   if (!user.isActive) return { ok: false, error: "Ce compte est désactivé. Contactez le propriétaire du salon." };
   await createSession(user.id);
   await audit(

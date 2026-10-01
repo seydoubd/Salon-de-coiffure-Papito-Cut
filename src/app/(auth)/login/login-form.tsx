@@ -32,8 +32,17 @@ export function LoginForm({ next }: { next: string }) {
 
   return (
     <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-5" noValidate>
-      <Field label="E-mail" htmlFor="email" error={form.formState.errors.email?.message}>
-        <Input id="email" type="email" autoComplete="email" inputMode="email" autoFocus {...form.register("email")} />
+      <Field label="Identifiant" htmlFor="email" error={form.formState.errors.email?.message}>
+        <Input
+          id="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="Téléphone, nom ou e-mail"
+          autoFocus
+          {...form.register("email")}
+        />
       </Field>
       <Field label="Mot de passe" htmlFor="password" error={form.formState.errors.password?.message}>
         <Input id="password" type="password" autoComplete="current-password" {...form.register("password")} />

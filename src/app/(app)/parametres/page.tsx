@@ -156,7 +156,7 @@ async function TeamTab({ salonId, currentUserId }: { salonId: string; currentUse
                       <span className="text-muted-foreground ml-2 text-sm font-medium">(vous)</span>
                     )}
                   </div>
-                  <div className="text-muted-foreground text-sm">{u.email}</div>
+                  <div className="text-muted-foreground text-sm">Identifiant : {u.email}</div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5 sm:hidden">
                     <Badge variant={u.role === "OWNER" ? "brand" : "default"}>{ROLE_LABELS[u.role]}</Badge>
                     {!u.isActive && <Badge variant="outline">Désactivé</Badge>}

@@ -58,11 +58,17 @@ function UserFields({
       </Field>
       {withEmail && (
         <>
-          <Field label="E-mail de connexion" htmlFor="u-email" error={errors.email}>
+          <Field
+            label="Identifiant de connexion"
+            htmlFor="u-email"
+            error={errors.email}
+            hint="Son numéro de téléphone ou un nom simple (ex. fatou). Un e-mail marche aussi."
+          >
             <Input
               id="u-email"
-              type="email"
               autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={values.email}
               onChange={(e) => onChange({ email: e.target.value })}
             />
