@@ -1,4 +1,4 @@
-import { History, Info, Landmark, TicketCheck } from "lucide-react";
+import { FileSpreadsheet, FileText, History, Info, Landmark, TicketCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
@@ -58,6 +58,14 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     const date = new Date(`${m.month}-15T12:00:00Z`);
     return { ...m, label: formatDate(date, "MMM", "UTC"), fullLabel: formatDate(date, "MMMM yyyy", "UTC") };
   });
+  const accountingExport = (format: "xlsx" | "pdf") =>
+    `/api/exports?${new URLSearchParams({
+      period: p.period,
+      ...(p.from ? { from: p.from } : {}),
+      ...(p.to ? { to: p.to } : {}),
+      rapport: "comptable",
+      format,
+    })}`;
   const yearTotals = months.reduce(
     (a, m) => ({ revenue: a.revenue + m.revenue, expenses: a.expenses + m.expenses, result: a.result + m.result }),
     { revenue: 0, expenses: 0, result: 0 },
@@ -79,6 +87,29 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
         }
       />
       <PeriodFilter value={p.period} from={p.from} to={p.to} />
+
+      <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="kicker-muted">Pour le comptable</div>
+          <div className="mt-1 font-bold">Dossier de la période</div>
+          <p className="text-muted-foreground text-sm">
+            Ventes par moyen de paiement, dépenses par catégorie, achats de stock, paie des coiffeurs et versements
+            dépôt-vente.
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button asChild variant="brand">
+            <a href={accountingExport("xlsx")} data-testid="accounting-xlsx">
+              <FileSpreadsheet /> Excel
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={accountingExport("pdf")} data-testid="accounting-pdf">
+              <FileText /> PDF
+            </a>
+          </Button>
+        </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard

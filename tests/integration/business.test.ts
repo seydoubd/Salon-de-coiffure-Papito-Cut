@@ -22,8 +22,10 @@ import {
 } from "@/server/services/cash";
 import { saveService } from "@/server/services/catalog";
 import { DomainError } from "@/server/services/context";
-import { createExpense, deleteExpense, payCommissions } from "@/server/services/expenses";
+import { createExpense, deleteExpense } from "@/server/services/expenses";
+import { payEmployee } from "@/server/services/payroll";
 import { cancelSale, correctSale, createSale, refundSale } from "@/server/services/sales";
+import { setUserPin } from "@/server/services/approval";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -34,6 +36,7 @@ const scope = () => ({ salonId: f.salon.id, tz: "Africa/Dakar" });
 beforeAll(async () => {
   await resetDatabase();
   f = await createFixture();
+  await inTx(f.ownerCtx, (ctx) => setUserPin(ctx, f.ownerCtx.userId, "2468"));
 });
 
 describe("workflow complet de caisse", () => {
@@ -153,6 +156,7 @@ describe("workflow complet de caisse", () => {
           { serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id },
         ],
         discount: { type: "PERCENT", value: 1000 },
+        approvalPin: "2468",
         payments: [
           { method: "CASH", amount: 6500, amountReceived: 7000 },
           { method: "ORANGE_MONEY", amount: 7000 },
@@ -303,16 +307,16 @@ describe("dépenses, caisse et commissions", () => {
     const awa = perf.rows.find((r) => r.employee.firstName === "Awa")!;
     expect(awa.pendingCommissions).toBeGreaterThan(0);
     const res = await inTx(f.ownerCtx, (ctx) =>
-      payCommissions(ctx, { employeeId: f.employees.awa.id, from: ymd, to: ymd, paymentMethod: "WAVE" }),
+      payEmployee(ctx, { employeeId: f.employees.awa.id, from: ymd, to: ymd, paymentMethod: "WAVE" }),
     );
-    expect(res.amount).toBe(awa.pendingCommissions);
+    expect(res.netAmount).toBe(awa.pendingCommissions);
     const after = await getEmployeePerformance(scope(), today());
     expect(after.rows.find((r) => r.employee.firstName === "Awa")!.pendingCommissions).toBe(0);
     await expect(
       inTx(f.ownerCtx, (ctx) =>
-        payCommissions(ctx, { employeeId: f.employees.awa.id, from: ymd, to: ymd, paymentMethod: "WAVE" }),
+        payEmployee(ctx, { employeeId: f.employees.awa.id, from: ymd, to: ymd, paymentMethod: "WAVE" }),
       ),
-    ).rejects.toThrow(/Aucune commission/);
+    ).rejects.toThrow(/Rien à payer/);
   });
 
   it("mouvements de caisse et fermeture avec écart", async () => {

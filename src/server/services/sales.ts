@@ -35,6 +35,7 @@ import {
 } from "@/server/db/schema";
 import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
+import { requireApproval } from "./approval";
 import { completeTicketWithSale } from "./queue";
 import { applySaleStock, restoreSaleStock } from "./stock";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
@@ -207,13 +208,32 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     const newPlan = item.newCardPlanId ? planMap.get(item.newCardPlanId)! : null;
     const product = item.productId ? productMap.get(item.productId)! : null;
     // Une prestation réglée par carte est facturée 0 : la carte a été payée à l'achat.
-    const unitPrice = plan ? plan.price : product ? product.salePrice! : card || newPlan ? 0 : service!.price;
-    return { ...item, service, plan, card, newPlan, product, unitPrice };
+    const listPrice = plan ? plan.price : product ? product.salePrice! : card || newPlan ? 0 : service!.price;
+    // Prix modifié en caisse : prestation ou produit seulement, validé plus bas par un responsable.
+    const override =
+      item.unitPrice !== undefined && !plan && !card && !newPlan && item.unitPrice !== listPrice
+        ? item.unitPrice
+        : null;
+    return { ...item, service, plan, card, newPlan, product, listPrice, override, unitPrice: override ?? listPrice };
   });
   const totals = computeCart(
     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
     input.discount,
   );
+  const overrides = lines.filter((l) => l.override !== null);
+  const discounted = totals.discountAmount > 0;
+  const approver =
+    discounted || overrides.length
+      ? await requireApproval(
+          ctx,
+          input.approvalPin,
+          discounted && overrides.length
+            ? "la réduction et le changement de prix"
+            : discounted
+              ? "une réduction"
+              : "un changement de prix",
+        )
+      : null;
   const travelFee = input.home?.travelFee ?? 0;
   const total = totals.total + travelFee;
   const settled = settlePayments(total, input.payments);
@@ -441,6 +461,31 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   if (input.queueTicketId) await completeTicketWithSale(ctx, input.queueTicketId, sale.id, at);
 
   await audit(ctx, "sale.create", "sale", sale.id, { number, total }, at);
+  if (approver && discounted) {
+    await audit(
+      ctx,
+      "sale.discount",
+      "sale",
+      sale.id,
+      { number, amount: totals.discountAmount, total, approvedBy: approver.name },
+      at,
+    );
+  }
+  if (approver && overrides.length) {
+    await audit(
+      ctx,
+      "sale.price_override",
+      "sale",
+      sale.id,
+      {
+        number,
+        amount: overrides.reduce((a, l) => a + (l.listPrice - l.unitPrice) * l.quantity, 0),
+        items: overrides.map((l) => `${(l.service ?? l.product)!.name} ${l.listPrice} → ${l.unitPrice}`).join(", "),
+        approvedBy: approver.name,
+      },
+      at,
+    );
+  }
 
   return { id: sale.id, number, total };
 }
@@ -458,6 +503,7 @@ async function loadSaleForUpdate(ctx: ServiceContext, saleId: string) {
 /** Annulation complète d'une vente (jamais de suppression). */
 export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancelSaleSchema>) {
   const input = cancelSaleSchema.parse(raw);
+  const approver = await requireApproval(ctx, input.approvalPin, "annuler une vente");
   const sale = await loadSaleForUpdate(ctx, input.saleId);
   if (sale.status === "CANCELLED") throw new DomainError("Cette vente est déjà annulée.");
   if (sale.refundedAmount > 0) {
@@ -495,7 +541,12 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
     .set({ status: "ARRIVED", saleId: null })
     .where(and(eq(appointments.saleId, sale.id), eq(appointments.salonId, ctx.salonId)));
 
-  await audit(ctx, "sale.cancel", "sale", sale.id, { number: sale.number, total: sale.total, reason: input.reason });
+  await audit(ctx, "sale.cancel", "sale", sale.id, {
+    number: sale.number,
+    amount: sale.total,
+    reason: input.reason,
+    ...(approver.self ? {} : { approvedBy: approver.name }),
+  });
 }
 
 /** Une carte vendue ne peut plus être annulée une fois des séances consommées. */
@@ -582,6 +633,7 @@ async function reverseCommissions(ctx: ServiceContext, saleId: string, saleItemI
 /** Remboursement partiel ou total. */
 export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refundSaleSchema>) {
   const input = refundSaleSchema.parse(raw);
+  const approver = await requireApproval(ctx, input.approvalPin, "un remboursement");
   const sale = await loadSaleForUpdate(ctx, input.saleId);
   if (sale.status === "CANCELLED") throw new DomainError("Impossible de rembourser une vente annulée.");
   const refundable = sale.total - sale.refundedAmount;
@@ -661,6 +713,7 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
     amount: input.amount,
     method: input.method,
     reason: input.reason,
+    ...(approver.self ? {} : { approvedBy: approver.name }),
   });
 }
 

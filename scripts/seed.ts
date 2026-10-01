@@ -24,7 +24,9 @@ import { hashPassword } from "@/server/auth/password";
 import { saveAppointment } from "@/server/services/appointments";
 import { closeRegister, getOpenRegisterRow, getRegisterDetail, openRegister } from "@/server/services/cash";
 import type { ServiceContext } from "@/server/services/context";
-import { createExpense, payCommissions } from "@/server/services/expenses";
+import { createExpense } from "@/server/services/expenses";
+import { payEmployee } from "@/server/services/payroll";
+import { setUserPin } from "@/server/services/approval";
 import { createSale } from "@/server/services/sales";
 import { saveCardPlan } from "@/server/services/cards";
 import { saveProduct } from "@/server/services/stock";
@@ -165,6 +167,8 @@ async function main() {
     .returning();
   void manager;
   const cashierCtx: ServiceContext = { ...ownerCtx, userId: cashier.id, userName: cashier.fullName, role: "CASHIER" };
+  // Code PIN du propriétaire (validation des réductions, annulations… en caisse).
+  await setUserPin(ownerCtx, ownerCtx.userId, "1234");
 
   console.log("→ Prestations");
   const cats = Object.fromEntries((await db.select().from(serviceCategories)).map((c) => [c.name, c.id])) as Record<
@@ -502,7 +506,11 @@ async function main() {
             ? [{ method, amount: total, amountReceived: Math.ceil(total / 5000) * 5000 + (rand() < 0.3 ? 5000 : 0) }]
             : [{ method, amount: total, reference: method === "CARD" ? null : `TX${between(100000, 999999)}` }];
       await db.transaction((tx) =>
-        createSale({ ...cashierCtx, db: tx }, { customerId: customer?.id ?? null, items, discount, payments }, { at }),
+        createSale(
+          { ...cashierCtx, db: tx },
+          { customerId: customer?.id ?? null, items, discount, payments, approvalPin: discount ? "1234" : null },
+          { at },
+        ),
       );
       salesCount++;
     }
@@ -576,12 +584,13 @@ async function main() {
   for (const e of [awa, khady]) {
     try {
       await db.transaction((tx) =>
-        payCommissions(
+        payEmployee(
           { ...ownerCtx, db: tx },
           {
             employeeId: e.id,
             from: format(prevMonthStart, "yyyy-MM-dd"),
             to: format(prevMonthEnd, "yyyy-MM-dd"),
+            fixedAmount: e.compensationType === "COMMISSION" ? 0 : e.fixedSalary,
             paymentMethod: "WAVE",
           },
         ),
@@ -621,7 +630,7 @@ async function main() {
 
   console.log(`\n✓ Données de démonstration créées : ${salesCount} ventes.`);
   console.log("\nComptes (mot de passe : demo1234)");
-  console.log("  Propriétaire : proprietaire@salon.demo");
+  console.log("  Propriétaire : proprietaire@salon.demo (code PIN 1234)");
   console.log("  Manager      : manager@salon.demo");
   console.log("  Caisse       : caisse@salon.demo");
   console.log("  Coiffeuse    : awa@salon.demo");

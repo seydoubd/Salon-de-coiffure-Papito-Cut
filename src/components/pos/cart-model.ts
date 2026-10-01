@@ -64,6 +64,8 @@ export type CartLine = {
   listPrice: number;
   /** Prix facturé (0 si réglé par carte). */
   unitPrice: number;
+  /** Prix modifié en caisse (validé par le code PIN d'un responsable). */
+  priceOverride?: number | null;
   quantity: number;
   employeeId: string | null;
 };

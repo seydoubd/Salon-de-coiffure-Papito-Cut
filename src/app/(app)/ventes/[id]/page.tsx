@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AUDIT_LABELS } from "@/lib/audit-labels";
 import { PAYMENT_METHOD_LABELS, SALE_STATUS_LABELS } from "@/lib/domain/constants";
-import { can } from "@/lib/domain/permissions";
+import { can, canAny, needsApproval } from "@/lib/domain/permissions";
 import { formatDate, formatNumber, formatPercentBps, formatPhone, formatSaleNumber } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { getPosCatalog, getSaleDetail } from "@/server/queries/records";
@@ -72,11 +72,21 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
             employees={catalog.employees}
           />
         )}
-        {active && refundable > 0 && can(user.role, "sales.refund") && (
-          <RefundSaleButton saleId={sale.id} refundable={refundable} currency={currency} />
+        {active && refundable > 0 && canAny(user.role, ["sales.refund", "pos.use"]) && (
+          <RefundSaleButton
+            saleId={sale.id}
+            refundable={refundable}
+            currency={currency}
+            needsPin={needsApproval(user.role)}
+          />
         )}
-        {active && sale.refundedAmount === 0 && can(user.role, "sales.cancel") && (
-          <CancelSaleButton saleId={sale.id} total={sale.total} currency={currency} />
+        {active && sale.refundedAmount === 0 && canAny(user.role, ["sales.cancel", "pos.use"]) && (
+          <CancelSaleButton
+            saleId={sale.id}
+            total={sale.total}
+            currency={currency}
+            needsPin={needsApproval(user.role)}
+          />
         )}
       </div>
 

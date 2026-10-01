@@ -4,6 +4,10 @@ import { money, optionalText, positiveMoney, uuid } from "./common";
 
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 
+/** Code PIN du propriétaire ou du gérant (4 à 6 chiffres). */
+export const pinSchema = z.string().regex(/^\d{4,6}$/, { error: "Le code PIN compte 4 à 6 chiffres" });
+const approvalPin = pinSchema.nullable().optional();
+
 export const discountSchema = z
   .discriminatedUnion("type", [
     z.object({ type: z.literal("AMOUNT"), value: money }),
@@ -33,6 +37,8 @@ export const createSaleSchema = z.object({
           newCardPlanId: uuid.nullable().optional(),
           quantity: z.number().int().min(1).max(99),
           employeeId: uuid.nullable().optional(),
+          /** Prix modifié en caisse (prestation ou produit), validé par le code PIN d'un responsable. */
+          unitPrice: money.optional(),
         })
         .refine((i) => [i.serviceId, i.cardPlanId, i.productId].filter(Boolean).length === 1, {
           error: "Ligne de panier invalide",
@@ -41,6 +47,9 @@ export const createSaleSchema = z.object({
         .refine((i) => !(i.cardPlanId && i.customerCardId), { error: "Une carte ne peut pas payer une autre carte" })
         .refine((i) => !i.newCardPlanId || (i.serviceId && !i.customerCardId), {
           error: "Seule une prestation peut être réglée avec le forfait acheté",
+        })
+        .refine((i) => i.unitPrice === undefined || (!i.cardPlanId && !i.customerCardId && !i.newCardPlanId), {
+          error: "Le prix d'un forfait ne se modifie pas en caisse",
         }),
     )
     .min(1, { error: "Le panier est vide" })
@@ -62,15 +71,18 @@ export const createSaleSchema = z.object({
     )
     .max(4),
   note: optionalText(500),
+  approvalPin,
 });
 
 export const cancelSaleSchema = z.object({
   saleId: uuid,
+  approvalPin,
   reason: z.string().trim().min(3, { error: "Indiquez le motif de l'annulation" }).max(500),
 });
 
 export const refundSaleSchema = z.object({
   saleId: uuid,
+  approvalPin,
   amount: positiveMoney,
   method: paymentMethodSchema,
   reason: z.string().trim().min(3, { error: "Indiquez le motif du remboursement" }).max(500),

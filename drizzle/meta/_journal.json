@@ -64,6 +64,27 @@
       "when": 1790811448391,
       "tag": "0008_forfaits_depot_vente",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790813452025,
+      "tag": "0009_hors_ligne",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1790827631019,
+      "tag": "0010_paie",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1790828031996,
+      "tag": "0011_code_pin",
+      "breakpoints": true
     }
   ]
 }

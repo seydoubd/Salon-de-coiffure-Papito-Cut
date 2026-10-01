@@ -642,8 +642,18 @@ export async function getSalonProfile(salonId: string) {
 
 /* ─────────────────────────── Audit ─────────────────────────── */
 
-export async function listAuditLogs(salonId: string, page = 1) {
-  const where = eq(auditLogs.salonId, salonId);
+/** Opérations sensibles de caisse (anti-fraude) : ce que le propriétaire surveille en priorité. */
+export const CONTROL_ACTIONS = [
+  "sale.cancel",
+  "sale.refund",
+  "sale.discount",
+  "sale.price_override",
+  "pin.failed",
+  "expense.delete",
+];
+
+export async function listAuditLogs(salonId: string, page = 1, actions?: string[]) {
+  const where = and(eq(auditLogs.salonId, salonId), actions ? inArray(auditLogs.action, actions) : undefined);
   const [rows, [{ total }]] = await Promise.all([
     db
       .select()
@@ -667,6 +677,7 @@ export async function listUsers(salonId: string) {
       isActive: users.isActive,
       employeeId: users.employeeId,
       lastLoginAt: users.lastLoginAt,
+      hasPin: sql<boolean>`${users.pinHash} is not null`,
       employeeName: employees.firstName,
     })
     .from(users)

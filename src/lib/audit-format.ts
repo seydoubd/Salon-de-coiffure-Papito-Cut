@@ -22,16 +22,24 @@ const KEY_LABELS: Record<string, string> = {
   type: "type",
   openingFloat: "fond de caisse",
   countedAmount: "compté",
+  counted: "compté",
   expected: "attendu",
   name: "nom",
   price: "prix",
   archived: "archivé",
   sessions: "séances",
+  approvedBy: "validé par",
+  items: "lignes",
+  note: "note",
+  commissions: "commissions",
+  fixed: "fixe",
+  advances: "avances",
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   period: PERIOD_LABELS,
   type: { IN: "entrée", OUT: "sortie" },
+  method: { CASH: "espèces", WAVE: "Wave", ORANGE_MONEY: "Orange Money", CARD: "carte", BANK_TRANSFER: "virement" },
 };
 
 function value(v: unknown): string {
@@ -49,7 +57,8 @@ function value(v: unknown): string {
 export function formatAuditDetails(metadata: Record<string, unknown> | null, max = 160): string {
   if (!metadata) return "";
   const text = Object.entries(metadata)
-    .filter(([, v]) => v !== undefined)
+    // « validé par » s'affiche à côté de l'auteur, pas dans les détails.
+    .filter(([k, v]) => v !== undefined && k !== "approvedBy")
     .map(
       ([k, v]) =>
         `${KEY_LABELS[k] ?? k} : ${typeof v === "string" && VALUE_LABELS[k]?.[v] ? VALUE_LABELS[k][v].toLowerCase() : value(v)}`,

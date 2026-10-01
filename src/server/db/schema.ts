@@ -134,6 +134,8 @@ export const users = pgTable(
     /** Lien facultatif vers la fiche employé (obligatoire pour le rôle STYLIST). */
     employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
+    /** Code PIN (haché) du propriétaire ou du gérant pour valider les opérations sensibles en caisse. */
+    pinHash: text("pin_hash"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -508,6 +510,7 @@ export const commissions = pgTable(
     status: commissionStatus("status").notNull().default("PENDING"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     payoutExpenseId: uuid("payout_expense_id"),
+    payoutId: uuid("payout_id"),
     createdAt: createdAt(),
   },
   (t) => [index("commissions_employee_idx").on(t.salonId, t.employeeId, t.createdAt)],
@@ -795,6 +798,75 @@ export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type Appointment = typeof appointments.$inferSelect;
 export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number];
 export type CompensationType = (typeof compensationType.enumValues)[number];
+/**
+ * Opérations envoyées par la caisse (en ligne ou après une coupure d'internet) :
+ * l'identifiant généré sur l'appareil garantit qu'une même vente n'est jamais enregistrée deux fois.
+ */
+export const offlineOps = pgTable(
+  "offline_ops",
+  {
+    id: uuid("id").primaryKey(),
+    salonId: salonRef(),
+    kind: text("kind").notNull(),
+    resultId: uuid("result_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("offline_ops_salon_idx").on(t.salonId)],
+);
+
+/* ─────────────────────────────── Paie des coiffeurs ─────────────────────────────── */
+
+/**
+ * Avance donnée à un coiffeur (enregistrée en dépense « Salaires »), déduite à sa prochaine paie.
+ * `payoutId` : paie qui l'a réglée. Une avance sans dépense est un reste reporté d'une paie précédente.
+ */
+export const employeeAdvances = pgTable(
+  "employee_advances",
+  {
+    id: id(),
+    salonId: salonRef(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    amount: integer("amount").notNull(),
+    date: date("date").notNull(),
+    note: text("note"),
+    paymentMethod: expensePaymentMethod("payment_method").notNull().default("CASH"),
+    expenseId: uuid("expense_id").references(() => expenses.id),
+    payoutId: uuid("payout_id"),
+    createdById: uuid("created_by_id").references(() => users.id),
+    createdAt: createdAt(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [index("employee_advances_employee_idx").on(t.salonId, t.employeeId)],
+);
+
+/** Paie d'un coiffeur sur une période : commissions + fixe − avances = net versé. */
+export const employeePayouts = pgTable(
+  "employee_payouts",
+  {
+    id: id(),
+    salonId: salonRef(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    periodFrom: date("period_from").notNull(),
+    periodTo: date("period_to").notNull(),
+    commissionsAmount: integer("commissions_amount").notNull(),
+    fixedAmount: integer("fixed_amount").notNull().default(0),
+    advancesAmount: integer("advances_amount").notNull().default(0),
+    netAmount: integer("net_amount").notNull(),
+    /** Avances non couvertes par cette paie, reportées sur la suivante. */
+    carriedOver: integer("carried_over").notNull().default(0),
+    paymentMethod: expensePaymentMethod("payment_method").notNull().default("CASH"),
+    expenseId: uuid("expense_id").references(() => expenses.id),
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("employee_payouts_employee_idx").on(t.salonId, t.employeeId, t.createdAt)],
+);
+
 export type SaleStatus = (typeof saleStatus.enumValues)[number];
 export type CardPlan = typeof cardPlans.$inferSelect;
 export type CustomerCard = typeof customerCards.$inferSelect;
@@ -804,3 +876,5 @@ export type ProductCategory = typeof productCategories.$inferSelect;
 export type StockMovement = typeof stockMovements.$inferSelect;
 export type StockMovementType = (typeof stockMovementType.enumValues)[number];
 export type Supplier = typeof suppliers.$inferSelect;
+export type EmployeeAdvance = typeof employeeAdvances.$inferSelect;
+export type EmployeePayout = typeof employeePayouts.$inferSelect;

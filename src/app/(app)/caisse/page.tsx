@@ -5,7 +5,7 @@ import { PosTerminal, type PosInitial } from "@/components/pos/pos-terminal";
 import { serviceLine } from "@/components/pos/cart-model";
 import { formatDate } from "@/lib/format";
 import { toYmd } from "@/lib/domain/dates";
-import { can } from "@/lib/domain/permissions";
+import { can, needsApproval } from "@/lib/domain/permissions";
 import { requirePageAuth } from "@/server/auth/guard";
 import { db } from "@/server/db";
 import { param } from "@/server/period";
@@ -136,6 +136,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
       }
       initial={initial}
       homeTravelFee={profile?.settings.homeTravelFee ?? 0}
+      needsApproval={needsApproval(user.role)}
     />
   );
 }

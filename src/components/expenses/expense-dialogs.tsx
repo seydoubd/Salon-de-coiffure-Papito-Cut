@@ -2,6 +2,7 @@
 import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useOffline } from "@/components/layout/offline-sync";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
 import {
@@ -109,6 +110,7 @@ export function ExpenseForm({
   onDone: () => void;
 }) {
   const { pending, run } = useServerAction();
+  const offline = useOffline();
   const fileRef = useRef<HTMLInputElement>(null);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [amount, setAmount] = useState("");
@@ -156,10 +158,40 @@ export function ExpenseForm({
       form.set("stockQuantity", quantity);
     }
     if (file) form.set("attachment", file);
+    const category = categories.find((c) => c.id === categoryId);
+    // Coupure internet : la dépense est gardée sur l'appareil (sans justificatif) et envoyée plus tard.
+    const keepOffline = () => {
+      if (!categoryId || !(Number(amount) > 0)) {
+        toast.error("Indiquez la catégorie et le montant.");
+        return;
+      }
+      offline.save({
+        kind: "expense",
+        payload: {
+          categoryId,
+          amount: Number(amount),
+          date,
+          description: description || null,
+          paymentMethod: method,
+          paidFromRegister,
+          stock: withStock ? { productId, quantity: Number(quantity) } : null,
+        },
+        label: description || category?.name || "Dépense",
+        amount: Number(amount),
+      });
+      toast.warning(
+        file
+          ? "Pas d'internet : dépense gardée sur l'appareil. Ajoutez le justificatif après l'envoi."
+          : "Pas d'internet : dépense gardée sur l'appareil, envoyée au retour de la connexion.",
+      );
+      onDone();
+    };
+    if (!navigator.onLine) return keepOffline();
     run(() => createExpenseAction(form), {
       success: "Dépense enregistrée",
       onSuccess: onDone,
       onError: (r) => setErrors(r.fieldErrors ?? {}),
+      onOffline: keepOffline,
     });
   }
 

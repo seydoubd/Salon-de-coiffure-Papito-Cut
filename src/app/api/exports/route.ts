@@ -8,10 +8,11 @@ import { audit } from "@/server/services/audit";
 /** Export d'un rapport : /api/exports?rapport=ventes&format=xlsx&period=month (ou from/to). */
 export async function GET(request: NextRequest) {
   try {
-    const auth = await requireAuth("reports.view");
     const sp = Object.fromEntries(request.nextUrl.searchParams.entries());
-    const kind = sp.rapport === "complet" ? "complet" : sp.rapport;
-    if (kind !== "complet" && !isReportKind(kind))
+    const kind = sp.rapport;
+    // Le dossier comptable relève de la comptabilité (propriétaire, gérant), les autres des rapports.
+    const auth = await requireAuth(kind === "comptable" ? "accounting.view" : "reports.view");
+    if (kind !== "complet" && kind !== "comptable" && !isReportKind(kind))
       return NextResponse.json({ error: "Rapport inconnu" }, { status: 400 });
     if (!isExportFormat(sp.format)) return NextResponse.json({ error: "Format inconnu" }, { status: 400 });
 
