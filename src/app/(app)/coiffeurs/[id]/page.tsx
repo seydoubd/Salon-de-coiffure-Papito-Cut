@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BarList } from "@/components/charts/bar-list";
-import { EditEmployeeButton, PayCommissionsButton } from "@/components/employees/employee-dialogs";
+import { EditEmployeeButton } from "@/components/employees/employee-dialogs";
+import { PayrollPanel } from "@/components/employees/payroll-panel";
 import { Money } from "@/components/shared/money";
 import { PeriodFilter } from "@/components/shared/period-filter";
 import { StatCard } from "@/components/shared/stat-card";
@@ -26,6 +27,8 @@ import {
 } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { periodFromParams } from "@/server/period";
+import { getCurrentCash } from "@/server/queries/analytics";
+import { getEmployeePayroll } from "@/server/queries/payroll";
 import { getEmployeeDetail } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Fiche coiffeur" };
@@ -41,6 +44,13 @@ export default async function EmployeePage({ params, searchParams }: PageProps<"
   const currency = salon.currency;
   const showPay = can(user.role, "employees.compensation");
   const lastDay = toYmd(new Date(p.range.end.getTime() - 1), tz);
+  const canPay = can(user.role, "commissions.pay");
+  const [payroll, cash] = canPay
+    ? await Promise.all([
+        getEmployeePayroll(salon.id, tz, e.id, p.fromYmd, lastDay),
+        getCurrentCash({ salonId: salon.id, tz }),
+      ])
+    : [null, null];
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,16 +83,6 @@ export default async function EmployeePage({ params, searchParams }: PageProps<"
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {can(user.role, "commissions.pay") && e.compensationType !== "FIXED" && (
-            <PayCommissionsButton
-              employeeId={e.id}
-              employeeName={e.firstName}
-              pending={commissions.pending}
-              from={p.fromYmd}
-              to={lastDay}
-              currency={currency}
-            />
-          )}
           {can(user.role, "employees.manage") && (
             <EditEmployeeButton
               id={e.id}
@@ -153,6 +153,21 @@ export default async function EmployeePage({ params, searchParams }: PageProps<"
             )}
           </div>
         </Card>
+      )}
+
+      {payroll && (
+        <PayrollPanel
+          employeeId={e.id}
+          employeeName={e.firstName}
+          from={p.fromYmd}
+          to={lastDay}
+          today={toYmd(new Date(), tz)}
+          balance={payroll.balance}
+          advances={payroll.advances}
+          payouts={payroll.payouts}
+          registerOpen={!!cash}
+          currency={currency}
+        />
       )}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_1.5fr]">

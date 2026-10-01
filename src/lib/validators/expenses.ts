@@ -19,12 +19,5 @@ export const expenseStockSchema = z
   .optional()
   .transform((v) => v ?? null);
 
-export const payCommissionsSchema = z.object({
-  employeeId: uuid,
-  from: ymd,
-  to: ymd,
-  paymentMethod: z.enum(EXPENSE_PAYMENT_METHODS),
-});
-
 export const ATTACHMENT_MAX_BYTES = 3 * 1024 * 1024;
 export const ATTACHMENT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];

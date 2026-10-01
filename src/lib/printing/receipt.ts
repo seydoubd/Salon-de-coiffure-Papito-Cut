@@ -1,4 +1,11 @@
-import { PAYMENT_METHOD_LABELS, SALE_STATUS_LABELS, type PaymentMethod, type SaleStatus } from "@/lib/domain/constants";
+import {
+  EXPENSE_PAYMENT_METHOD_LABELS,
+  PAYMENT_METHOD_LABELS,
+  SALE_STATUS_LABELS,
+  type ExpensePaymentMethod,
+  type PaymentMethod,
+  type SaleStatus,
+} from "@/lib/domain/constants";
 import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
 
 /**
@@ -178,6 +185,66 @@ export function buildQueueTicket({ width, salon, ticket, ahead, waitLabel }: Que
   lines.push(
     { kind: "rule" },
     { kind: "text", text: "Merci de patienter, votre numéro sera appelé.", align: "center" },
+  );
+  return {
+    width: normalizeReceiptWidth(width),
+    logoUrl: salon.logoFileId ? `/api/files/${salon.logoFileId}` : null,
+    lines,
+  };
+}
+
+export type PayslipInput = {
+  width: number | undefined;
+  salon: { name: string; currency: string; timezone: string; logoFileId: string | null };
+  employeeName: string;
+  paidBy: string | null;
+  payout: {
+    periodFrom: string;
+    periodTo: string;
+    commissionsAmount: number;
+    fixedAmount: number;
+    advancesAmount: number;
+    netAmount: number;
+    carriedOver: number;
+    paymentMethod: ExpensePaymentMethod;
+    createdAt: Date;
+  };
+  advances: Array<{ date: string; amount: number; note: string | null }>;
+};
+
+/** Reçu de paie d'un coiffeur (à imprimer et faire signer). */
+export function buildPayslip({ width, salon, employeeName, paidBy, payout: p, advances }: PayslipInput): Receipt {
+  const money = (v: number) => `${v < 0 ? "-" : ""}${formatNumber(Math.abs(v))} ${salon.currency}`;
+  const day = (ymd: string, pattern = "dd/MM/yyyy") => formatDate(ymd, pattern, "UTC");
+  const lines: ReceiptLine[] = [
+    { kind: "text", text: salon.name, align: "center", bold: true, large: true },
+    { kind: "text", text: "REÇU DE PAIE", align: "center", bold: true },
+    { kind: "text", text: formatDate(p.createdAt, "dd/MM/yyyy HH:mm", salon.timezone), align: "center", small: true },
+    { kind: "rule" },
+    { kind: "row", left: "Coiffeur", right: employeeName, bold: true },
+    { kind: "row", left: "Période", right: `${day(p.periodFrom, "dd/MM")} au ${day(p.periodTo)}` },
+    { kind: "rule" },
+    { kind: "row", left: "Commissions", right: money(p.commissionsAmount) },
+  ];
+  if (p.fixedAmount) lines.push({ kind: "row", left: "Fixe", right: money(p.fixedAmount) });
+  for (const a of advances) {
+    lines.push({
+      kind: "row",
+      left: `Avance ${day(a.date, "dd/MM")}${a.note ? ` ${a.note}` : ""}`,
+      right: money(-a.amount),
+    });
+  }
+  lines.push({ kind: "rule" }, { kind: "row", left: "NET VERSÉ", right: money(p.netAmount), bold: true, large: true });
+  if (p.netAmount > 0)
+    lines.push({ kind: "row", left: "Payé en", right: EXPENSE_PAYMENT_METHOD_LABELS[p.paymentMethod] });
+  if (p.carriedOver > 0) lines.push({ kind: "row", left: "Reste d'avance reporté", right: money(p.carriedOver) });
+  if (paidBy) lines.push({ kind: "row", left: "Payé par", right: paidBy });
+  lines.push(
+    { kind: "rule" },
+    { kind: "text", text: "Signature du coiffeur", small: true },
+    { kind: "text", text: " " },
+    { kind: "text", text: " " },
+    { kind: "text", text: "______________________", align: "center" },
   );
   return {
     width: normalizeReceiptWidth(width),

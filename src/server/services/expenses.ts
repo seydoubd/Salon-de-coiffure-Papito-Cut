@@ -1,11 +1,7 @@
-import { and, eq, gte, isNull, lt, sum } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
-import { dayStart } from "@/lib/domain/dates";
-import { fullName } from "@/lib/format";
-import { cashMovements, commissions, employees, expenseCategories, expenses, files } from "@/server/db/schema";
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, expenseSchema, payCommissionsSchema } from "@/lib/validators/expenses";
+import { cashMovements, expenseCategories, expenses, files } from "@/server/db/schema";
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, expenseSchema } from "@/lib/validators/expenses";
 import { audit } from "./audit";
 import { getOpenRegisterRow, getRegisterDetail } from "./cash";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
@@ -116,56 +112,4 @@ export async function deleteExpense(ctx: ServiceContext, expenseId: string, reas
   }
   await ctx.db.update(expenses).set({ deletedAt: new Date(), deletedById: ctx.userId }).where(eq(expenses.id, row.id));
   await audit(ctx, "expense.delete", "expense", row.id, { amount: row.amount, reason });
-}
-
-/** Paiement des commissions en attente d'un employé sur une période → dépense « Salaires ». */
-export async function payCommissions(ctx: ServiceContext, raw: z.input<typeof payCommissionsSchema>) {
-  const input = payCommissionsSchema.parse(raw);
-  const start = dayStart(input.from, ctx.timezone);
-  const end = new Date(dayStart(input.to, ctx.timezone).getTime() + 24 * 3600 * 1000);
-  const [employee] = await ctx.db
-    .select()
-    .from(employees)
-    .where(and(eq(employees.id, input.employeeId), eq(employees.salonId, ctx.salonId)));
-  if (!employee) throw new DomainError("Employé introuvable.");
-
-  const where = and(
-    eq(commissions.salonId, ctx.salonId),
-    eq(commissions.employeeId, employee.id),
-    eq(commissions.status, "PENDING"),
-    gte(commissions.createdAt, start),
-    lt(commissions.createdAt, end),
-  );
-  const [{ total }] = await ctx.db
-    .select({ total: sum(commissions.amount).mapWith(Number) })
-    .from(commissions)
-    .where(where);
-  const amount = total ?? 0;
-  if (amount <= 0) throw new DomainError("Aucune commission à payer sur cette période.");
-
-  const [salaries] = await ctx.db
-    .select()
-    .from(expenseCategories)
-    .where(and(eq(expenseCategories.salonId, ctx.salonId), eq(expenseCategories.code, "SALARIES")));
-  if (!salaries) throw new DomainError("Catégorie de dépense « Salaires » introuvable.");
-
-  const label = `Commissions ${fullName(employee)} — du ${format(start, "d MMM", { locale: fr })} au ${format(
-    dayStart(input.to, ctx.timezone),
-    "d MMM yyyy",
-    { locale: fr },
-  )}`;
-  const expense = await createExpense(ctx, {
-    categoryId: salaries.id,
-    amount,
-    date: input.to,
-    description: label,
-    paymentMethod: input.paymentMethod,
-    paidFromRegister: input.paymentMethod === "CASH",
-  });
-  await ctx.db
-    .update(commissions)
-    .set({ status: "PAID", paidAt: new Date(), payoutExpenseId: expense.id })
-    .where(where);
-  await audit(ctx, "commission.payout", "employee", employee.id, { amount, from: input.from, to: input.to });
-  return { amount, expenseId: expense.id };
 }

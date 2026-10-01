@@ -24,7 +24,8 @@ import { hashPassword } from "@/server/auth/password";
 import { saveAppointment } from "@/server/services/appointments";
 import { closeRegister, getOpenRegisterRow, getRegisterDetail, openRegister } from "@/server/services/cash";
 import type { ServiceContext } from "@/server/services/context";
-import { createExpense, payCommissions } from "@/server/services/expenses";
+import { createExpense } from "@/server/services/expenses";
+import { payEmployee } from "@/server/services/payroll";
 import { createSale } from "@/server/services/sales";
 import { saveCardPlan } from "@/server/services/cards";
 import { saveProduct } from "@/server/services/stock";
@@ -576,12 +577,13 @@ async function main() {
   for (const e of [awa, khady]) {
     try {
       await db.transaction((tx) =>
-        payCommissions(
+        payEmployee(
           { ...ownerCtx, db: tx },
           {
             employeeId: e.id,
             from: format(prevMonthStart, "yyyy-MM-dd"),
             to: format(prevMonthEnd, "yyyy-MM-dd"),
+            fixedAmount: e.compensationType === "COMMISSION" ? 0 : e.fixedSalary,
             paymentMethod: "WAVE",
           },
         ),
