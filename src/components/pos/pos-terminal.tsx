@@ -397,6 +397,8 @@ export function PosTerminal({
         onCompleted={() => {
           completedRef.current = true;
           // Soldes de cartes et historique client à jour pour la vente suivante.
+          // Hors ligne, un rafraîchissement ferait quitter l'écran de caisse : on attend le retour d'internet.
+          if (!navigator.onLine) return;
           void queryClient.invalidateQueries({ queryKey: ["customers"] });
           router.refresh();
         }}

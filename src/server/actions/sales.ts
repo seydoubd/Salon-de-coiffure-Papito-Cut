@@ -1,9 +1,11 @@
 "use server";
 import { cancelSale, correctSale, createSale, refundSale, type CreateSaleInput } from "@/server/services/sales";
+import { createSaleOnce } from "@/server/services/offline";
 import { runAction } from "./run";
 
-export async function createSaleAction(input: CreateSaleInput) {
-  return runAction("pos.use", (ctx) => createSale(ctx, input));
+/** `opId` (généré par la caisse) rend l'encaissement sûr en cas de réponse perdue. */
+export async function createSaleAction(input: CreateSaleInput, opId?: string) {
+  return runAction("pos.use", (ctx) => (opId ? createSaleOnce(ctx, opId, input) : createSale(ctx, input)));
 }
 
 export async function cancelSaleAction(input: { saleId: string; reason: string }) {

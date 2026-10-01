@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <AppShell
       nav={navForRole(user.role)}
-      user={{ fullName: user.fullName, role: user.role }}
+      user={{ id: user.id, fullName: user.fullName, role: user.role }}
       salonName={salon.name}
       canSearchCustomers={can(user.role, "customers.view")}
     >

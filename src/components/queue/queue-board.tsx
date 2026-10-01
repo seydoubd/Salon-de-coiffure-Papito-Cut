@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useOffline } from "@/components/layout/offline-sync";
 import { useServerAction } from "@/hooks/use-server-action";
 import { QUEUE_STATUS_LABELS } from "@/lib/domain/constants";
 import { formatWait } from "@/lib/domain/queue";
@@ -68,13 +69,14 @@ export function QueueBoard({
 
   // La file évolue depuis plusieurs postes : rafraîchissement régulier.
   useEffect(() => {
-    const t = setInterval(() => router.refresh(), 15_000);
+    const t = setInterval(() => navigator.onLine && router.refresh(), 15_000);
     return () => clearInterval(t);
   }, [router]);
 
   const waiting = tickets.filter((t) => t.status === "WAITING");
   const inProgress = tickets.filter((t) => t.status === "IN_PROGRESS");
   const finished = tickets.filter((t) => t.status === "DONE" || t.status === "LEFT").reverse();
+  const offlineTickets = useOffline().pending.filter((o) => o.kind === "ticket");
 
   return (
     <div className="flex flex-col gap-6">
@@ -94,6 +96,16 @@ export function QueueBoard({
         <Stat label="En cours" value={inProgress.length} />
         <Stat label="Servis" value={tickets.filter((t) => t.status === "DONE").length} />
       </div>
+
+      {offlineTickets.length > 0 && (
+        <div
+          className="rounded-asym-sm border-warning/40 bg-warning-soft border p-4 text-sm"
+          data-testid="offline-tickets"
+        >
+          <div className="text-warning font-bold">Tickets gardés hors ligne (numéros provisoires)</div>
+          <div className="mt-1">{offlineTickets.map((o) => o.label).join(" · ")}</div>
+        </div>
+      )}
 
       {inProgress.length > 0 && (
         <Card>
@@ -252,7 +264,13 @@ export function QueueBoard({
         </Card>
       )}
 
-      <NewTicketDialog open={newOpen} onOpenChange={setNewOpen} services={services} barbers={barbers} />
+      <NewTicketDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        services={services}
+        barbers={barbers}
+        nextNumber={Math.max(0, ...tickets.map((t) => t.number)) + 1}
+      />
     </div>
   );
 }
@@ -273,17 +291,20 @@ function NewTicketDialog({
   onOpenChange,
   services,
   barbers,
+  nextNumber,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   services: { id: string; name: string }[];
   barbers: QueueBarber[];
+  nextNumber: number;
 }) {
   const { pending, run } = useServerAction();
   const [name, setName] = useState("");
   const [serviceId, setServiceId] = useState(NONE);
   const [barberId, setBarberId] = useState(NONE);
-  const [created, setCreated] = useState<{ id: string; number: number } | null>(null);
+  const [created, setCreated] = useState<{ id: string | null; number: number } | null>(null);
+  const offline = useOffline();
 
   function reset() {
     setName("");
@@ -304,8 +325,12 @@ function NewTicketDialog({
         {created ? (
           <>
             <DialogHeader>
-              <DialogTitle>Ticket créé</DialogTitle>
-              <DialogDescription>Donnez ce numéro au client.</DialogDescription>
+              <DialogTitle>{created.id ? "Ticket créé" : "Ticket gardé hors ligne"}</DialogTitle>
+              <DialogDescription>
+                {created.id
+                  ? "Donnez ce numéro au client."
+                  : "Pas d'internet : numéro provisoire, le ticket part au retour de la connexion."}
+              </DialogDescription>
             </DialogHeader>
             <DialogBody>
               <div
@@ -319,26 +344,36 @@ function NewTicketDialog({
               <Button variant="outline" onClick={reset}>
                 <Plus /> Nouveau ticket
               </Button>
-              <Button asChild variant="brand">
-                <Link href={`/ticket-file/${created.id}?print=1`} target="_blank">
-                  <Printer /> Imprimer le ticket
-                </Link>
-              </Button>
+              {created.id && (
+                <Button asChild variant="brand">
+                  <Link href={`/ticket-file/${created.id}?print=1`} target="_blank">
+                    <Printer /> Imprimer le ticket
+                  </Link>
+                </Button>
+              )}
             </DialogFooter>
           </>
         ) : (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              run(
-                () =>
-                  createTicketAction({
-                    customerName: name.trim() || null,
-                    serviceId: serviceId === NONE ? null : serviceId,
-                    preferredEmployeeId: barberId === NONE ? null : barberId,
-                  }),
-                { onSuccess: (r) => setCreated(r) },
-              );
+              const input = {
+                customerName: name.trim() || null,
+                serviceId: serviceId === NONE ? null : serviceId,
+                preferredEmployeeId: barberId === NONE ? null : barberId,
+              };
+              // Coupure internet : numéro provisoire (suite de la file de cet appareil), confirmé à l'envoi.
+              const keepOffline = () => {
+                const number = nextNumber + offline.pending.filter((o) => o.kind === "ticket").length;
+                offline.save({
+                  kind: "ticket",
+                  payload: input,
+                  label: `N° ${number}${input.customerName ? ` · ${input.customerName}` : ""}`,
+                });
+                setCreated({ id: null, number });
+              };
+              if (!navigator.onLine) return keepOffline();
+              run(() => createTicketAction(input), { onSuccess: (r) => setCreated(r), onOffline: keepOffline });
             }}
           >
             <DialogHeader>

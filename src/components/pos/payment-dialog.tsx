@@ -1,8 +1,9 @@
 "use client";
-import { ArrowLeft, Check, Printer, Receipt, ShoppingBag, Ticket } from "lucide-react";
+import { ArrowLeft, Check, CloudOff, Printer, Receipt, ShoppingBag, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useOffline } from "@/components/layout/offline-sync";
 import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,13 +24,17 @@ import {
 } from "@/lib/domain/constants";
 import { computeChange } from "@/lib/domain/payments";
 import { formatNumber, formatSaleNumber, fullName } from "@/lib/format";
+import { isNetworkFailure, newOpId } from "@/lib/offline/queue";
 import { cn } from "@/lib/utils";
 import { createSaleAction } from "@/server/actions/sales";
 import { Numpad } from "./numpad";
 import { toDiscountInput, type CartApi, type PosEmployee } from "./use-cart";
 
 type Step = "method" | "cash" | "mobile" | "mixed" | "done";
-type Done = { id: string; number: number; total: number; methods: string };
+/** `offline` : vente gardée sur l'appareil pendant une coupure, sans numéro tant qu'elle n'est pas envoyée. */
+type Done =
+  | { offline: false; id: string; number: number; total: number; methods: string }
+  | { offline: true; total: number; methods: string };
 
 /** Encaissement : choix du moyen, pavé numérique, paiement mixte, confirmation. */
 export function PaymentDialog({
@@ -60,6 +65,9 @@ export function PaymentDialog({
   const [done, setDone] = useState<Done | null>(null);
   const [summary, setSummary] = useState<{ customer: string; services: string; stylists: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const offline = useOffline();
+  // Identifiant de l'encaissement : un renvoi après une coupure ne crée jamais de seconde vente.
+  const [opId, setOpId] = useState(newOpId);
 
   // Repart d'un encaissement vierge à chaque ouverture.
   const [wasOpen, setWasOpen] = useState(open);
@@ -78,6 +86,7 @@ export function PaymentDialog({
       setSplit({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
       setActiveSplit("CASH");
       setDone(null);
+      setOpId(newOpId());
     }
   }
 
@@ -113,40 +122,60 @@ export function PaymentDialog({
         ...new Set(state.lines.map((l) => employees.find((e) => e.id === l.employeeId)?.firstName).filter(Boolean)),
       ].join(" / "),
     };
-    startTransition(async () => {
-      const res = await createSaleAction({
-        customerId: state.customer?.id ?? null,
-        appointmentId: state.appointmentId,
-        queueTicketId: state.queueTicketId,
-        home: state.home ? { travelFee: state.home.travelFee, address: state.home.address.trim() || null } : null,
-        items: state.lines.map((l) =>
-          l.kind === "CARD"
-            ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }
-            : l.kind === "PRODUCT"
-              ? { productId: l.productId!, quantity: l.quantity, employeeId: l.employeeId }
-              : {
-                  serviceId: l.serviceId!,
-                  quantity: l.quantity,
-                  employeeId: l.employeeId,
-                  customerCardId: l.customerCardId,
-                  newCardPlanId: l.newCardPlanId ?? null,
-                },
-        ),
-        discount: toDiscountInput(state.discount),
-        payments,
-        note: null,
+    const input = {
+      customerId: state.customer?.id ?? null,
+      appointmentId: state.appointmentId,
+      queueTicketId: state.queueTicketId,
+      home: state.home ? { travelFee: state.home.travelFee, address: state.home.address.trim() || null } : null,
+      items: state.lines.map((l) =>
+        l.kind === "CARD"
+          ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }
+          : l.kind === "PRODUCT"
+            ? { productId: l.productId!, quantity: l.quantity, employeeId: l.employeeId }
+            : {
+                serviceId: l.serviceId!,
+                quantity: l.quantity,
+                employeeId: l.employeeId,
+                customerCardId: l.customerCardId,
+                newCardPlanId: l.newCardPlanId ?? null,
+              },
+      ),
+      discount: toDiscountInput(state.discount),
+      payments,
+      note: null,
+    };
+    const methods = coveredByCard
+      ? "Réglé par forfait prépayé"
+      : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + ");
+    const keepOffline = () => {
+      offline.save({
+        id: opId,
+        kind: "sale",
+        payload: input,
+        label: `${snapshot.customer} · ${snapshot.services}`,
+        amount: total,
       });
+      setSummary(snapshot);
+      setDone({ offline: true, total, methods });
+      setStep("done");
+      onCompleted();
+    };
+    startTransition(async () => {
+      if (!navigator.onLine) return keepOffline();
+      let res: Awaited<ReturnType<typeof createSaleAction>>;
+      try {
+        res = await createSaleAction(input, opId);
+      } catch (err) {
+        if (isNetworkFailure(err)) return keepOffline();
+        toast.error("Connexion impossible. Réessayez.");
+        return;
+      }
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
       setSummary(snapshot);
-      setDone({
-        ...res.data,
-        methods: coveredByCard
-          ? "Réglé par forfait prépayé"
-          : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
-      });
+      setDone({ offline: false, ...res.data, methods });
       setStep("done");
       onCompleted();
     });
@@ -179,11 +208,21 @@ export function PaymentDialog({
       <DialogContent className="sm:max-w-xl" onKeyDown={onKeyDown} hideClose={step === "done"}>
         {step === "done" && done && summary ? (
           <div className="flex flex-col items-center px-6 pt-8 pb-6 text-center" data-testid="payment-success">
-            <span className="bg-success shadow-success/25 grid size-20 place-items-center rounded-full text-white shadow-lg">
-              <Check className="size-10" strokeWidth={3} />
+            <span
+              className={cn(
+                "grid size-20 place-items-center rounded-full text-white shadow-lg",
+                done.offline ? "bg-warning shadow-warning/25" : "bg-success shadow-success/25",
+              )}
+            >
+              {done.offline ? <CloudOff className="size-10" /> : <Check className="size-10" strokeWidth={3} />}
             </span>
-            <DialogTitle className="text-success mt-5 text-sm font-bold tracking-[0.16em] uppercase">
-              {done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}
+            <DialogTitle
+              className={cn(
+                "mt-5 text-sm font-bold tracking-[0.16em] uppercase",
+                done.offline ? "text-warning" : "text-success",
+              )}
+            >
+              {done.offline ? "Gardée hors ligne" : done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}
             </DialogTitle>
             <DialogDescription className="sr-only">La vente est enregistrée.</DialogDescription>
             <div className="tabular mt-3 text-[44px] leading-none font-extrabold tracking-[-0.04em]">
@@ -194,26 +233,34 @@ export function PaymentDialog({
               <div className="text-muted-foreground mt-1">{summary.services}</div>
               {summary.stylists && <div className="text-muted-foreground italic">{summary.stylists}</div>}
               <div className="mt-2 font-semibold">{done.methods}</div>
-              <div className="text-muted-foreground mt-1 text-xs" data-testid="sale-number">
-                {formatSaleNumber(done.number)}
-              </div>
+              {done.offline ? (
+                <div className="text-warning mt-1 text-xs font-semibold" data-testid="sale-offline">
+                  Pas d&apos;internet : la vente part automatiquement au retour de la connexion.
+                </div>
+              ) : (
+                <div className="text-muted-foreground mt-1 text-xs" data-testid="sale-number">
+                  {formatSaleNumber(done.number)}
+                </div>
+              )}
             </div>
             <div className="mt-6 grid w-full max-w-sm gap-2">
               <Button size="xl" variant="brand" onClick={() => onOpenChange(false)} autoFocus data-testid="new-sale">
                 <ShoppingBag /> Nouvelle vente
               </Button>
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="outline" size="lg" asChild>
-                  <a href={`/recu/${done.id}?print=1`} target="_blank" rel="noopener">
-                    <Printer /> Reçu
-                  </a>
-                </Button>
-                <Button variant="outline" size="lg" asChild>
-                  <Link href={`/ventes/${done.id}`}>
-                    <Receipt /> Transaction
-                  </Link>
-                </Button>
-              </div>
+              {!done.offline && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" size="lg" asChild>
+                    <a href={`/recu/${done.id}?print=1`} target="_blank" rel="noopener">
+                      <Printer /> Reçu
+                    </a>
+                  </Button>
+                  <Button variant="outline" size="lg" asChild>
+                    <Link href={`/ventes/${done.id}`}>
+                      <Receipt /> Transaction
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         ) : (

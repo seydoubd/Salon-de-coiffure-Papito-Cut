@@ -64,6 +64,13 @@
       "when": 1790811448391,
       "tag": "0008_forfaits_depot_vente",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790813452025,
+      "tag": "0009_hors_ligne",
+      "breakpoints": true
     }
   ]
 }

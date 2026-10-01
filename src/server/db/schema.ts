@@ -795,6 +795,22 @@ export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type Appointment = typeof appointments.$inferSelect;
 export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number];
 export type CompensationType = (typeof compensationType.enumValues)[number];
+/**
+ * Opérations envoyées par la caisse (en ligne ou après une coupure d'internet) :
+ * l'identifiant généré sur l'appareil garantit qu'une même vente n'est jamais enregistrée deux fois.
+ */
+export const offlineOps = pgTable(
+  "offline_ops",
+  {
+    id: uuid("id").primaryKey(),
+    salonId: salonRef(),
+    kind: text("kind").notNull(),
+    resultId: uuid("result_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("offline_ops_salon_idx").on(t.salonId)],
+);
+
 export type SaleStatus = (typeof saleStatus.enumValues)[number];
 export type CardPlan = typeof cardPlans.$inferSelect;
 export type CustomerCard = typeof customerCards.$inferSelect;

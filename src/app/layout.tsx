@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   title: { default: "Salon — Caisse & gestion", template: "%s · Salon" },
   description: "Caisse et logiciel de gestion pour salon de coiffure.",
   applicationName: "Salon",
+  appleWebApp: { capable: true, title: "Caisse", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
