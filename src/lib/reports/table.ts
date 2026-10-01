@@ -96,11 +96,11 @@ export function toCsv(table: ReportTable): string {
 }
 
 export function exportFileName(
-  kind: ReportKind | "complet",
+  kind: ReportKind | "complet" | "comptable",
   fromYmd: string,
   toYmdInclusive: string,
   format: ExportFormat,
 ) {
   const span = fromYmd === toYmdInclusive ? fromYmd : `${fromYmd}_${toYmdInclusive}`;
-  return `rapport-${kind}-${span}.${format}`;
+  return kind === "comptable" ? `comptabilite-${span}.${format}` : `rapport-${kind}-${span}.${format}`;
 }

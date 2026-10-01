@@ -18,6 +18,21 @@ test("la propriétaire consulte la comptabilité et exporte les rapports", async
   }
 });
 
+test("le dossier du comptable s'exporte en Excel et en PDF depuis la comptabilité", async ({ page }) => {
+  await login(page, "proprietaire@salon.demo");
+  await page.goto("/comptabilite");
+  for (const format of ["xlsx", "pdf"] as const) {
+    const href = await page.getByTestId(`accounting-${format}`).getAttribute("href");
+    expect(href).toContain("rapport=comptable");
+    const res = await page.request.get(href!);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-disposition"]).toContain(`comptabilite-`);
+    expect((await res.body()).byteLength).toBeGreaterThan(1000);
+  }
+  const caisse = await page.request.get("/api/exports?rapport=comptable&format=xlsx");
+  expect(caisse.status()).toBe(200);
+});
+
 test("les exports refusent un rôle sans accès aux rapports", async ({ page }) => {
   await login(page, "caisse@salon.demo");
   const res = await page.request.get("/api/exports?rapport=ventes&format=csv");
