@@ -8,6 +8,7 @@ import { getCardsReport, getCustomerCards, getUsableCards } from "@/server/queri
 import { saveCardPlan } from "@/server/services/cards";
 import { openRegister } from "@/server/services/cash";
 import { cancelSale, correctSale, createSale, refundSale } from "@/server/services/sales";
+import { setUserPin } from "@/server/services/approval";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -21,6 +22,7 @@ const scope = () => ({ salonId: f.salon.id, tz });
 beforeAll(async () => {
   await resetDatabase();
   f = await createFixture();
+  await inTx(f.ownerCtx, (ctx) => setUserPin(ctx, f.ownerCtx.userId, "2468"));
   await inTx(f.cashierCtx, (ctx) => openRegister(ctx, { openingFloat: 0 }));
   const plan = await inTx(f.ownerCtx, (ctx) =>
     saveCardPlan(ctx, {
@@ -188,6 +190,7 @@ describe("cartes d'abonnement", () => {
         customerId: f.customer.id,
         items: [{ cardPlanId: planId, quantity: 1 }],
         discount: { type: "AMOUNT", value: 2000 },
+        approvalPin: "2468",
         payments: [{ method: "CASH", amount: 18000 }],
       }),
     );

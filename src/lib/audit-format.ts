@@ -27,11 +27,18 @@ const KEY_LABELS: Record<string, string> = {
   price: "prix",
   archived: "archivé",
   sessions: "séances",
+  approvedBy: "validé par",
+  items: "lignes",
+  note: "note",
+  commissions: "commissions",
+  fixed: "fixe",
+  advances: "avances",
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   period: PERIOD_LABELS,
   type: { IN: "entrée", OUT: "sortie" },
+  method: { CASH: "espèces", WAVE: "Wave", ORANGE_MONEY: "Orange Money", CARD: "carte", BANK_TRANSFER: "virement" },
 };
 
 function value(v: unknown): string {

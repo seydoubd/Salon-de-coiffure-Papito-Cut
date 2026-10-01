@@ -134,6 +134,8 @@ export const users = pgTable(
     /** Lien facultatif vers la fiche employé (obligatoire pour le rôle STYLIST). */
     employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
+    /** Code PIN (haché) du propriétaire ou du gérant pour valider les opérations sensibles en caisse. */
+    pinHash: text("pin_hash"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

@@ -131,18 +131,27 @@ export function PaymentDialog({
         l.kind === "CARD"
           ? { cardPlanId: l.cardPlanId!, quantity: l.quantity }
           : l.kind === "PRODUCT"
-            ? { productId: l.productId!, quantity: l.quantity, employeeId: l.employeeId }
+            ? {
+                productId: l.productId!,
+                quantity: l.quantity,
+                employeeId: l.employeeId,
+                ...(l.priceOverride != null ? { unitPrice: l.priceOverride } : {}),
+              }
             : {
                 serviceId: l.serviceId!,
                 quantity: l.quantity,
                 employeeId: l.employeeId,
                 customerCardId: l.customerCardId,
                 newCardPlanId: l.newCardPlanId ?? null,
+                ...(l.priceOverride != null && !l.customerCardId && !l.newCardPlanId
+                  ? { unitPrice: l.priceOverride }
+                  : {}),
               },
       ),
       discount: toDiscountInput(state.discount),
       payments,
       note: null,
+      approvalPin: state.approvalPin,
     };
     const methods = coveredByCard
       ? "Réglé par forfait prépayé"

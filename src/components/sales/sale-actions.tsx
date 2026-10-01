@@ -19,9 +19,21 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/li
 import { formatNumber } from "@/lib/format";
 import { cancelSaleAction, correctSaleAction, refundSaleAction } from "@/server/actions/sales";
 
-export function CancelSaleButton({ saleId, total, currency }: { saleId: string; total: number; currency: string }) {
+export function CancelSaleButton({
+  saleId,
+  total,
+  currency,
+  needsPin = false,
+}: {
+  saleId: string;
+  total: number;
+  currency: string;
+  /** Caissier : le propriétaire ou le gérant tape son code PIN. */
+  needsPin?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [pin, setPin] = useState("");
   const { pending, run } = useServerAction();
   return (
     <>
@@ -46,6 +58,7 @@ export function CancelSaleButton({ saleId, total, currency }: { saleId: string; 
                 placeholder="Ex. erreur de saisie"
               />
             </Field>
+            {needsPin && <PinField value={pin} onChange={setPin} />}
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
@@ -53,11 +66,12 @@ export function CancelSaleButton({ saleId, total, currency }: { saleId: string; 
             </Button>
             <Button
               variant="destructive"
-              disabled={pending || reason.trim().length < 3}
+              disabled={pending || reason.trim().length < 3 || (needsPin && pin.length < 4)}
               onClick={() =>
-                run(() => cancelSaleAction({ saleId, reason }), {
+                run(() => cancelSaleAction({ saleId, reason, approvalPin: needsPin ? pin : null }), {
                   success: "Vente annulée",
                   onSuccess: () => setOpen(false),
+                  onError: () => setPin(""),
                 })
               }
             >
@@ -74,12 +88,15 @@ export function RefundSaleButton({
   saleId,
   refundable,
   currency,
+  needsPin = false,
 }: {
   saleId: string;
   refundable: number;
   currency: string;
+  needsPin?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState("");
   const [amount, setAmount] = useState(String(refundable));
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [reason, setReason] = useState("");
@@ -135,15 +152,18 @@ export function RefundSaleButton({
             <Field label="Motif (obligatoire)" htmlFor="refund-reason">
               <Textarea id="refund-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
             </Field>
+            {needsPin && <PinField value={pin} onChange={setPin} />}
           </DialogBody>
           <DialogFooter>
             <Button
-              disabled={pending || value <= 0 || value > refundable || reason.trim().length < 3}
+              disabled={
+                pending || value <= 0 || value > refundable || reason.trim().length < 3 || (needsPin && pin.length < 4)
+              }
               onClick={() =>
-                run(() => refundSaleAction({ saleId, amount: value, method, reason }), {
-                  success: "Remboursement enregistré",
-                  onSuccess: () => setOpen(false),
-                })
+                run(
+                  () => refundSaleAction({ saleId, amount: value, method, reason, approvalPin: needsPin ? pin : null }),
+                  { success: "Remboursement enregistré", onSuccess: () => setOpen(false), onError: () => setPin("") },
+                )
               }
             >
               Rembourser {formatNumber(value)} {currency}
@@ -224,5 +244,27 @@ export function CorrectSaleButton({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Code PIN du propriétaire ou du gérant, demandé à un caissier. */
+function PinField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field
+      label="Code PIN du gérant"
+      htmlFor="sale-pin"
+      hint="Le propriétaire ou le gérant tape son code. C'est noté dans le journal."
+    >
+      <Input
+        id="sale-pin"
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={6}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
+        data-testid="sale-pin"
+      />
+    </Field>
   );
 }

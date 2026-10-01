@@ -78,6 +78,13 @@
       "when": 1790827631019,
       "tag": "0010_paie",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1790828031996,
+      "tag": "0011_code_pin",
+      "breakpoints": true
     }
   ]
 }

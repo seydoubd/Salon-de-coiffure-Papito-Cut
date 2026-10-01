@@ -10,7 +10,9 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CheckoutMethod } from "@/l
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CustomerPicker } from "./customer-picker";
+import { useApproval } from "./approval";
 import { DiscountControl } from "./discount-control";
+import { PriceControl } from "./price-control";
 import type { CartApi, HomeDraft, PosEmployee } from "./use-cart";
 import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 
@@ -39,6 +41,17 @@ export function CartPanel({
   className?: string;
 }) {
   const { state, dispatch, totals, missingStylist } = cart;
+  const { needsApproval, approve } = useApproval();
+
+  /** Réduction ou prix modifié : un caissier fait valider par un responsable (une fois par vente). */
+  async function withApproval(what: string, apply: () => void) {
+    if (needsApproval && !state.approvalPin) {
+      const pin = await approve(what);
+      if (pin === null) return;
+      if (pin) dispatch({ type: "approval", pin });
+    }
+    apply();
+  }
   const { data: cards = [] } = useCustomerCards(state.customer?.id);
 
   // Séances demandées par carte dans le panier, pour ne jamais dépasser le solde.
@@ -151,7 +164,22 @@ export function CartPanel({
                           </>
                         ) : (
                           <>
-                            {formatNumber(line.unitPrice)} {currency}
+                            {line.kind === "CARD" ? (
+                              <>
+                                {formatNumber(line.unitPrice)} {currency}
+                              </>
+                            ) : (
+                              <PriceControl
+                                listPrice={line.listPrice}
+                                price={line.unitPrice}
+                                currency={currency}
+                                onChange={(price) =>
+                                  void withApproval("modifier un prix", () =>
+                                    dispatch({ type: "price", key: line.key, price }),
+                                  )
+                                }
+                              />
+                            )}
                             {line.quantity > 1 && (
                               <>
                                 {" "}
@@ -310,7 +338,11 @@ export function CartPanel({
         <div className="-mx-2 mt-1 flex items-center justify-between">
           <DiscountControl
             value={state.discount}
-            onChange={(d) => dispatch({ type: "discount", discount: d })}
+            onChange={(d) =>
+              d
+                ? void withApproval("accorder une réduction", () => dispatch({ type: "discount", discount: d }))
+                : dispatch({ type: "discount", discount: null })
+            }
             subtotal={totals.subtotal}
           />
           {totals.discountAmount > 0 && (

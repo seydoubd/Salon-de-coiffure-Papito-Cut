@@ -1,5 +1,6 @@
 "use server";
 import type { SalonSettingsInput } from "@/lib/validators/settings";
+import { setUserPin } from "@/server/services/approval";
 import { DomainError } from "@/server/services/context";
 import {
   createUser,
@@ -61,6 +62,14 @@ export async function updateUserAction(input: {
 export async function resetPasswordAction(input: { id: string; password: string }) {
   return runAction("settings.users", async (ctx) => {
     await resetUserPassword(ctx, input);
+    return null;
+  });
+}
+
+/** Code PIN d'un responsable (propriétaire ou gérant) ; `null` le retire. */
+export async function setUserPinAction(input: { id: string; pin: string | null }) {
+  return runAction("settings.users", async (ctx) => {
+    await setUserPin(ctx, input.id, input.pin);
     return null;
   });
 }

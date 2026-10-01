@@ -1,5 +1,5 @@
 "use client";
-import { KeyRound, PencilLine, UserPlus } from "lucide-react";
+import { KeyRound, LockKeyhole, PencilLine, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useServerAction } from "@/hooks/use-server-action";
 import { ROLE_LABELS, ROLES, type Role } from "@/lib/domain/constants";
-import { createUserAction, resetPasswordAction, updateUserAction } from "@/server/actions/settings";
+import { createUserAction, resetPasswordAction, setUserPinAction, updateUserAction } from "@/server/actions/settings";
 
 export type EmployeeOption = { id: string; name: string };
 export type UserRow = {
@@ -325,6 +325,100 @@ export function ResetPasswordButton({ user }: { user: UserRow }) {
                 Annuler
               </Button>
               <Button type="submit" variant="brand" disabled={pending}>
+                Enregistrer
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Code PIN d'un responsable : il valide les annulations, remboursements, réductions et prix modifiés en caisse. */
+export function PinButton({ user, hasPin }: { user: UserRow; hasPin: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string>();
+  const { pending, run } = useServerAction();
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Code PIN de ${user.fullName}`}
+        title={hasPin ? "Code PIN défini" : "Définir le code PIN"}
+        onClick={() => setOpen(true)}
+        className={hasPin ? "text-success" : undefined}
+      >
+        <LockKeyhole />
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          setPin("");
+          setError(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Code PIN de {user.fullName}</DialogTitle>
+            <DialogDescription>
+              Demandé en caisse pour une annulation, un remboursement, une réduction ou un prix modifié. Chaque
+              utilisation est notée dans le journal.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              run(() => setUserPinAction({ id: user.id, pin }), {
+                success: "Code PIN enregistré",
+                onSuccess: () => setOpen(false),
+                onError: (r) => setError(r.error),
+              });
+            }}
+          >
+            <DialogBody>
+              <Field
+                label={hasPin ? "Nouveau code PIN" : "Code PIN"}
+                htmlFor="pin-new"
+                error={error}
+                hint="4 à 6 chiffres, à ne pas partager avec la caisse."
+              >
+                <Input
+                  id="pin-new"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  autoFocus
+                  maxLength={6}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                />
+              </Field>
+            </DialogBody>
+            <DialogFooter>
+              {hasPin && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive mr-auto"
+                  disabled={pending}
+                  onClick={() =>
+                    run(() => setUserPinAction({ id: user.id, pin: null }), {
+                      success: "Code PIN retiré",
+                      onSuccess: () => setOpen(false),
+                    })
+                  }
+                >
+                  Retirer
+                </Button>
+              )}
+              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit" variant="brand" disabled={pending || pin.length < 4}>
                 Enregistrer
               </Button>
             </DialogFooter>

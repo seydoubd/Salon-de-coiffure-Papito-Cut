@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LogoUploader } from "@/components/settings/logo-uploader";
 import { SalonSettingsForm } from "@/components/settings/salon-settings-form";
-import { EditUserButton, NewUserButton, ResetPasswordButton } from "@/components/settings/user-dialogs";
+import { EditUserButton, NewUserButton, PinButton, ResetPasswordButton } from "@/components/settings/user-dialogs";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { requirePageAuth } from "@/server/auth/guard";
 import { param } from "@/server/period";
-import { getSalonProfile, listAuditLogs, listEmployees, listUsers } from "@/server/queries/records";
+import { CONTROL_ACTIONS, getSalonProfile, listAuditLogs, listEmployees, listUsers } from "@/server/queries/records";
 import { DEFAULT_OPENING_HOURS } from "@/server/services/settings";
 
 export const metadata: Metadata = { title: "Paramètres" };
@@ -91,7 +91,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/paramet
       {tab.key === "salon" && <SalonTab salonId={salon.id} />}
       {tab.key === "equipe" && <TeamTab salonId={salon.id} currentUserId={user.id} />}
       {tab.key === "journal" && (
-        <AuditTab salonId={salon.id} tz={salon.timezone} page={Number(param(sp, "page") ?? 1) || 1} />
+        <AuditTab
+          salonId={salon.id}
+          tz={salon.timezone}
+          page={Number(param(sp, "page") ?? 1) || 1}
+          controls={param(sp, "filtre") === "controles"}
+        />
       )}
     </div>
   );
@@ -143,7 +148,7 @@ async function TeamTab({ salonId, currentUserId }: { salonId: string; currentUse
               <TableHead className="pl-5">Personne</TableHead>
               <TableHead className="hidden sm:table-cell">Rôle</TableHead>
               <TableHead className="hidden md:table-cell">Dernière connexion</TableHead>
-              <TableHead className="w-24 pr-3 sm:pr-5" />
+              <TableHead className="w-32 pr-3 sm:pr-5" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -176,6 +181,7 @@ async function TeamTab({ salonId, currentUserId }: { salonId: string; currentUse
                 </TableCell>
                 <TableCell className="pr-5">
                   <div className="flex justify-end gap-1">
+                    {(u.role === "OWNER" || u.role === "MANAGER") && <PinButton user={u} hasPin={u.hasPin} />}
                     <ResetPasswordButton user={u} />
                     <EditUserButton user={u} employees={options} isSelf={u.id === currentUserId} />
                   </div>
@@ -189,10 +195,47 @@ async function TeamTab({ salonId, currentUserId }: { salonId: string; currentUse
   );
 }
 
-async function AuditTab({ salonId, tz, page }: { salonId: string; tz: string; page: number }) {
-  const logs = await listAuditLogs(salonId, page);
+async function AuditTab({
+  salonId,
+  tz,
+  page,
+  controls,
+}: {
+  salonId: string;
+  tz: string;
+  page: number;
+  controls: boolean;
+}) {
+  const logs = await listAuditLogs(salonId, page, controls ? CONTROL_ACTIONS : undefined);
+  const filters = [
+    { key: null, label: "Tout" },
+    { key: "controles", label: "Contrôles de caisse" },
+  ];
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {filters.map((f) => (
+          <Link
+            key={f.label}
+            href={`/parametres?onglet=journal${f.key ? `&filtre=${f.key}` : ""}`}
+            scroll={false}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-sm font-semibold",
+              (f.key === "controles") === controls
+                ? "border-brand bg-brand-soft text-brand-deep"
+                : "border-border bg-card hover:bg-muted",
+            )}
+            data-testid={f.key ? "journal-controls" : undefined}
+          >
+            {f.label}
+          </Link>
+        ))}
+        {controls && (
+          <span className="text-muted-foreground text-sm">
+            Annulations, remboursements, réductions, prix modifiés, codes PIN faux, dépenses supprimées et fermetures.
+          </span>
+        )}
+      </div>
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -228,7 +271,12 @@ async function AuditTab({ salonId, tz, page }: { salonId: string; tz: string; pa
                     <TableCell className="text-muted-foreground hidden max-w-[420px] text-sm md:table-cell">
                       {formatAuditDetails(l.metadata)}
                     </TableCell>
-                    <TableCell className="pr-5 text-sm">{l.userName ?? "Système"}</TableCell>
+                    <TableCell className="pr-5 text-sm">
+                      {l.userName ?? "Système"}
+                      {typeof l.metadata?.approvedBy === "string" && l.metadata.approvedBy !== l.userName && (
+                        <div className="text-muted-foreground text-xs">validé par {l.metadata.approvedBy}</div>
+                      )}
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -239,7 +287,7 @@ async function AuditTab({ salonId, tz, page }: { salonId: string; tz: string; pa
       <Pagination
         page={logs.page}
         pageCount={logs.pageCount}
-        searchParams={{ onglet: "journal" }}
+        searchParams={controls ? { onglet: "journal", filtre: "controles" } : { onglet: "journal" }}
         basePath="/parametres"
       />
     </div>

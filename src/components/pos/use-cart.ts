@@ -37,6 +37,8 @@ type State = {
   /** Prestation à domicile : frais de déplacement et adresse. */
   home: HomeDraft;
   lastAddedKey: string | null;
+  /** Code PIN du responsable qui a validé la réduction ou les prix modifiés de ce panier. */
+  approvalPin: string | null;
 };
 
 type Action =
@@ -50,6 +52,8 @@ type Action =
   | { type: "employee"; key: string; employeeId: string | null }
   | { type: "customer"; customer: PosCustomer | null }
   | { type: "discount"; discount: DiscountDraft }
+  | { type: "price"; key: string; price: number }
+  | { type: "approval"; pin: string }
   | { type: "home"; home: HomeDraft }
   | { type: "reset"; initial?: Partial<State> };
 
@@ -61,6 +65,7 @@ const empty: State = {
   queueTicketId: null,
   home: null,
   lastAddedKey: null,
+  approvalPin: null,
 };
 
 function reducer(state: State, action: Action): State {
@@ -154,7 +159,7 @@ function baseReducer(state: State, action: Action): State {
                 ...l,
                 customerCardId: action.cardId,
                 newCardPlanId: null,
-                unitPrice: action.cardId ? 0 : l.listPrice,
+                unitPrice: action.cardId ? 0 : (l.priceOverride ?? l.listPrice),
               }
             : l,
         ),
@@ -165,7 +170,12 @@ function baseReducer(state: State, action: Action): State {
         ...state,
         lines: state.lines.map((l) =>
           l.key === action.key
-            ? { ...l, newCardPlanId: action.planId, customerCardId: null, unitPrice: action.planId ? 0 : l.listPrice }
+            ? {
+                ...l,
+                newCardPlanId: action.planId,
+                customerCardId: null,
+                unitPrice: action.planId ? 0 : (l.priceOverride ?? l.listPrice),
+              }
             : l,
         ),
         lastAddedKey: null,
@@ -193,10 +203,28 @@ function baseReducer(state: State, action: Action): State {
         lines:
           action.customer?.id === state.customer?.id
             ? state.lines
-            : state.lines.map((l) => (l.customerCardId ? { ...l, customerCardId: null, unitPrice: l.listPrice } : l)),
+            : state.lines.map((l) =>
+                l.customerCardId ? { ...l, customerCardId: null, unitPrice: l.priceOverride ?? l.listPrice } : l,
+              ),
       };
     case "discount":
       return { ...state, discount: action.discount };
+    case "price":
+      return {
+        ...state,
+        lines: state.lines.map((l) =>
+          l.key === action.key
+            ? {
+                ...l,
+                priceOverride: action.price === l.listPrice ? null : action.price,
+                unitPrice: l.customerCardId || l.newCardPlanId ? 0 : action.price,
+              }
+            : l,
+        ),
+        lastAddedKey: null,
+      };
+    case "approval":
+      return { ...state, approvalPin: action.pin };
     case "home":
       return { ...state, home: action.home };
     case "reset":

@@ -25,6 +25,7 @@ import { DomainError } from "@/server/services/context";
 import { createExpense, deleteExpense } from "@/server/services/expenses";
 import { payEmployee } from "@/server/services/payroll";
 import { cancelSale, correctSale, createSale, refundSale } from "@/server/services/sales";
+import { setUserPin } from "@/server/services/approval";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -35,6 +36,7 @@ const scope = () => ({ salonId: f.salon.id, tz: "Africa/Dakar" });
 beforeAll(async () => {
   await resetDatabase();
   f = await createFixture();
+  await inTx(f.ownerCtx, (ctx) => setUserPin(ctx, f.ownerCtx.userId, "2468"));
 });
 
 describe("workflow complet de caisse", () => {
@@ -154,6 +156,7 @@ describe("workflow complet de caisse", () => {
           { serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id },
         ],
         discount: { type: "PERCENT", value: 1000 },
+        approvalPin: "2468",
         payments: [
           { method: "CASH", amount: 6500, amountReceived: 7000 },
           { method: "ORANGE_MONEY", amount: 7000 },

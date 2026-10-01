@@ -99,3 +99,11 @@ export function canAccessPath(role: Role, pathname: string): boolean {
   if (!rule) return true;
   return canAny(role, rule.permissions);
 }
+
+/** Rôles dont le code PIN valide une annulation, un remboursement, une réduction ou un changement de prix. */
+export const APPROVER_ROLES: readonly Role[] = ["OWNER", "MANAGER"];
+
+/** Le propriétaire et le gérant valident eux-mêmes ; les autres comptes ont besoin d'un code PIN. */
+export function needsApproval(role: Role): boolean {
+  return !APPROVER_ROLES.includes(role);
+}
