@@ -650,7 +650,6 @@ export const CONTROL_ACTIONS = [
   "sale.price_override",
   "pin.failed",
   "expense.delete",
-  "cash.close",
 ];
 
 export async function listAuditLogs(salonId: string, page = 1, actions?: string[]) {

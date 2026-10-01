@@ -93,7 +93,11 @@ export function PayrollPanel({
         <Line label="Commissions gagnées" amount={balance.commissionsAmount} currency={currency} />
         <Line label="Fixe" amount={balance.fixedAmount} currency={currency} />
         <Line label="Avances à déduire" amount={-balance.advancesAmount} currency={currency} />
-        <Line label="Reste à payer" amount={balance.net} currency={currency} strong testId="payroll-net" />
+        {balance.net >= 0 ? (
+          <Line label="Reste à payer" amount={balance.net} currency={currency} strong testId="payroll-net" />
+        ) : (
+          <Line label="Avance en trop" amount={-balance.net} currency={currency} warn testId="payroll-net" />
+        )}
       </div>
 
       {advances.length > 0 && (
@@ -179,22 +183,25 @@ function Line({
   amount,
   currency,
   strong,
+  warn,
   testId,
 }: {
   label: string;
   amount: number;
   currency: string;
   strong?: boolean;
+  /** Avances supérieures à ce qui est dû : reportées sur la paie suivante. */
+  warn?: boolean;
   testId?: string;
 }) {
   return (
-    <div className={cn("rounded-asym-sm p-3", strong ? "bg-success-soft" : "bg-muted/60")}>
+    <div className={cn("rounded-asym-sm p-3", strong ? "bg-success-soft" : warn ? "bg-warning-soft" : "bg-muted/60")}>
       <div className="kicker-muted">{label}</div>
       <div data-testid={testId}>
         <Money
           amount={amount}
           currency={currency}
-          className={cn("mt-1 block", strong ? "text-success text-xl" : "text-lg")}
+          className={cn("mt-1 block", strong ? "text-success text-xl" : warn ? "text-warning text-xl" : "text-lg")}
         />
       </div>
     </div>

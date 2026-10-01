@@ -232,7 +232,7 @@ async function AuditTab({
         ))}
         {controls && (
           <span className="text-muted-foreground text-sm">
-            Annulations, remboursements, réductions, prix modifiés, codes PIN faux, dépenses supprimées et fermetures.
+            Annulations, remboursements, réductions, prix modifiés, codes PIN faux et dépenses supprimées.
           </span>
         )}
       </div>
