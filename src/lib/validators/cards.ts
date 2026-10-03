@@ -17,6 +17,12 @@ export type CardPlanInput = z.input<typeof cardPlanSchema>;
 export const adjustCardSessionsSchema = z.object({
   cardId: uuid,
   remainingSessions: z.coerce.number({ error: "Nombre invalide" }).int().min(0, { error: "Minimum 0" }).max(999),
-  reason: z.string().trim().min(3, { error: "Indiquez le motif de la correction" }).max(300),
+  /** Motif facultatif : « Correction manuelle » par défaut. */
+  reason: z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((v) => v || "Correction manuelle"),
 });
 export type AdjustCardSessionsInput = z.input<typeof adjustCardSessionsSchema>;

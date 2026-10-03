@@ -60,12 +60,16 @@ export type ReceiptInput = {
     travelFee?: number;
     homeAddress?: string | null;
     total: number;
+    /** Bonus du client pour un coiffeur, encaissé en plus du total. */
+    tipAmount?: number;
+    tipEmployeeName?: string | null;
     items: Array<{
       name: string;
       quantity: number;
       lineSubtotal: number;
       employeeName: string | null;
       customerCardId?: string | null;
+      offeredValue?: number;
     }>;
     /** Forfaits vendus ou utilisés : solde et lien de suivi du client. */
     cards?: Array<{ name: string; remainingSessions: number; totalSessions: number; url: string }>;
@@ -106,7 +110,7 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   for (const i of sale.items) {
     row(
       `${i.quantity > 1 ? `${i.quantity} x ` : ""}${i.name}`,
-      i.customerCardId ? "Carte" : formatNumber(i.lineSubtotal),
+      i.customerCardId ? "Carte" : i.offeredValue ? "Offert" : formatNumber(i.lineSubtotal),
     );
     if (i.employeeName) text(`  par ${i.employeeName}`, { small: true });
   }
@@ -118,6 +122,10 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
     if (sale.homeAddress) text(`  ${sale.homeAddress}`, { small: true });
   }
   row("TOTAL", `${formatNumber(sale.total)} ${salon.currency}`, { bold: true, large: true });
+  if (sale.tipAmount) {
+    row(`Bonus${sale.tipEmployeeName ? ` pour ${sale.tipEmployeeName}` : ""}`, formatNumber(sale.tipAmount));
+    row("Payé", `${formatNumber(sale.total + sale.tipAmount)} ${salon.currency}`, { bold: true });
+  }
   for (const p of sale.payments.filter((x) => x.kind === "PAYMENT")) {
     row(PAYMENT_METHOD_LABELS[p.method], formatNumber(p.amount));
     if (p.amountReceived !== null && p.changeGiven > 0) {
@@ -202,6 +210,7 @@ export type PayslipInput = {
     periodFrom: string;
     periodTo: string;
     commissionsAmount: number;
+    tipsAmount: number;
     fixedAmount: number;
     advancesAmount: number;
     netAmount: number;
@@ -226,6 +235,7 @@ export function buildPayslip({ width, salon, employeeName, paidBy, payout: p, ad
     { kind: "rule" },
     { kind: "row", left: "Commissions", right: money(p.commissionsAmount) },
   ];
+  if (p.tipsAmount) lines.push({ kind: "row", left: "Bonus des clients", right: money(p.tipsAmount) });
   if (p.fixedAmount) lines.push({ kind: "row", left: "Fixe", right: money(p.fixedAmount) });
   for (const a of advances) {
     lines.push({

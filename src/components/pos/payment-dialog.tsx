@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, CloudOff, Printer, Receipt, ShoppingBag, Ticket } from "lucide-react";
+import { ArrowLeft, Check, CloudOff, HandCoins, Printer, Receipt, ShoppingBag, Ticket, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -33,8 +33,10 @@ import { toDiscountInput, type CartApi, type PosEmployee } from "./use-cart";
 type Step = "method" | "cash" | "mobile" | "mixed" | "done";
 /** `offline` : vente gardée sur l'appareil pendant une coupure, sans numéro tant qu'elle n'est pas envoyée. */
 type Done =
-  | { offline: false; id: string; number: number; total: number; methods: string }
-  | { offline: true; total: number; methods: string };
+  | { offline: false; id: string; number: number; total: number; methods: string; tip: number }
+  | { offline: true; total: number; methods: string; tip: number };
+/** Bonus laissé par le client pour un coiffeur, encaissé en plus du total. */
+type Tip = { amount: number; employeeId: string | null };
 
 /** Encaissement : choix du moyen, pavé numérique, paiement mixte, confirmation. */
 export function PaymentDialog({
@@ -55,7 +57,11 @@ export function PaymentDialog({
   initialMethod: CheckoutMethod;
   onCompleted: () => void;
 }) {
-  const total = cart.totals.total;
+  const saleTotal = cart.totals.total;
+  const [tip, setTip] = useState<Tip | null>(null);
+  const tipAmount = tip && tip.employeeId ? tip.amount : 0;
+  // Ce qui est encaissé : le total de la vente plus le bonus du client.
+  const total = saleTotal + tipAmount;
   const [step, setStep] = useState<Step>("method");
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [received, setReceived] = useState(0);
@@ -75,13 +81,14 @@ export function PaymentDialog({
     setWasOpen(open);
     if (open) {
       // Séance entièrement couverte par un forfait : simple validation, pas de moyen de paiement.
-      if (total === 0) setStep("method");
+      if (saleTotal === 0) setStep("method");
       else if (initialMethod === "MIXED") setStep("mixed");
       else {
         setMethod(initialMethod);
         setStep(initialMethod === "CASH" ? "cash" : "mobile");
       }
-      setReceived(initialMethod === "CASH" ? total : 0);
+      setReceived(initialMethod === "CASH" ? saleTotal : 0);
+      setTip(null);
       setReference("");
       setSplit({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
       setActiveSplit("CASH");
@@ -96,6 +103,7 @@ export function PaymentDialog({
   const coveredByCard = total === 0;
   const canValidate =
     !pending &&
+    !(tip && tip.amount > 0 && !tip.employeeId) &&
     (coveredByCard ||
       (step === "cash" && received >= total) ||
       step === "mobile" ||
@@ -117,7 +125,9 @@ export function PaymentDialog({
     const { state } = cart;
     const snapshot = {
       customer: state.customer ? fullName(state.customer) : "Client de passage",
-      services: state.lines.map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name)).join(" + "),
+      services: state.lines
+        .map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name) + (l.offered ? " (offert)" : ""))
+        .join(" + "),
       stylists: [
         ...new Set(state.lines.map((l) => employees.find((e) => e.id === l.employeeId)?.firstName).filter(Boolean)),
       ].join(" / "),
@@ -135,7 +145,7 @@ export function PaymentDialog({
                 productId: l.productId!,
                 quantity: l.quantity,
                 employeeId: l.employeeId,
-                ...(l.priceOverride != null ? { unitPrice: l.priceOverride } : {}),
+                ...(l.offered ? { offered: true } : l.priceOverride != null ? { unitPrice: l.priceOverride } : {}),
               }
             : {
                 serviceId: l.serviceId!,
@@ -143,12 +153,17 @@ export function PaymentDialog({
                 employeeId: l.employeeId,
                 customerCardId: l.customerCardId,
                 newCardPlanId: l.newCardPlanId ?? null,
-                ...(l.priceOverride != null && !l.customerCardId && !l.newCardPlanId
-                  ? { unitPrice: l.priceOverride }
-                  : {}),
+                ...(l.customerCardId || l.newCardPlanId
+                  ? {}
+                  : l.offered
+                    ? { offered: true }
+                    : l.priceOverride != null
+                      ? { unitPrice: l.priceOverride }
+                      : {}),
               },
       ),
       discount: toDiscountInput(state.discount),
+      tip: tipAmount > 0 ? { amount: tipAmount, employeeId: tip!.employeeId! } : null,
       payments,
       note: null,
       approvalPin: state.approvalPin,
@@ -165,7 +180,7 @@ export function PaymentDialog({
         amount: total,
       });
       setSummary(snapshot);
-      setDone({ offline: true, total, methods });
+      setDone({ offline: true, total: saleTotal, methods, tip: tipAmount });
       setStep("done");
       onCompleted();
     };
@@ -184,7 +199,7 @@ export function PaymentDialog({
         return;
       }
       setSummary(snapshot);
-      setDone({ offline: false, ...res.data, methods });
+      setDone({ offline: false, ...res.data, methods, tip: tipAmount });
       setStep("done");
       onCompleted();
     });
@@ -241,6 +256,12 @@ export function PaymentDialog({
               <div className="font-bold">{summary.customer}</div>
               <div className="text-muted-foreground mt-1">{summary.services}</div>
               {summary.stylists && <div className="text-muted-foreground italic">{summary.stylists}</div>}
+              {done.tip > 0 && (
+                <div className="mt-1 font-semibold" data-testid="sale-tip">
+                  + bonus {formatNumber(done.tip)} {currency} pour{" "}
+                  {employees.find((e) => e.id === tip?.employeeId)?.firstName ?? "le coiffeur"}
+                </div>
+              )}
               <div className="mt-2 font-semibold">{done.methods}</div>
               {done.offline ? (
                 <div className="text-warning mt-1 text-xs font-semibold" data-testid="sale-offline">
@@ -297,17 +318,33 @@ export function PaymentDialog({
               </div>
               <DialogDescription>
                 Total à encaisser :{" "}
-                <span className="tabular text-foreground font-extrabold">
+                <span className="tabular text-foreground font-extrabold" data-testid="amount-due">
                   {formatNumber(total)} {currency}
                 </span>
+                {tipAmount > 0 && <> (dont {formatNumber(tipAmount)} de bonus)</>}
               </DialogDescription>
             </DialogHeader>
-            <DialogBody className="pb-5">
+            <DialogBody className="flex flex-col gap-4 pb-5">
+              <TipControl
+                tip={tip}
+                onChange={(next) => {
+                  setTip(next);
+                  // En espèces, le montant reçu suit le nouveau total s'il n'avait pas été changé.
+                  const nextTotal = saleTotal + (next && next.employeeId ? next.amount : 0);
+                  if (step === "cash" && received === total) setReceived(nextTotal);
+                }}
+                employees={employees}
+                suggested={cart.state.lines.find((l) => l.kind === "SERVICE" && l.employeeId)?.employeeId ?? null}
+                currency={currency}
+                change={step === "cash" ? cashChange : 0}
+              />
               {step === "method" && coveredByCard && (
                 <div className="rounded-asym-sm bg-brand-soft/60 flex flex-col items-center gap-4 p-6 text-center">
                   <Ticket className="text-brand size-10" />
                   <p className="text-[15px] font-semibold">
-                    Les prestations sont déjà payées par le forfait prépayé du client.
+                    {cart.state.lines.some((l) => l.customerCardId || l.newCardPlanId)
+                      ? "Les prestations sont déjà payées par le forfait prépayé du client."
+                      : "Rien à encaisser : c'est offert au client. La vente sera notée à 0 dans la caisse."}
                   </p>
                   <Button
                     size="xl"
@@ -317,7 +354,7 @@ export function PaymentDialog({
                     onClick={submit}
                     data-testid="validate-card"
                   >
-                    <Check /> {pending ? "Enregistrement…" : "Valider la séance"}
+                    <Check /> {pending ? "Enregistrement…" : "Valider"}
                   </Button>
                 </div>
               )}
@@ -466,6 +503,103 @@ export function PaymentDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Bonus du client pour un coiffeur : montant et coiffeur, ou la monnaie laissée en bonus. */
+function TipControl({
+  tip,
+  onChange,
+  employees,
+  suggested,
+  currency,
+  change,
+}: {
+  tip: Tip | null;
+  onChange: (tip: Tip | null) => void;
+  employees: PosEmployee[];
+  suggested: string | null;
+  currency: string;
+  /** Monnaie à rendre en espèces : le client peut la laisser en bonus. */
+  change: number;
+}) {
+  if (!tip) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onChange({ amount: 0, employeeId: suggested })}
+          data-testid="add-tip"
+        >
+          <HandCoins /> Bonus du client
+        </Button>
+        {change > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onChange({ amount: change, employeeId: suggested })}
+            data-testid="keep-change-tip"
+          >
+            Garder la monnaie en bonus ({formatNumber(change)})
+          </Button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div
+      className="rounded-asym-sm border-brand/40 bg-brand-soft/40 flex flex-col gap-3 border p-3"
+      data-testid="tip-panel"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-sm font-bold">
+          <HandCoins className="text-brand size-4" /> Bonus du client pour le coiffeur
+        </span>
+        <Button variant="ghost" size="icon-sm" aria-label="Retirer le bonus" onClick={() => onChange(null)}>
+          <X />
+        </Button>
+      </div>
+      <div className="flex items-center gap-2">
+        <Input
+          inputMode="numeric"
+          aria-label="Montant du bonus"
+          className="tabular h-11 w-36 text-lg font-bold"
+          value={tip.amount ? String(tip.amount) : ""}
+          placeholder="0"
+          onChange={(e) => onChange({ ...tip, amount: Number(e.target.value.replace(/\D/g, "").slice(0, 7) || 0) })}
+          autoFocus={!tip.amount}
+          data-testid="tip-amount"
+        />
+        <span className="text-sm font-bold opacity-55">{currency}</span>
+        {change > 0 && (
+          <Button variant="secondary" size="sm" onClick={() => onChange({ ...tip, amount: tip.amount + change })}>
+            + la monnaie ({formatNumber(change)})
+          </Button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Coiffeur qui reçoit le bonus">
+        {employees.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            role="radio"
+            aria-checked={tip.employeeId === e.id}
+            onClick={() => onChange({ ...tip, employeeId: e.id })}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-sm font-semibold transition",
+              tip.employeeId === e.id ? "border-brand bg-brand text-white" : "border-border bg-card",
+            )}
+            data-testid="tip-employee"
+          >
+            {e.firstName}
+          </button>
+        ))}
+      </div>
+      {tip.amount > 0 && !tip.employeeId && (
+        <p className="text-warning text-xs font-semibold">Choisissez le coiffeur qui reçoit le bonus.</p>
+      )}
+    </div>
   );
 }
 

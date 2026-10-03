@@ -54,11 +54,25 @@ test("forfait payé avec la 1re coupe : séance comptée, lien client et correct
   // Correction manuelle par le patron.
   await card.getByTestId("adjust-card").click();
   const adjust = page.getByRole("dialog");
-  await adjust.getByLabel("Séances restantes").fill("4");
-  await adjust.getByLabel("Motif").fill("Coupe offerte oubliée");
+  // Le patron raisonne en séances faites : 2 faites sur 6, il en reste 4.
+  await adjust.getByLabel("Séances déjà faites").fill("1");
+  await adjust.getByTestId("save-card-adjust").click();
+  await expect(adjust.getByText("C'est déjà le nombre enregistré.")).toBeVisible();
+  await adjust.getByLabel("Séances déjà faites").fill("2");
+  await expect(adjust.getByTestId("card-remaining-preview")).toHaveText("Il restera 4 séances au client.");
+  await adjust.getByLabel("Motif (facultatif)").fill("Coupe offerte oubliée");
   await adjust.getByTestId("save-card-adjust").click();
   await expect(page.getByTestId("card-adjustments").first()).toContainText("Coupe offerte oubliée");
+  await expect(card).toContainText("4 / 6 séances restantes");
+
+  // Sans motif, l'enregistrement passe aussi.
+  await card.getByTestId("adjust-card").click();
+  await expect(adjust.getByLabel("Séances déjà faites")).toHaveValue("2");
+  await adjust.getByLabel("Séances déjà faites").fill("3");
+  await adjust.getByTestId("save-card-adjust").click();
+  await expect(card).toContainText("3 / 6 séances restantes");
+  await expect(page.getByTestId("card-adjustments").first()).toContainText("Correction manuelle");
   await pub.reload();
-  await expect(pub.getByTestId("shared-remaining")).toHaveText("4");
+  await expect(pub.getByTestId("shared-remaining")).toHaveText("3");
   await visitor.close();
 });

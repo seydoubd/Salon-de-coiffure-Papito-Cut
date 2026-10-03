@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { db } from "@/server/db";
+import { getTipsAndGifts } from "@/server/queries/analytics";
 import { getRegisterDetail } from "@/server/services/cash";
 
 export default async function RegisterDetailPage({ params }: PageProps<"/caisse/journal/[id]">) {
@@ -17,6 +18,7 @@ export default async function RegisterDetailPage({ params }: PageProps<"/caisse/
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const detail = await getRegisterDetail({ db, salonId: salon.id }, id);
   if (!detail) notFound();
+  const extras = await getTipsAndGifts({ db, salonId: salon.id }, { cashRegisterId: id });
   const tz = salon.timezone;
   return (
     <div className="flex flex-col gap-6">
@@ -57,7 +59,7 @@ export default async function RegisterDetailPage({ params }: PageProps<"/caisse/
           {detail.closingNote && <p className="mt-2 text-sm italic">« {detail.closingNote} »</p>}
         </Card>
       </div>
-      <RegisterSummary detail={detail} currency={salon.currency} />
+      <RegisterSummary detail={detail} extras={extras} currency={salon.currency} />
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Mouvements</CardTitle>

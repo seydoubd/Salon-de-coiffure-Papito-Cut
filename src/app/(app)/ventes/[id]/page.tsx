@@ -118,6 +118,11 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
                         Réglé par forfait
                       </Badge>
                     )}
+                    {i.offeredValue > 0 && (
+                      <Badge variant="brand" className="ml-2" data-testid="item-offered">
+                        Offert · valeur {formatNumber(i.offeredValue)} {currency}
+                      </Badge>
+                    )}
                   </div>
                   <div className="text-muted-foreground text-sm">
                     {i.employeeName ? <span className="italic">{i.employeeName}</span> : "Non attribué"}
@@ -176,6 +181,19 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
               <span className="kicker-muted">Total encaissé</span>
               <Money amount={sale.total} currency={currency} className="text-2xl" />
             </div>
+            {sale.tipAmount > 0 && (
+              <div className="flex justify-between gap-3" data-testid="sale-tip-row">
+                <span className="text-muted-foreground">
+                  Bonus du client{sale.tipEmployeeName && <> pour {sale.tipEmployeeName}</>}
+                  <span className="block text-xs italic">
+                    Encaissé en plus, hors chiffre d&apos;affaires, versé avec la paie
+                  </span>
+                </span>
+                <span className="tabular font-semibold">
+                  + {formatNumber(sale.tipAmount)} {currency}
+                </span>
+              </div>
+            )}
             {sale.refundedAmount > 0 && (
               <div className="text-warning flex justify-between">
                 <span>Remboursé</span>

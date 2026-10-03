@@ -66,6 +66,8 @@ export type CartLine = {
   unitPrice: number;
   /** Prix modifié en caisse (validé par le code PIN d'un responsable). */
   priceOverride?: number | null;
+  /** Prestation ou produit offert au client : ligne à 0 (validé par le code PIN d'un responsable). */
+  offered?: boolean;
   quantity: number;
   employeeId: string | null;
 };
