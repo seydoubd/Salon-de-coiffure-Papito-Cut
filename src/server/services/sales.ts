@@ -179,7 +179,9 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     if (!p.isActive || p.salePrice === null) throw new DomainError(`Le produit « ${p.name} » n'est plus en vente.`);
   }
 
-  const employeeIds = [...new Set(input.items.map((i) => i.employeeId).filter((v): v is string => !!v))];
+  const employeeIds = [
+    ...new Set([...input.items.map((i) => i.employeeId), input.tip?.employeeId].filter((v): v is string => !!v)),
+  ];
   const employeeRows = employeeIds.length
     ? await ctx.db
         .select()
@@ -209,34 +211,36 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     const product = item.productId ? productMap.get(item.productId)! : null;
     // Une prestation réglée par carte est facturée 0 : la carte a été payée à l'achat.
     const listPrice = plan ? plan.price : product ? product.salePrice! : card || newPlan ? 0 : service!.price;
+    // Offert : ligne à 0, la valeur habituelle est gardée. Validé plus bas par un responsable.
+    const offered = !!item.offered && !plan && !card && !newPlan && listPrice > 0;
     // Prix modifié en caisse : prestation ou produit seulement, validé plus bas par un responsable.
     const override =
-      item.unitPrice !== undefined && !plan && !card && !newPlan && item.unitPrice !== listPrice
+      !offered && item.unitPrice !== undefined && !plan && !card && !newPlan && item.unitPrice !== listPrice
         ? item.unitPrice
         : null;
-    return { ...item, service, plan, card, newPlan, product, listPrice, override, unitPrice: override ?? listPrice };
+    const unitPrice = offered ? 0 : (override ?? listPrice);
+    return { ...item, service, plan, card, newPlan, product, listPrice, override, offered, unitPrice };
   });
   const totals = computeCart(
     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
     input.discount,
   );
   const overrides = lines.filter((l) => l.override !== null);
+  const gifts = lines.filter((l) => l.offered);
   const discounted = totals.discountAmount > 0;
-  const approver =
-    discounted || overrides.length
-      ? await requireApproval(
-          ctx,
-          input.approvalPin,
-          discounted && overrides.length
-            ? "la réduction et le changement de prix"
-            : discounted
-              ? "une réduction"
-              : "un changement de prix",
-        )
-      : null;
+  const controls = [
+    discounted && "une réduction",
+    overrides.length && "un changement de prix",
+    gifts.length &&
+      (gifts.length > 1 ? "des prestations offertes" : `offrir « ${(gifts[0].service ?? gifts[0].product)!.name} »`),
+  ].filter((v): v is string => !!v);
+  const approver = controls.length ? await requireApproval(ctx, input.approvalPin, controls.join(" et ")) : null;
   const travelFee = input.home?.travelFee ?? 0;
   const total = totals.total + travelFee;
-  const settled = settlePayments(total, input.payments);
+  // Le bonus du client s'ajoute à ce qui est encaissé, sans entrer dans le total de la vente.
+  const tip = input.tip ?? null;
+  const tipEmployee = tip ? employeeMap.get(tip.employeeId)! : null;
+  const settled = settlePayments(total + (tip?.amount ?? 0), input.payments);
 
   // Valeur d'une séance des forfaits vendus ici (prix payé de la première carte ÷ séances).
   const newPlanSessionValue = new Map<string, number>();
@@ -268,6 +272,9 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       atHome: !!input.home,
       travelFee,
       homeAddress: input.home?.address ?? null,
+      tipAmount: tip?.amount ?? 0,
+      tipEmployeeId: tipEmployee?.id ?? null,
+      tipEmployeeName: tipEmployee ? fullName(tipEmployee) : null,
       note: input.note ?? null,
       ...stamp,
       updatedAt: at,
@@ -284,6 +291,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       lineSubtotal: t.lineSubtotal,
       discountAmount: t.discountAmount,
       lineTotal: t.lineTotal,
+      offeredValue: l.offered ? l.listPrice * l.quantity : 0,
       ...stamp,
     };
     if (l.plan) {
@@ -317,11 +325,14 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       };
     }
     const rate = resolveCommissionRate(employee, l.service!.commissionRate);
+    // Le coiffeur touche sa commission sur la valeur habituelle d'une prestation offerte, comme pour une séance de forfait.
     const base = l.card
       ? sessionValue(l.card.pricePaid, l.card.totalSessions) * l.quantity
       : l.newPlan
         ? newPlanSessionValue.get(l.newPlan.id)! * l.quantity
-        : t.lineTotal;
+        : l.offered
+          ? l.listPrice * l.quantity
+          : t.lineTotal;
     return {
       ...common,
       serviceId: l.service!.id,
@@ -460,7 +471,29 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
 
   if (input.queueTicketId) await completeTicketWithSale(ctx, input.queueTicketId, sale.id, at);
 
-  await audit(ctx, "sale.create", "sale", sale.id, { number, total }, at);
+  await audit(
+    ctx,
+    "sale.create",
+    "sale",
+    sale.id,
+    { number, total, ...(tip ? { tip: tip.amount, tipFor: fullName(tipEmployee!) } : {}) },
+    at,
+  );
+  if (approver && gifts.length) {
+    await audit(
+      ctx,
+      "sale.gift",
+      "sale",
+      sale.id,
+      {
+        number,
+        amount: gifts.reduce((a, l) => a + l.listPrice * l.quantity, 0),
+        items: gifts.map((l) => (l.quantity > 1 ? `${l.quantity} × ` : "") + (l.service ?? l.product)!.name).join(", "),
+        approvedBy: approver.name,
+      },
+      at,
+    );
+  }
   if (approver && discounted) {
     await audit(
       ctx,

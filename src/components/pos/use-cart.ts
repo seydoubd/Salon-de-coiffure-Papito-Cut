@@ -53,6 +53,7 @@ type Action =
   | { type: "customer"; customer: PosCustomer | null }
   | { type: "discount"; discount: DiscountDraft }
   | { type: "price"; key: string; price: number }
+  | { type: "offer"; key: string; offered: boolean }
   | { type: "approval"; pin: string }
   | { type: "home"; home: HomeDraft }
   | { type: "reset"; initial?: Partial<State> };
@@ -159,6 +160,7 @@ function baseReducer(state: State, action: Action): State {
                 ...l,
                 customerCardId: action.cardId,
                 newCardPlanId: null,
+                offered: false,
                 unitPrice: action.cardId ? 0 : (l.priceOverride ?? l.listPrice),
               }
             : l,
@@ -174,6 +176,7 @@ function baseReducer(state: State, action: Action): State {
                 ...l,
                 newCardPlanId: action.planId,
                 customerCardId: null,
+                offered: false,
                 unitPrice: action.planId ? 0 : (l.priceOverride ?? l.listPrice),
               }
             : l,
@@ -217,7 +220,23 @@ function baseReducer(state: State, action: Action): State {
             ? {
                 ...l,
                 priceOverride: action.price === l.listPrice ? null : action.price,
+                offered: false,
                 unitPrice: l.customerCardId || l.newCardPlanId ? 0 : action.price,
+              }
+            : l,
+        ),
+        lastAddedKey: null,
+      };
+    case "offer":
+      return {
+        ...state,
+        lines: state.lines.map((l) =>
+          l.key === action.key && l.kind !== "CARD" && !l.customerCardId && !l.newCardPlanId
+            ? {
+                ...l,
+                offered: action.offered,
+                priceOverride: null,
+                unitPrice: action.offered ? 0 : l.listPrice,
               }
             : l,
         ),

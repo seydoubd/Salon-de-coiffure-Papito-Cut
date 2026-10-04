@@ -365,8 +365,8 @@ export function PinButton({ user, hasPin }: { user: UserRow; hasPin: boolean }) 
           <DialogHeader>
             <DialogTitle>Code PIN de {user.fullName}</DialogTitle>
             <DialogDescription>
-              Demandé en caisse pour une annulation, un remboursement, une réduction ou un prix modifié. Chaque
-              utilisation est notée dans le journal.
+              Demandé en caisse pour une annulation, un remboursement, une réduction, un prix modifié ou une prestation
+              offerte. Chaque utilisation est notée dans le journal.
             </DialogDescription>
           </DialogHeader>
           <form

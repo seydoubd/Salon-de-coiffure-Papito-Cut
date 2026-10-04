@@ -39,6 +39,8 @@ export const createSaleSchema = z.object({
           employeeId: uuid.nullable().optional(),
           /** Prix modifié en caisse (prestation ou produit), validé par le code PIN d'un responsable. */
           unitPrice: money.optional(),
+          /** Prestation ou produit offert : ligne à 0, validée par le code PIN d'un responsable. */
+          offered: z.boolean().optional(),
         })
         .refine((i) => [i.serviceId, i.cardPlanId, i.productId].filter(Boolean).length === 1, {
           error: "Ligne de panier invalide",
@@ -50,6 +52,9 @@ export const createSaleSchema = z.object({
         })
         .refine((i) => i.unitPrice === undefined || (!i.cardPlanId && !i.customerCardId && !i.newCardPlanId), {
           error: "Le prix d'un forfait ne se modifie pas en caisse",
+        })
+        .refine((i) => !i.offered || ((i.serviceId || i.productId) && !i.customerCardId && !i.newCardPlanId), {
+          error: "Seule une prestation ou un produit payant peut être offert",
         }),
     )
     .min(1, { error: "Le panier est vide" })
@@ -60,6 +65,8 @@ export const createSaleSchema = z.object({
     .object({ travelFee: money, address: optionalText(200) })
     .nullable()
     .optional(),
+  /** Bonus laissé par le client pour un coiffeur : encaissé en plus du total. */
+  tip: z.object({ amount: positiveMoney, employeeId: uuid }).nullable().optional(),
   payments: z
     .array(
       z.object({

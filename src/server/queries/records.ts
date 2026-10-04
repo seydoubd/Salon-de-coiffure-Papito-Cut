@@ -648,6 +648,7 @@ export const CONTROL_ACTIONS = [
   "sale.refund",
   "sale.discount",
   "sale.price_override",
+  "sale.gift",
   "pin.failed",
   "expense.delete",
 ];

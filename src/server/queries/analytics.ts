@@ -416,3 +416,32 @@ export async function getIncomeBreakdown({ salonId, db: x = db }: Scope, range: 
     );
   return { ...agg, pendingCommissions: pending.amount };
 }
+
+/** Bonus des clients (hors chiffre d'affaires) et gestes offerts, sur une période ou une journée de caisse. */
+export async function getTipsAndGifts(
+  { salonId, db: x = db }: Omit<Scope, "tz"> & { tz?: string },
+  where: { range: DateRange } | { cashRegisterId: string },
+) {
+  const window =
+    "range" in where
+      ? saleWindow(salonId, where.range)
+      : and(eq(sales.salonId, salonId), ne(sales.status, "CANCELLED"), eq(sales.cashRegisterId, where.cashRegisterId));
+  const [[tips], [gifts]] = await Promise.all([
+    x
+      .select({
+        amount: sql`coalesce(sum(${sales.tipAmount}), 0)`.mapWith(n),
+        count: sql`count(*) filter (where ${sales.tipAmount} > 0)`.mapWith(n),
+      })
+      .from(sales)
+      .where(window),
+    x
+      .select({
+        value: sql`coalesce(sum(${saleItems.offeredValue}), 0)`.mapWith(n),
+        count: sql`coalesce(sum(${saleItems.quantity}), 0)`.mapWith(n),
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(and(window, sql`${saleItems.offeredValue} > 0`)),
+  ]);
+  return { tips: tips.amount, tipsCount: tips.count, giftsValue: gifts.value, giftsCount: gifts.count };
+}

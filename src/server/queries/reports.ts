@@ -22,6 +22,7 @@ import {
   getPaymentsByMethod,
   getRevenueByService,
   getSummary,
+  getTipsAndGifts,
   type Scope,
 } from "./analytics";
 import { getCardsReport } from "./cards";
@@ -39,12 +40,13 @@ function wallClock(date: Date, tz: string): Date {
 type Ctx = Scope & { range: DateRange; fromYmd: string; toYmdExclusive: string };
 
 async function synthese(c: Ctx): Promise<ReportTable> {
-  const [summary, income, byCategory, cards, productSales] = await Promise.all([
+  const [summary, income, byCategory, cards, productSales, extras] = await Promise.all([
     getSummary(c, c.range),
     getIncomeBreakdown(c, c.range),
     getExpensesByCategory(c, c.range),
     getCardsReport(c.salonId, c.range),
     getProductSales(c, c.range),
+    getTipsAndGifts(c, { range: c.range }),
   ]);
   const st = buildIncomeStatement({ ...income, expenses: summary.expenses });
   const rows = [
@@ -65,6 +67,9 @@ async function synthese(c: Ctx): Promise<ReportTable> {
     ["Séances de forfait encore dues", cards.outstanding.sessions],
     ["Ventes de produits", productSales.totals.revenue],
     ["Marge sur produits", productSales.totals.margin],
+    ["Bonus des clients pour les coiffeurs (hors CA)", extras.tips],
+    ["Prestations et produits offerts (nombre)", extras.giftsCount],
+    ["Prestations et produits offerts (valeur)", extras.giftsValue],
   ] as const;
   return {
     key: "synthese",
@@ -88,7 +93,7 @@ async function ventes(c: Ctx): Promise<ReportTable> {
         ),
       phone: customers.phone,
       items:
-        sql`(select string_agg(si.name || case when si.quantity > 1 then ' ×' || si.quantity else '' end, ', ' order by si.created_at) from sale_items si where si.sale_id = "sales"."id")`.mapWith(
+        sql`(select string_agg(si.name || case when si.quantity > 1 then ' ×' || si.quantity else '' end || case when si.offered_value > 0 then ' (offert)' else '' end, ', ' order by si.created_at) from sale_items si where si.sale_id = "sales"."id")`.mapWith(
           String,
         ),
       stylists:
@@ -103,6 +108,7 @@ async function ventes(c: Ctx): Promise<ReportTable> {
       discount: sales.discountAmount,
       refunded: sales.refundedAmount,
       total: sales.total,
+      tip: sales.tipAmount,
       status: sales.status,
       cashier: users.fullName,
     })
@@ -130,6 +136,7 @@ async function ventes(c: Ctx): Promise<ReportTable> {
     discount: r.discount,
     refunded: r.refunded,
     net: r.status === "CANCELLED" ? 0 : r.total - r.refunded,
+    tip: r.status === "CANCELLED" ? 0 : r.tip,
     status: SALE_STATUS_LABELS[r.status],
     cashier: r.cashier,
   }));
@@ -148,11 +155,12 @@ async function ventes(c: Ctx): Promise<ReportTable> {
       { key: "discount", label: "Remise", type: "money", width: 10 },
       { key: "refunded", label: "Remboursé", type: "money", width: 13 },
       { key: "net", label: "CA net", type: "money", width: 12 },
+      { key: "tip", label: "Bonus coiffeur", type: "money", width: 13 },
       { key: "status", label: "Statut", type: "text", width: 12 },
       { key: "cashier", label: "Caisse", type: "text", width: 14 },
     ],
     rows: table,
-    totals: sumColumns(table, ["subtotal", "discount", "refunded", "net"], "customer"),
+    totals: sumColumns(table, ["subtotal", "discount", "refunded", "net", "tip"], "customer"),
   };
 }
 

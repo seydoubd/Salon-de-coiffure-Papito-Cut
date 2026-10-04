@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt, lte, sum } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, lte, ne, sum } from "drizzle-orm";
 import { dayStart } from "@/lib/domain/dates";
 import { formatDate, fullName } from "@/lib/format";
 import {
@@ -8,7 +8,14 @@ import {
   type AdvanceInput,
   type PayEmployeeInput,
 } from "@/lib/validators/payroll";
-import { commissions, employeeAdvances, employeePayouts, employees, expenseCategories } from "@/server/db/schema";
+import {
+  commissions,
+  employeeAdvances,
+  employeePayouts,
+  employees,
+  expenseCategories,
+  sales,
+} from "@/server/db/schema";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
 import { createExpense, deleteExpense } from "./expenses";
@@ -98,14 +105,29 @@ const pendingCommissions = (ctx: Reader, employeeId: string, from: string, to: s
     lt(commissions.createdAt, new Date(dayStart(to, ctx.timezone).getTime() + 24 * 3600 * 1000)),
   );
 
-/** Solde d'un coiffeur sur une période : commissions gagnées non payées, fixe proposé, avances à déduire. */
+/** Bonus des clients pour ce coiffeur, pas encore versés (ventes non annulées de la période). */
+const pendingTips = (ctx: Reader, employeeId: string, from: string, to: string) =>
+  and(
+    eq(sales.salonId, ctx.salonId),
+    eq(sales.tipEmployeeId, employeeId),
+    isNull(sales.tipPayoutId),
+    ne(sales.status, "CANCELLED"),
+    gte(sales.createdAt, dayStart(from, ctx.timezone)),
+    lt(sales.createdAt, new Date(dayStart(to, ctx.timezone).getTime() + 24 * 3600 * 1000)),
+  );
+
+/** Solde d'un coiffeur sur une période : commissions gagnées non payées, bonus des clients, fixe proposé, avances à déduire. */
 export async function payrollBalance(ctx: Reader, employeeId: string, from: string, to: string) {
   const employee = await getEmployee(ctx, employeeId);
-  const [[c], [a]] = await Promise.all([
+  const [[c], [t], [a]] = await Promise.all([
     ctx.db
       .select({ total: sum(commissions.amount).mapWith(Number) })
       .from(commissions)
       .where(pendingCommissions(ctx, employeeId, from, to)),
+    ctx.db
+      .select({ total: sum(sales.tipAmount).mapWith(Number) })
+      .from(sales)
+      .where(pendingTips(ctx, employeeId, from, to)),
     ctx.db
       .select({ total: sum(employeeAdvances.amount).mapWith(Number) })
       .from(employeeAdvances)
@@ -113,24 +135,26 @@ export async function payrollBalance(ctx: Reader, employeeId: string, from: stri
   ]);
   const commissionsAmount = employee.compensationType === "FIXED" ? 0 : (c?.total ?? 0);
   const fixedAmount = employee.compensationType === "COMMISSION" ? 0 : employee.fixedSalary;
+  const tipsAmount = t?.total ?? 0;
   const advancesAmount = a?.total ?? 0;
   return {
     commissionsAmount,
+    tipsAmount,
     fixedAmount,
     advancesAmount,
-    net: commissionsAmount + fixedAmount - advancesAmount,
+    net: commissionsAmount + tipsAmount + fixedAmount - advancesAmount,
   };
 }
 
 /**
- * Paie d'une période : commissions + fixe − avances. Le net est enregistré en dépense « Salaires »
+ * Paie d'une période : commissions + bonus des clients + fixe − avances. Le net est enregistré en dépense « Salaires »
  * (les avances l'ont déjà été). Si les avances dépassent ce qui est dû, le reste est reporté.
  */
 export async function payEmployee(ctx: ServiceContext, raw: PayEmployeeInput) {
   const input = payEmployeeSchema.parse(raw);
   const employee = await getEmployee(ctx, input.employeeId);
   const balance = await payrollBalance(ctx, employee.id, input.from, input.to);
-  const gross = balance.commissionsAmount + input.fixedAmount;
+  const gross = balance.commissionsAmount + balance.tipsAmount + input.fixedAmount;
   if (gross <= 0 && balance.advancesAmount <= 0) throw new DomainError("Rien à payer sur cette période.");
   const due = gross - balance.advancesAmount;
   const net = Math.max(0, due);
@@ -158,6 +182,7 @@ export async function payEmployee(ctx: ServiceContext, raw: PayEmployeeInput) {
       commissionsAmount: balance.commissionsAmount,
       fixedAmount: input.fixedAmount,
       advancesAmount: balance.advancesAmount,
+      tipsAmount: balance.tipsAmount,
       netAmount: net,
       carriedOver,
       paymentMethod: input.paymentMethod,
@@ -171,6 +196,10 @@ export async function payEmployee(ctx: ServiceContext, raw: PayEmployeeInput) {
     .update(commissions)
     .set({ status: "PAID", paidAt: new Date(), payoutId: payout.id, payoutExpenseId: expense?.id ?? null })
     .where(pendingCommissions(ctx, employee.id, input.from, input.to));
+  await ctx.db
+    .update(sales)
+    .set({ tipPayoutId: payout.id })
+    .where(pendingTips(ctx, employee.id, input.from, input.to));
   await ctx.db
     .update(employeeAdvances)
     .set({ payoutId: payout.id })
@@ -189,6 +218,7 @@ export async function payEmployee(ctx: ServiceContext, raw: PayEmployeeInput) {
   await audit(ctx, "payroll.payout", "employee", employee.id, {
     amount: net,
     commissions: balance.commissionsAmount,
+    ...(balance.tipsAmount ? { tips: balance.tipsAmount } : {}),
     fixed: input.fixedAmount,
     advances: balance.advancesAmount,
     from: input.from,

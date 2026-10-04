@@ -87,66 +87,111 @@ export function ShareCardButton({
   );
 }
 
-/** Correction manuelle des séances restantes (patron ou gérant), avec motif obligatoire. */
+/**
+ * Correction manuelle d'un forfait (patron ou gérant) : on saisit les séances déjà faites,
+ * l'écran montre ce qui restera. Motif facultatif, noté dans l'historique de la carte.
+ */
 export function AdjustSessionsButton({ card }: { card: CardInfo }) {
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(String(card.remainingSessions));
+  const usedNow = card.totalSessions - card.remainingSessions;
+  const [used, setUsed] = useState(String(usedNow));
   const [reason, setReason] = useState("");
+  const [error, setError] = useState<string>();
   const { pending, run } = useServerAction();
-  const next = Number(value || 0);
-  const valid = value !== "" && next <= card.totalSessions && next !== card.remainingSessions;
+  const nextUsed = used === "" ? null : Number(used);
+  const remaining = nextUsed === null ? null : card.totalSessions - nextUsed;
+
+  function save() {
+    if (nextUsed === null) return setError("Indiquez le nombre de séances déjà faites.");
+    if (nextUsed > card.totalSessions) return setError(`Ce forfait compte ${card.totalSessions} séances au total.`);
+    if (nextUsed === usedNow) return setError("C'est déjà le nombre enregistré.");
+    run(
+      () =>
+        adjustCardSessionsAction({
+          cardId: card.id,
+          remainingSessions: card.totalSessions - nextUsed,
+          reason: reason.trim(),
+        }),
+      {
+        success: "Séances corrigées",
+        onSuccess: () => setOpen(false),
+        onError: (r) => setError(r.error),
+      },
+    );
+  }
+
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="adjust-card">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          setUsed(String(usedNow));
+          setReason("");
+          setError(undefined);
+          setOpen(true);
+        }}
+        data-testid="adjust-card"
+      >
         <Pencil /> Corriger les séances
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Corriger « {card.name} »</DialogTitle>
-            <DialogDescription>
-              Actuellement {card.remainingSessions} séance(s) restante(s) sur {card.totalSessions}.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
-            <Field label="Séances restantes" htmlFor="c-remaining" hint={`Entre 0 et ${card.totalSessions}`}>
-              <Input
-                id="c-remaining"
-                inputMode="numeric"
-                value={value}
-                onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
-                className="text-lg font-bold"
-              />
-            </Field>
-            <Field label="Motif" htmlFor="c-reason">
-              <Input
-                id="c-reason"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Ex. première coupe non décomptée"
-              />
-            </Field>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Annuler
-            </Button>
-            <Button
-              disabled={pending || !valid || reason.trim().length < 3}
-              data-testid="save-card-adjust"
-              onClick={() =>
-                run(
-                  () => adjustCardSessionsAction({ cardId: card.id, remainingSessions: next, reason: reason.trim() }),
-                  {
-                    success: "Séances corrigées",
-                    onSuccess: () => setOpen(false),
-                  },
-                )
-              }
-            >
-              Enregistrer
-            </Button>
-          </DialogFooter>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Corriger « {card.name} »</DialogTitle>
+              <DialogDescription>
+                Aujourd&apos;hui : {usedNow} séance(s) faite(s), {card.remainingSessions} restante(s) sur{" "}
+                {card.totalSessions}.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="flex flex-col gap-4">
+              <Field
+                label="Séances déjà faites"
+                htmlFor="c-used"
+                hint={`Entre 0 et ${card.totalSessions}`}
+                error={error}
+              >
+                <Input
+                  id="c-used"
+                  inputMode="numeric"
+                  value={used}
+                  onChange={(e) => {
+                    setUsed(e.target.value.replace(/\D/g, "").slice(0, 3));
+                    setError(undefined);
+                  }}
+                  className="text-lg font-bold"
+                  data-testid="card-used"
+                />
+              </Field>
+              {remaining !== null && remaining >= 0 && (
+                <p className="text-sm font-semibold" data-testid="card-remaining-preview">
+                  Il restera {remaining} séance{remaining > 1 ? "s" : ""} au client.
+                </p>
+              )}
+              <Field label="Motif (facultatif)" htmlFor="c-reason">
+                <Input
+                  id="c-reason"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Ex. première coupe non décomptée"
+                />
+              </Field>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit" disabled={pending} data-testid="save-card-adjust">
+                {pending ? "Enregistrement…" : "Enregistrer"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

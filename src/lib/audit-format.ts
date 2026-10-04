@@ -34,6 +34,9 @@ const KEY_LABELS: Record<string, string> = {
   commissions: "commissions",
   fixed: "fixe",
   advances: "avances",
+  tip: "bonus",
+  tipFor: "bonus pour",
+  tips: "bonus des clients",
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {

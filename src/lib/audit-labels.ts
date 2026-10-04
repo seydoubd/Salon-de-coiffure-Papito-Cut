@@ -12,6 +12,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "sale.correct": "Vente corrigée",
   "sale.discount": "Réduction accordée",
   "sale.price_override": "Prix modifié en caisse",
+  "sale.gift": "Offert au client",
   "pin.failed": "Code PIN faux",
   "pin.set": "Code PIN défini",
   "pin.remove": "Code PIN retiré",

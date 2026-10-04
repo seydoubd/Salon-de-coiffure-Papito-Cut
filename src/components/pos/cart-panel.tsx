@@ -172,11 +172,19 @@ export function CartPanel({
                               <PriceControl
                                 listPrice={line.listPrice}
                                 price={line.unitPrice}
+                                offered={!!line.offered}
                                 currency={currency}
                                 onChange={(price) =>
                                   void withApproval("modifier un prix", () =>
                                     dispatch({ type: "price", key: line.key, price }),
                                   )
+                                }
+                                onOffer={(offered) =>
+                                  offered
+                                    ? void withApproval(`offrir « ${line.name} »`, () =>
+                                        dispatch({ type: "offer", key: line.key, offered }),
+                                      )
+                                    : dispatch({ type: "offer", key: line.key, offered })
                                 }
                               />
                             )}
@@ -404,7 +412,9 @@ export function CartPanel({
           data-testid="checkout"
         >
           {state.lines.length > 0 && totals.total === 0
-            ? "Valider la séance"
+            ? state.lines.every((l) => l.offered)
+              ? "Valider (offert)"
+              : "Valider la séance"
             : `Encaisser ${formatNumber(totals.total)} ${currency}${
                 method === "MIXED" ? "" : ` · ${method === "ORANGE_MONEY" ? "OM" : PAYMENT_METHOD_LABELS[method]}`
               }`}

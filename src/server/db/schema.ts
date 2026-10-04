@@ -412,6 +412,11 @@ export const sales = pgTable(
     atHome: boolean("at_home").notNull().default(false),
     travelFee: integer("travel_fee").notNull().default(0),
     homeAddress: text("home_address"),
+    /** Bonus laissé par le client pour un coiffeur : encaissé en plus du total, hors chiffre d'affaires, versé avec la paie. */
+    tipAmount: integer("tip_amount").notNull().default(0),
+    tipEmployeeId: uuid("tip_employee_id").references(() => employees.id, { onDelete: "set null" }),
+    tipEmployeeName: text("tip_employee_name"),
+    tipPayoutId: uuid("tip_payout_id"),
     note: text("note"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelledById: uuid("cancelled_by_id").references(() => users.id),
@@ -461,6 +466,8 @@ export const saleItems = pgTable(
     commissionBase: integer("commission_base").notNull().default(0),
     commissionRate: integer("commission_rate").notNull().default(0),
     commissionAmount: integer("commission_amount").notNull().default(0),
+    /** Prestation ou produit offert : ligne à 0, valeur habituelle gardée pour le suivi des gestes offerts. */
+    offeredValue: integer("offered_value").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -855,6 +862,8 @@ export const employeePayouts = pgTable(
     commissionsAmount: integer("commissions_amount").notNull(),
     fixedAmount: integer("fixed_amount").notNull().default(0),
     advancesAmount: integer("advances_amount").notNull().default(0),
+    /** Bonus des clients versés avec cette paie. */
+    tipsAmount: integer("tips_amount").notNull().default(0),
     netAmount: integer("net_amount").notNull(),
     /** Avances non couvertes par cette paie, reportées sur la suivante. */
     carriedOver: integer("carried_over").notNull().default(0),

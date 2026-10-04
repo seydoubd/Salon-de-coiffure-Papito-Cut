@@ -27,7 +27,13 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cancelAdvanceAction, giveAdvanceAction, payEmployeeAction } from "@/server/actions/employees";
 
-type Balance = { commissionsAmount: number; fixedAmount: number; advancesAmount: number; net: number };
+type Balance = {
+  commissionsAmount: number;
+  tipsAmount: number;
+  fixedAmount: number;
+  advancesAmount: number;
+  net: number;
+};
 type Advance = { id: string; amount: number; date: string; note: string | null; expenseId: string | null };
 type Payout = {
   id: string;
@@ -81,7 +87,9 @@ export function PayrollPanel({
           <Button
             variant="success"
             onClick={() => setPayOpen(true)}
-            disabled={balance.commissionsAmount + balance.fixedAmount <= 0 && balance.advancesAmount <= 0}
+            disabled={
+              balance.commissionsAmount + balance.tipsAmount + balance.fixedAmount <= 0 && balance.advancesAmount <= 0
+            }
             data-testid="pay-employee"
           >
             <HandCoins /> Payer
@@ -89,8 +97,11 @@ export function PayrollPanel({
         </div>
       </div>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-4">
+      <div className={cn("mt-4 grid gap-2", balance.tipsAmount ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
         <Line label="Commissions gagnées" amount={balance.commissionsAmount} currency={currency} />
+        {balance.tipsAmount > 0 && (
+          <Line label="Bonus des clients" amount={balance.tipsAmount} currency={currency} testId="payroll-tips" />
+        )}
         <Line label="Fixe" amount={balance.fixedAmount} currency={currency} />
         <Line label="Avances à déduire" amount={-balance.advancesAmount} currency={currency} />
         {balance.net >= 0 ? (
@@ -372,7 +383,7 @@ function PayDialog({
   const [method, setMethod] = useState<ExpensePaymentMethod>("CASH");
   const [fromRegister, setFromRegister] = useState(true);
   const [paid, setPaid] = useState<{ id: string; net: number } | null>(null);
-  const due = balance.commissionsAmount + Number(fixed || 0) - balance.advancesAmount;
+  const due = balance.commissionsAmount + balance.tipsAmount + Number(fixed || 0) - balance.advancesAmount;
 
   return (
     <Dialog
@@ -415,6 +426,9 @@ function PayDialog({
             <DialogBody className="flex flex-col gap-4">
               <div className="rounded-asym-sm bg-muted/60 flex flex-col gap-1.5 p-4 text-sm">
                 <Row label="Commissions gagnées" value={balance.commissionsAmount} currency={currency} />
+                {balance.tipsAmount > 0 && (
+                  <Row label="Bonus des clients" value={balance.tipsAmount} currency={currency} />
+                )}
                 <div className="flex items-center justify-between gap-3">
                   <label htmlFor="pay-fixed">Fixe</label>
                   <Input

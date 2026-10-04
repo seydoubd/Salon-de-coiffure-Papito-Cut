@@ -8,7 +8,9 @@ import Link from "next/link";
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getRegisterDetail>>>;
 
-export function RegisterSummary({ detail, currency }: { detail: Detail; currency: string }) {
+type Extras = { tips: number; tipsCount: number; giftsValue: number; giftsCount: number } | null;
+
+export function RegisterSummary({ detail, extras, currency }: { detail: Detail; extras?: Extras; currency: string }) {
   const t = detail.byType;
   const rows = [
     { label: "Fond initial", value: detail.openingFloat },
@@ -19,13 +21,40 @@ export function RegisterSummary({ detail, currency }: { detail: Detail; currency
     { label: "Remboursements / annulations", value: (t.REFUND ?? 0) + (t.CANCELLATION ?? 0) },
   ];
   return (
-    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-      {rows.map((r) => (
-        <div key={r.label} className="rounded-asym-sm border-border bg-card border p-4">
-          <div className="text-muted-foreground text-xs font-semibold">{r.label}</div>
-          <Money amount={r.value} currency={currency} className="mt-1 block text-lg" />
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {rows.map((r) => (
+          <div key={r.label} className="rounded-asym-sm border-border bg-card border p-4">
+            <div className="text-muted-foreground text-xs font-semibold">{r.label}</div>
+            <Money amount={r.value} currency={currency} className="mt-1 block text-lg" />
+          </div>
+        ))}
+      </div>
+      {extras && (extras.tips > 0 || extras.giftsCount > 0) && (
+        <div className="grid gap-3 sm:grid-cols-2" data-testid="register-extras">
+          {extras.tips > 0 && (
+            <div className="rounded-asym-sm border-border bg-card border p-4">
+              <div className="text-muted-foreground text-xs font-semibold">
+                Bonus des clients pour les coiffeurs ({extras.tipsCount})
+              </div>
+              <Money amount={extras.tips} currency={currency} className="mt-1 block text-lg" />
+              <div className="text-muted-foreground mt-1 text-xs">
+                Inclus dans les encaissements, hors chiffre d&apos;affaires. Versés avec la paie.
+              </div>
+            </div>
+          )}
+          {extras.giftsCount > 0 && (
+            <div className="rounded-asym-sm border-border bg-card border p-4">
+              <div className="text-muted-foreground text-xs font-semibold">
+                Offerts ({extras.giftsCount}{" "}
+                {extras.giftsCount > 1 ? "prestations ou produits" : "prestation ou produit"})
+              </div>
+              <Money amount={extras.giftsValue} currency={currency} className="mt-1 block text-lg" />
+              <div className="text-muted-foreground mt-1 text-xs">Valeur habituelle, encaissée à 0.</div>
+            </div>
+          )}
         </div>
-      ))}
+      )}
     </div>
   );
 }
