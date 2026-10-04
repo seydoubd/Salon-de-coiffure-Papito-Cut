@@ -79,3 +79,16 @@ test("le propriétaire renomme une catégorie et change un prix depuis Prestatio
     );
   }
 });
+
+test("le propriétaire supprime une prestation : elle disparaît de la caisse", async ({ page }, info) => {
+  const name = info.project.name === "mobile" ? "Cornrows" : "Pose perruque";
+  await login(page, "proprietaire@salon.demo");
+  await page.goto("/prestations");
+  await page.getByRole("button", { name: `Supprimer ${name}` }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("gardent son nom et son prix");
+  await page.getByTestId("confirm-delete-service").click();
+  await expect(page.getByText("Prestation supprimée")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Supprimer ${name}` })).toHaveCount(0);
+  await page.goto("/caisse");
+  await expect(page.getByTestId("service-tile").filter({ hasText: name })).toHaveCount(0);
+});

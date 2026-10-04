@@ -30,6 +30,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "service.create": "Prestation créée",
   "service.update": "Prestation modifiée",
   "service.price_change": "Prix modifié",
+  "service.delete": "Prestation supprimée",
   "employee.create": "Employé créé",
   "employee.update": "Employé modifié",
   "customer.create": "Client créé",

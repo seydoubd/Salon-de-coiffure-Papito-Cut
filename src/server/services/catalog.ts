@@ -1,7 +1,17 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { percentToBps } from "@/lib/domain/money";
-import { customers, employees, serviceCategories, services } from "@/server/db/schema";
+import {
+  appointments,
+  cardPlans,
+  customerCards,
+  customers,
+  employees,
+  queueTickets,
+  saleItems,
+  serviceCategories,
+  services,
+} from "@/server/db/schema";
 import { customerSchema } from "@/lib/validators/customers";
 import { employeeSchema } from "@/lib/validators/employees";
 import { nextCategoryColor } from "@/lib/domain/category-colors";
@@ -153,14 +163,35 @@ export async function saveService(ctx: ServiceContext, raw: z.input<typeof servi
   return row;
 }
 
-export async function archiveService(ctx: ServiceContext, id: string) {
+/**
+ * Supprime une prestation. Jamais utilisée (ventes, rendez-vous, file d'attente, forfaits) :
+ * elle est effacée pour de bon. Sinon elle disparaît de l'application, mais les ventes passées,
+ * reçus, commissions et rapports gardent son nom et son prix.
+ */
+export async function deleteService(ctx: ServiceContext, id: string) {
   const [row] = await ctx.db
-    .update(services)
-    .set({ deletedAt: new Date(), isActive: false })
-    .where(and(eq(services.id, id), eq(services.salonId, ctx.salonId)))
-    .returning();
+    .select()
+    .from(services)
+    .where(and(eq(services.id, id), eq(services.salonId, ctx.salonId), isNull(services.deletedAt)))
+    .for("update");
   if (!row) throw new DomainError("Prestation introuvable.");
-  await audit(ctx, "service.update", "service", id, { name: row.name, archived: true });
+  const inArray = (col: typeof cardPlans.serviceIds | typeof customerCards.serviceIds) =>
+    sql`${id}::uuid = any(${col})`;
+  const [used] = await ctx.db.execute<{ used: boolean }>(sql`select (
+    exists (select 1 from ${saleItems} where ${saleItems.serviceId} = ${id})
+    or exists (select 1 from ${appointments} where ${appointments.serviceId} = ${id})
+    or exists (select 1 from ${queueTickets} where ${queueTickets.serviceId} = ${id})
+    or exists (select 1 from ${cardPlans} where ${inArray(cardPlans.serviceIds)})
+    or exists (select 1 from ${customerCards} where ${inArray(customerCards.serviceIds)})
+  ) as used`);
+  const permanent = !used?.used;
+  if (permanent) {
+    await ctx.db.delete(services).where(eq(services.id, id));
+  } else {
+    await ctx.db.update(services).set({ deletedAt: new Date(), isActive: false }).where(eq(services.id, id));
+  }
+  await audit(ctx, "service.delete", "service", id, { name: row.name, price: row.price, permanent });
+  return { permanent };
 }
 
 export async function saveCategory(ctx: ServiceContext, raw: z.input<typeof categorySchema>, id?: string) {

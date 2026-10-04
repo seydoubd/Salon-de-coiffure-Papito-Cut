@@ -1,5 +1,5 @@
 "use client";
-import { Archive, Check, FolderCog, PencilLine, Plus, Scissors, Trash2, X } from "lucide-react";
+import { Check, FolderCog, PencilLine, Plus, Scissors, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Field } from "@/components/shared/field";
@@ -33,7 +33,7 @@ import { formatDuration, formatNumber, formatPercentBps } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ServiceInput } from "@/lib/validators/services";
 import {
-  archiveServiceAction,
+  deleteServiceAction,
   deleteCategoryAction,
   saveCategoryAction,
   saveServiceAction,
@@ -202,26 +202,28 @@ export function ServiceAdmin({
                                 variant="ghost"
                                 size="icon-sm"
                                 className="text-destructive"
-                                aria-label={`Archiver ${s.name}`}
+                                aria-label={`Supprimer ${s.name}`}
+                                data-testid="delete-service"
                               >
-                                <Archive />
+                                <Trash2 />
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
-                              <AlertDialogTitle>Archiver « {s.name} » ?</AlertDialogTitle>
+                              <AlertDialogTitle>Supprimer « {s.name} » ?</AlertDialogTitle>
                               <AlertDialogDescription>
-                                Elle disparaît de la caisse et de cette liste. Les ventes passées et les statistiques
-                                restent intactes.
+                                Elle disparaît de la caisse et de cette liste. Si elle a déjà été vendue, les anciennes
+                                ventes, reçus et rapports gardent son nom et son prix.
                               </AlertDialogDescription>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Annuler</AlertDialogCancel>
                                 <AlertDialogAction
                                   className="bg-destructive hover:bg-destructive/90"
                                   onClick={() =>
-                                    run(() => archiveServiceAction(s.id), { success: "Prestation archivée" })
+                                    run(() => deleteServiceAction(s.id), { success: "Prestation supprimée" })
                                   }
+                                  data-testid="confirm-delete-service"
                                 >
-                                  Archiver
+                                  Supprimer
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>

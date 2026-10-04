@@ -1,6 +1,6 @@
 "use server";
 import type { ServiceInput } from "@/lib/validators/services";
-import { archiveService, deleteCategory, saveCategory, saveService } from "@/server/services/catalog";
+import { deleteCategory, deleteService, saveCategory, saveService } from "@/server/services/catalog";
 import { runAction } from "./run";
 
 export async function saveServiceAction(input: ServiceInput, id?: string) {
@@ -10,11 +10,8 @@ export async function saveServiceAction(input: ServiceInput, id?: string) {
   });
 }
 
-export async function archiveServiceAction(id: string) {
-  return runAction("services.manage", async (ctx) => {
-    await archiveService(ctx, id);
-    return null;
-  });
+export async function deleteServiceAction(id: string) {
+  return runAction("services.manage", (ctx) => deleteService(ctx, id));
 }
 
 export async function saveCategoryAction(
