@@ -25,10 +25,19 @@ import {
 } from "@/lib/domain/constants";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES } from "@/lib/validators/expenses";
 import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { createExpenseAction, deleteExpenseAction } from "@/server/actions/expenses";
 
 export type ExpenseCategoryOption = { id: string; name: string; code: string };
 export type ExpenseProductOption = { id: string; name: string; stockQuantity: number };
+/** Dépense saisie depuis la caisse (bouton Sortie). */
+export type TillExpenseOptions = {
+  categories: ExpenseCategoryOption[];
+  products: ExpenseProductOption[];
+  today: string;
+  reserveAllowed: boolean;
+  drawerCash: number;
+};
 
 /** Catégorie des achats de marchandise (reliée au stock). */
 const isProductsCategory = (c: ExpenseCategoryOption | undefined) =>
@@ -54,6 +63,7 @@ export function NewExpenseButton({
   today,
   cashierMode,
   registerOpen,
+  drawerCash,
 }: {
   categories: ExpenseCategoryOption[];
   products: ExpenseProductOption[];
@@ -61,6 +71,8 @@ export function NewExpenseButton({
   /** Caissier : dépense payée en espèces depuis la caisse uniquement. */
   cashierMode: boolean;
   registerOpen: boolean;
+  /** Espèces attendues dans le tiroir ouvert. */
+  drawerCash?: number;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -84,7 +96,10 @@ export function NewExpenseButton({
               products={products}
               today={today}
               cashierMode={cashierMode}
+              cashOnly={cashierMode}
+              reserveAllowed={!cashierMode}
               registerOpen={registerOpen}
+              drawerCash={drawerCash}
               onDone={() => setOpen(false)}
             />
           )}
@@ -94,19 +109,30 @@ export function NewExpenseButton({
   );
 }
 
+export type MoneySource = "DRAWER" | "RESERVE";
+
 export function ExpenseForm({
   categories,
   products,
   today,
   cashierMode,
+  cashOnly = cashierMode,
+  reserveAllowed,
   registerOpen,
+  drawerCash,
   onDone,
 }: {
   categories: ExpenseCategoryOption[];
   products: ExpenseProductOption[];
   today: string;
+  /** Caissier : dépense du jour, payée avec le tiroir. */
   cashierMode: boolean;
+  /** Dépense en espèces uniquement (saisie depuis la caisse). */
+  cashOnly?: boolean;
+  /** Le gérant et le propriétaire peuvent payer avec l'argent gardé des jours précédents. */
+  reserveAllowed: boolean;
   registerOpen: boolean;
+  drawerCash?: number;
   onDone: () => void;
 }) {
   const { pending, run } = useServerAction();
@@ -117,7 +143,7 @@ export function ExpenseForm({
   const [date, setDate] = useState(today);
   const [description, setDescription] = useState("");
   const [method, setMethod] = useState<ExpensePaymentMethod>("CASH");
-  const [fromRegister, setFromRegister] = useState(cashierMode || registerOpen);
+  const [source, setSource] = useState<MoneySource>(registerOpen || !reserveAllowed ? "DRAWER" : "RESERVE");
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toStock, setToStock] = useState(false);
@@ -128,7 +154,8 @@ export function ExpenseForm({
   const qty = Number(quantity || 0);
   const unitCost = qty > 0 ? Math.round(Number(amount || 0) / qty) : 0;
 
-  const paidFromRegister = method === "CASH" && (cashierMode || fromRegister);
+  const paidFromRegister = method === "CASH" && (!reserveAllowed || source === "DRAWER");
+  const drawerShort = paidFromRegister && drawerCash !== undefined && Number(amount || 0) > drawerCash;
 
   async function pickFile(f: File | undefined) {
     if (!f) return;
@@ -289,7 +316,7 @@ export function ExpenseForm({
             placeholder="Ex. Mèches, facture Senelec…"
           />
         </Field>
-        {!cashierMode && (
+        {!cashOnly && (
           <Field label="Payée par">
             <Select value={method} onValueChange={(v) => setMethod(v as ExpensePaymentMethod)}>
               <SelectTrigger>
@@ -305,18 +332,39 @@ export function ExpenseForm({
             </Select>
           </Field>
         )}
-        {!cashierMode && method === "CASH" && (
-          <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
-            <span>
-              <span className="block text-sm font-semibold">Sortie de la caisse</span>
-              <span className="text-muted-foreground block text-sm">
-                {registerOpen ? "Les espèces sont retirées de la caisse ouverte." : "La caisse est fermée."}
-              </span>
-            </span>
-            <Switch checked={fromRegister && registerOpen} disabled={!registerOpen} onCheckedChange={setFromRegister} />
-          </label>
+        {reserveAllowed && method === "CASH" && (
+          <Field label="D'où vient l'argent ?">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="D'où vient l'argent ?">
+              <SourceOption
+                active={source === "DRAWER"}
+                disabled={!registerOpen}
+                onClick={() => setSource("DRAWER")}
+                title="Tiroir du jour"
+                hint={registerOpen ? "Retiré de la caisse ouverte" : "La caisse est fermée"}
+                testId="source-drawer"
+              />
+              <SourceOption
+                active={source === "RESERVE"}
+                onClick={() => setSource("RESERVE")}
+                title="Réserve (jours précédents)"
+                hint="Ne touche pas au tiroir"
+                testId="source-reserve"
+              />
+            </div>
+          </Field>
         )}
-        {cashierMode && !registerOpen && (
+        {drawerShort && (
+          <p
+            className="bg-warning-soft text-warning rounded-[10px] p-3 text-sm font-semibold"
+            data-testid="drawer-short"
+          >
+            Le tiroir ne contient que {formatNumber(drawerCash!)} FCFA.
+            {reserveAllowed
+              ? " Choisissez « Réserve (jours précédents) » si vous payez avec l'argent gardé des jours précédents."
+              : " Demandez au gérant d'enregistrer cette dépense."}
+          </p>
+        )}
+        {paidFromRegister && !registerOpen && (
           <p className="bg-warning-soft text-warning rounded-[10px] p-3 text-sm font-semibold">
             Ouvrez la caisse pour enregistrer une dépense.
           </p>
@@ -361,7 +409,8 @@ export function ExpenseForm({
             pending ||
             !amount ||
             !categoryId ||
-            (cashierMode && !registerOpen) ||
+            (paidFromRegister && !registerOpen) ||
+            drawerShort ||
             (withStock && (!productId || qty <= 0))
           }
         >
@@ -425,5 +474,39 @@ export function DeleteExpenseButton({ id, label }: { id: string; label: string }
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function SourceOption({
+  active,
+  disabled = false,
+  onClick,
+  title,
+  hint,
+  testId,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  title: string;
+  hint: string;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={testId}
+      className={cn(
+        "rounded-[10px] border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        active ? "border-foreground bg-muted/60" : "border-border hover:bg-muted/40",
+      )}
+    >
+      <span className="block text-sm font-semibold">{title}</span>
+      <span className="text-muted-foreground block text-xs">{hint}</span>
+    </button>
   );
 }

@@ -1,7 +1,13 @@
 import { History } from "lucide-react";
 import Link from "next/link";
-import type { ExpenseCategoryOption, ExpenseProductOption } from "@/components/expenses/expense-dialogs";
-import { CashMovementButton, CloseRegisterButton, CorrectFloatButton } from "@/components/cash/cash-actions";
+import type { TillExpenseOptions } from "@/components/expenses/expense-dialogs";
+import {
+  CashMovementButton,
+  CloseRegisterButton,
+  CorrectFloatButton,
+  PaymentsTodayButton,
+} from "@/components/cash/cash-actions";
+import type { RegisterPaymentsData } from "@/components/cash/register-payments";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
 
@@ -16,6 +22,8 @@ export function DrawerBar({
   noteRequired,
   openingFloat,
   expense,
+  payments,
+  tz,
 }: {
   expected: number;
   openedAtLabel: string;
@@ -24,7 +32,10 @@ export function DrawerBar({
   /** Fond de caisse, affiché avec un bouton de correction pour le gérant et le propriétaire. */
   openingFloat?: number;
   /** Catégories de dépenses : la sortie propose alors « dépense » ou « retrait ». */
-  expense?: { categories: ExpenseCategoryOption[]; products: ExpenseProductOption[]; today: string };
+  expense?: TillExpenseOptions;
+  /** Encaissements de la journée par moyen de paiement (Wave, OM, carte hors tiroir). */
+  payments: RegisterPaymentsData;
+  tz: string;
 }) {
   return (
     <div className="rounded-asym-sm border-border bg-muted/40 flex items-center justify-between gap-3 border px-3 py-2">
@@ -44,6 +55,7 @@ export function DrawerBar({
             </span>
           )}
         </div>
+        <PaymentsTodayButton payments={payments} currency={currency} tz={tz} />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <CashMovementButton type="IN" currency={currency} compact />
@@ -53,7 +65,13 @@ export function DrawerBar({
             <History />
           </Link>
         </Button>
-        <CloseRegisterButton expected={expected} currency={currency} noteRequired={noteRequired} compact />
+        <CloseRegisterButton
+          expected={expected}
+          currency={currency}
+          noteRequired={noteRequired}
+          payments={payments}
+          compact
+        />
       </div>
     </div>
   );

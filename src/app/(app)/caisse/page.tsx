@@ -9,7 +9,7 @@ import { can, needsApproval } from "@/lib/domain/permissions";
 import { requirePageAuth } from "@/server/auth/guard";
 import { db } from "@/server/db";
 import { param } from "@/server/period";
-import { getCurrentCash } from "@/server/queries/analytics";
+import { getCurrentCash, getRegisterPayments } from "@/server/queries/analytics";
 import { listCardPlans } from "@/server/queries/cards";
 import { listProducts } from "@/server/queries/stock";
 import { getSuggestedOpeningFloat } from "@/server/services/cash";
@@ -39,6 +39,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
     const suggested = await getSuggestedOpeningFloat({ db, salonId: salon.id });
     return <OpenRegister currency={salon.currency} suggested={suggested} />;
   }
+  const registerPayments = await getRegisterPayments({ salonId: salon.id }, cash.id);
 
   // Encaissement d'un rendez-vous : client, prestation et coiffeur pré-remplis.
   let initial: PosInitial = null;
@@ -123,12 +124,16 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
           currency={salon.currency}
           noteRequired={profile?.settings.varianceNoteRequiredFor.includes(user.role) ?? false}
           openingFloat={can(user.role, "cash.history") ? cash.openingFloat : undefined}
+          payments={registerPayments}
+          tz={salon.timezone}
           expense={
             expenseCategories.length > 0
               ? {
                   categories: expenseCategories.map((c) => ({ id: c.id, name: c.name, code: c.code })),
                   products: products.map((p) => ({ id: p.id, name: p.name, stockQuantity: p.stockQuantity })),
                   today: toYmd(new Date(), salon.timezone),
+                  reserveAllowed: can(user.role, "expenses.view"),
+                  drawerCash: cash.expected,
                 }
               : undefined
           }

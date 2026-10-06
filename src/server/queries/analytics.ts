@@ -445,3 +445,50 @@ export async function getTipsAndGifts(
   ]);
   return { tips: tips.amount, tipsCount: tips.count, giftsValue: gifts.value, giftsCount: gifts.count };
 }
+
+/**
+ * Encaissements d'une journée de caisse par moyen de paiement (Espèces, Wave, Orange Money, Carte),
+ * avec le détail des paiements hors espèces, qui n'entrent pas dans le tiroir.
+ */
+export async function getRegisterPayments(
+  { salonId, db: x = db }: Omit<Scope, "tz"> & { tz?: string },
+  cashRegisterId: string,
+) {
+  const window = and(
+    eq(sales.salonId, salonId),
+    ne(sales.status, "CANCELLED"),
+    eq(sales.cashRegisterId, cashRegisterId),
+  );
+  const [byMethod, digital] = await Promise.all([
+    x
+      .select({
+        method: payments.method,
+        amount: sql`sum(${payments.amount})`.mapWith(n),
+        count: sql`count(*) filter (where ${payments.kind} = 'PAYMENT')`.mapWith(n),
+      })
+      .from(payments)
+      .innerJoin(sales, eq(sales.id, payments.saleId))
+      .where(window)
+      .groupBy(payments.method),
+    x
+      .select({
+        id: payments.id,
+        method: payments.method,
+        kind: payments.kind,
+        amount: payments.amount,
+        reference: payments.reference,
+        createdAt: payments.createdAt,
+        saleId: sales.id,
+        saleNumber: sales.number,
+        customerName: sql<
+          string | null
+        >`coalesce(nullif(trim(concat_ws(' ', ${customers.firstName}, ${customers.lastName})), ''), ${sales.customerName})`,
+      })
+      .from(payments)
+      .innerJoin(sales, eq(sales.id, payments.saleId))
+      .leftJoin(customers, eq(customers.id, sales.customerId))
+      .where(and(window, ne(payments.method, "CASH")))
+      .orderBy(desc(payments.createdAt)),
+  ]);
+  return { byMethod, digital };
+}

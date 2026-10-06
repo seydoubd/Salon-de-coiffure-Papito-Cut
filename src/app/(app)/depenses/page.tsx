@@ -66,6 +66,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
             today={toYmd(new Date(), tz)}
             cashierMode={!seeAll}
             registerOpen={!!cash}
+            drawerCash={cash?.expected}
           />
         }
       />
@@ -171,10 +172,16 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/depense
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       {EXPENSE_PAYMENT_METHOD_LABELS[x.paymentMethod]}
-                      {x.paidFromRegister && (
+                      {x.paidFromRegister ? (
                         <Badge variant="outline" className="ml-2">
                           Caisse
                         </Badge>
+                      ) : (
+                        x.paymentMethod === "CASH" && (
+                          <Badge variant="outline" className="ml-2" data-testid="expense-reserve">
+                            Réserve
+                          </Badge>
+                        )
                       )}
                     </TableCell>
                     <TableCell className="text-muted-foreground hidden text-sm lg:table-cell">

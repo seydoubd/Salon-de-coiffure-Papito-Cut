@@ -284,7 +284,7 @@ async function depenses(c: Ctx): Promise<ReportTable> {
     category: r.category,
     description: r.description,
     method: EXPENSE_PAYMENT_METHOD_LABELS[r.method as ExpensePaymentMethod],
-    fromRegister: r.fromRegister ? "Oui" : "Non",
+    fromRegister: r.fromRegister ? "Tiroir" : r.method === "CASH" ? "Réserve" : "—",
     amount: r.amount,
     user: r.user,
   }));
@@ -296,7 +296,7 @@ async function depenses(c: Ctx): Promise<ReportTable> {
       { key: "category", label: "Catégorie", type: "text", width: 16 },
       { key: "description", label: "Description", type: "text", width: 34 },
       { key: "method", label: "Paiement", type: "text", width: 14 },
-      { key: "fromRegister", label: "Caisse", type: "text", width: 8 },
+      { key: "fromRegister", label: "Espèces de", type: "text", width: 12 },
       { key: "amount", label: "Montant", type: "money", width: 12 },
       { key: "user", label: "Saisie par", type: "text", width: 18 },
     ],

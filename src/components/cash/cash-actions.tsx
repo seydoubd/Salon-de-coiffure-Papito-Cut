@@ -1,14 +1,12 @@
 "use client";
 import { ArrowDownToLine, ArrowUpFromLine, Landmark, LockKeyhole, Pencil, Receipt } from "lucide-react";
 import { useState } from "react";
-import {
-  ExpenseForm,
-  type ExpenseCategoryOption,
-  type ExpenseProductOption,
-} from "@/components/expenses/expense-dialogs";
+import { ExpenseForm, type TillExpenseOptions } from "@/components/expenses/expense-dialogs";
+import { DigitalPaymentsList, PaymentTotals, type RegisterPaymentsData } from "@/components/cash/register-payments";
 import { Numpad } from "@/components/pos/numpad";
 import { AmountEntry } from "@/components/shared/amount-entry";
 import { Field } from "@/components/shared/field";
+import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { useServerAction } from "@/hooks/use-server-action";
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/domain/constants";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cashMovementAction, closeRegisterAction, correctOpeningFloatAction } from "@/server/actions/cash";
@@ -44,7 +43,7 @@ export function CashMovementButton({
   /** Version courte pour la barre du tiroir en caisse. */
   compact?: boolean;
   /** Sortie : permet d'enregistrer une dépense payée avec la caisse. */
-  expense?: { categories: ExpenseCategoryOption[]; products: ExpenseProductOption[]; today: string };
+  expense?: TillExpenseOptions;
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("movement");
@@ -106,15 +105,21 @@ export function CashMovementButton({
           {step === "expense" && expense && (
             <>
               <DialogHeader>
-                <DialogTitle>Dépense payée avec la caisse</DialogTitle>
-                <DialogDescription>Elle apparaît dans Dépenses et le montant est retiré du tiroir.</DialogDescription>
+                <DialogTitle>Dépense en espèces</DialogTitle>
+                <DialogDescription>
+                  {expense.reserveAllowed
+                    ? "Elle apparaît dans Dépenses. Payée avec le tiroir, le montant en est retiré ; payée avec la réserve, le tiroir ne change pas."
+                    : "Elle apparaît dans Dépenses et le montant est retiré du tiroir."}
+                </DialogDescription>
               </DialogHeader>
               <ExpenseForm
                 categories={expense.categories}
                 products={expense.products}
                 today={expense.today}
                 cashierMode
+                reserveAllowed={expense.reserveAllowed}
                 registerOpen
+                drawerCash={expense.drawerCash}
                 onDone={() => setOpen(false)}
               />
             </>
@@ -211,11 +216,14 @@ export function CloseRegisterButton({
   currency,
   noteRequired,
   compact = false,
+  payments,
 }: {
   expected: number;
   currency: string;
   noteRequired: boolean;
   compact?: boolean;
+  /** Encaissements de la journée : Wave, OM et carte sont rappelés à la fermeture (hors tiroir). */
+  payments?: RegisterPaymentsData;
 }) {
   const [open, setOpen] = useState(false);
   const [counted, setCounted] = useState(0);
@@ -290,6 +298,7 @@ export function CloseRegisterButton({
                 }}
               />
             </div>
+            {payments && <OtherMethodsRecap payments={payments} currency={currency} />}
             {touched && variance !== 0 && (
               <Field
                 label={noteRequired ? "Justification (obligatoire)" : "Justification (facultative)"}
@@ -379,6 +388,83 @@ export function CorrectFloatButton({ openingFloat, currency }: { openingFloat: n
               Enregistrer
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Rappel, à la fermeture, de ce qui a été encaissé hors espèces : à vérifier sur les téléphones Wave / OM. */
+function OtherMethodsRecap({ payments, currency }: { payments: RegisterPaymentsData; currency: string }) {
+  const others = payments.byMethod.filter((r) => r.method !== "CASH" && r.amount !== 0);
+  if (!others.length) return null;
+  return (
+    <div className="bg-muted/60 rounded-asym-sm mt-4 p-4" data-testid="close-other-methods">
+      <div className="kicker-muted">Encaissé aussi aujourd&apos;hui (pas dans le tiroir)</div>
+      <ul className="mt-2 flex flex-col gap-1 text-sm">
+        {PAYMENT_METHODS.filter((m) => m !== "CASH").map((m) => {
+          const row = others.find((r) => r.method === m);
+          if (!row) return null;
+          return (
+            <li key={m} className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 font-semibold">
+                <PaymentMethodIcon method={m} className="size-4" />
+                {PAYMENT_METHOD_LABELS[m]} ({row.count})
+              </span>
+              <span className="tabular font-bold">
+                {formatNumber(row.amount)} <span className="text-xs opacity-55">{currency}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-muted-foreground mt-2 text-xs">
+        Vérifiez ces montants sur les téléphones Wave et Orange Money.
+      </p>
+    </div>
+  );
+}
+
+/** Bouton de la barre de caisse : ce qui a été encaissé aujourd'hui par Wave, Orange Money et carte. */
+export function PaymentsTodayButton({
+  payments,
+  currency,
+  tz,
+}: {
+  payments: RegisterPaymentsData;
+  currency: string;
+  tz: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const amount = (m: PaymentMethod) => payments.byMethod.find((r) => r.method === m)?.amount ?? 0;
+  const card = amount("CARD");
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-muted-foreground hover:text-foreground block max-w-full truncate text-left text-[11px] font-semibold underline-offset-2 hover:underline"
+        data-testid="payments-today"
+      >
+        Wave {formatNumber(amount("WAVE"))} · OM {formatNumber(amount("ORANGE_MONEY"))}
+        {card !== 0 ? ` · Carte ${formatNumber(card)}` : ""}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Encaissements de la journée</DialogTitle>
+            <DialogDescription>
+              Tous les moyens de paiement depuis l&apos;ouverture. Wave, Orange Money et carte ne passent pas par le
+              tiroir.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-4">
+            <PaymentTotals data={payments} currency={currency} compact />
+            <div>
+              <div className="kicker-muted mb-1">Paiements Wave, Orange Money et carte</div>
+              <DigitalPaymentsList data={payments} tz={tz} />
+            </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </>
