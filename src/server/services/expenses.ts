@@ -1,6 +1,8 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { cashMovements, expenseCategories, expenses, files } from "@/server/db/schema";
+import { can } from "@/lib/domain/permissions";
+import { formatNumber } from "@/lib/format";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, expenseSchema } from "@/lib/validators/expenses";
 import { audit } from "./audit";
 import { getOpenRegisterRow, getRegisterDetail } from "./cash";
@@ -47,7 +49,12 @@ export async function createExpense(
     if (!register) throw new DomainError("La caisse est fermée : impossible de payer depuis la caisse.");
     const detail = await getRegisterDetail(ctx, register.id);
     if (detail && detail.expected < input.amount) {
-      throw new DomainError("La caisse ne contient pas assez d'espèces pour cette dépense.");
+      throw new DomainError(
+        `Le tiroir ne contient que ${formatNumber(detail.expected)} FCFA.` +
+          (can(ctx.role, "expenses.view")
+            ? " Pour payer avec l'argent gardé des jours précédents, choisissez « Réserve (jours précédents) »."
+            : " Demandez au gérant d'enregistrer cette dépense."),
+      );
     }
     registerId = register.id;
   }

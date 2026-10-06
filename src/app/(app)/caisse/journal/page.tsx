@@ -1,6 +1,7 @@
 import { ArrowLeft, History, ShoppingBag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DigitalPaymentsList, PaymentTotals } from "@/components/cash/register-payments";
 import { MovementsTable, RegisterSummary } from "@/components/cash/register-summary";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
@@ -13,7 +14,7 @@ import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { db } from "@/server/db";
-import { getTipsAndGifts } from "@/server/queries/analytics";
+import { getRegisterPayments, getTipsAndGifts } from "@/server/queries/analytics";
 import { getOpenRegisterRow, getRegisterDetail, listRegisters } from "@/server/services/cash";
 
 export const metadata: Metadata = { title: "Journal de caisse" };
@@ -22,9 +23,10 @@ export default async function CashJournalPage() {
   const { user, salon } = await requirePageAuth(["cash.operate"]);
   const scope = { db, salonId: salon.id };
   const open = await getOpenRegisterRow(scope);
-  const [detail, extras, history] = await Promise.all([
+  const [detail, extras, payments, history] = await Promise.all([
     open ? getRegisterDetail(scope, open.id) : null,
     open ? getTipsAndGifts(scope, { cashRegisterId: open.id }) : null,
+    open ? getRegisterPayments(scope, open.id) : null,
     can(user.role, "cash.history") ? listRegisters(scope, 30) : Promise.resolve([]),
   ]);
   const tz = salon.timezone;
@@ -60,6 +62,17 @@ export default async function CashJournalPage() {
             </div>
           </section>
           <RegisterSummary detail={detail} extras={extras} currency={currency} />
+          {payments && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Encaissements par moyen de paiement</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <PaymentTotals data={payments} currency={currency} />
+                <DigitalPaymentsList data={payments} tz={tz} />
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Mouvements de la session</CardTitle>
