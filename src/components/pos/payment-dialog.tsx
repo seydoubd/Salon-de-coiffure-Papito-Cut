@@ -136,6 +136,7 @@ export function PaymentDialog({
       customerId: state.customer?.id ?? null,
       appointmentId: state.appointmentId,
       queueTicketId: state.queueTicketId,
+      saleDate: state.saleDate,
       home: state.home ? { travelFee: state.home.travelFee, address: state.home.address.trim() || null } : null,
       items: state.lines.map((l) =>
         l.kind === "CARD"

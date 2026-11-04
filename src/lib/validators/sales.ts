@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PAYMENT_METHODS } from "@/lib/domain/constants";
-import { money, optionalText, positiveMoney, uuid } from "./common";
+import { money, optionalText, positiveMoney, uuid, ymd } from "./common";
 
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 
@@ -60,6 +60,8 @@ export const createSaleSchema = z.object({
     .min(1, { error: "Le panier est vide" })
     .max(50),
   discount: discountSchema,
+  /** Vente oubliée saisie plus tard : jour de la prestation (vide = aujourd'hui). */
+  saleDate: ymd.nullable().optional(),
   /** Prestation à domicile : frais de déplacement ajoutés au total (sans commission). */
   home: z
     .object({ travelFee: money, address: optionalText(200) })

@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { backdatedAt } from "@/lib/domain/dates";
 import { z } from "zod";
 import { computeCart } from "@/lib/domain/cart";
 import {
@@ -62,7 +63,14 @@ async function nextCounter(ctx: ServiceContext, key: string): Promise<number> {
  */
 export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts: EffectiveAt = {}) {
   const input = createSaleSchema.parse(raw);
-  const at = opts.at ?? new Date();
+  // Vente oubliée : enregistrée au jour choisi en caisse (au plus quelques jours en arrière).
+  let at: Date;
+  try {
+    at = backdatedAt(input.saleDate, ctx.timezone, opts.at ?? new Date());
+  } catch (err) {
+    if (err instanceof RangeError) throw new DomainError(err.message);
+    throw err;
+  }
   const stamp = { createdAt: at };
 
   const register = await getOpenRegisterRow(ctx);

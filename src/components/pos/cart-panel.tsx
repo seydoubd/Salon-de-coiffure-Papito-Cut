@@ -1,5 +1,5 @@
 "use client";
-import { AlertCircle, House, Minus, Package, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
+import { AlertCircle, CalendarDays, House, Minus, Package, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +7,8 @@ import { Switch } from "@/components/ui/switch";
 import { planCovers } from "./cart-model";
 import { useCustomerCards, type UsableCardDto } from "@/hooks/use-customer-cards";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CheckoutMethod } from "@/lib/domain/constants";
-import { formatNumber } from "@/lib/format";
+import { BACKDATE_MAX_DAYS, dayStart, shiftYmd, toYmd } from "@/lib/domain/dates";
+import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CustomerPicker } from "./customer-picker";
 import { useApproval } from "./approval";
@@ -370,6 +371,7 @@ export function CartPanel({
           currency={currency}
           onChange={(home) => dispatch({ type: "home", home })}
         />
+        <SaleDateControl value={state.saleDate} tz={tz} onChange={(date) => dispatch({ type: "saleDate", date })} />
         <div className="border-border mt-2 flex items-baseline justify-between border-t border-dashed pt-3">
           <span className="kicker-muted">Total</span>
           <span className="tabular text-[30px] font-extrabold tracking-[-0.03em]" data-testid="cart-total">
@@ -430,6 +432,43 @@ export function CartPanel({
 }
 
 /** Prestation à domicile : frais de déplacement (modifiables) et adresse du client. */
+/** Date de la vente : aujourd'hui par défaut, modifiable pour une prestation oubliée. */
+function SaleDateControl({
+  value,
+  tz,
+  onChange,
+}: {
+  value: string | null;
+  tz: string;
+  onChange: (v: string | null) => void;
+}) {
+  const today = toYmd(new Date(), tz);
+  const backdated = !!value && value !== today;
+  return (
+    <label
+      className={cn(
+        "-mx-2 mt-1 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[15px] font-semibold",
+        backdated && "bg-warning-soft text-warning",
+      )}
+    >
+      <span className="inline-flex items-center gap-2">
+        <CalendarDays className="size-4" />
+        {backdated ? `Vente du ${formatDate(dayStart(value!, tz), "EEEE d MMMM", tz)}` : "Date : aujourd'hui"}
+      </span>
+      <input
+        type="date"
+        value={value ?? today}
+        min={shiftYmd(today, -BACKDATE_MAX_DAYS)}
+        max={today}
+        onChange={(e) => onChange(!e.target.value || e.target.value === today ? null : e.target.value)}
+        aria-label="Date de la vente"
+        data-testid="sale-date"
+        className="border-border bg-card text-foreground h-9 rounded-lg border px-2 text-sm font-semibold"
+      />
+    </label>
+  );
+}
+
 function HomeControl({
   value,
   defaultFee,

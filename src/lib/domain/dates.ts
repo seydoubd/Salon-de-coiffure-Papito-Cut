@@ -128,6 +128,26 @@ export function weekRange(ymd: string, tz: string): DateRange {
   return plain({ start: s, end: addDays(s, 7) });
 }
 
+/** Nombre de jours en arrière autorisés pour enregistrer une vente oubliée. */
+export const BACKDATE_MAX_DAYS = 7;
+
+/**
+ * Date d'effet d'une vente saisie en retard : le jour choisi, à la même heure qu'à la saisie.
+ * Sans date (ou avec la date du jour) : l'instant de la saisie. Lève une erreur (message affichable)
+ * pour une date future ou trop ancienne.
+ */
+export function backdatedAt(saleDate: string | null | undefined, tz: string, base: Date = new Date()): Date {
+  if (!saleDate) return base;
+  const today = toYmd(base, tz);
+  if (saleDate === today) return base;
+  if (saleDate > today) throw new RangeError("La date de la vente ne peut pas être dans le futur.");
+  if (saleDate < shiftYmd(today, -BACKDATE_MAX_DAYS)) {
+    throw new RangeError(`Une vente oubliée s'enregistre au plus ${BACKDATE_MAX_DAYS} jours en arrière.`);
+  }
+  const timeOfDay = base.getTime() - dayStart(today, tz).getTime();
+  return new Date(dayStart(saleDate, tz).getTime() + timeOfDay);
+}
+
 /** Décale une date calendaire de n jours. */
 export function shiftYmd(ymd: string, days: number): string {
   const [y, m, d] = ymd.split("-").map(Number);

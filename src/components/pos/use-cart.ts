@@ -41,6 +41,8 @@ type State = {
   lastAddedKey: string | null;
   /** Code PIN du responsable qui a validé la réduction ou les prix modifiés de ce panier. */
   approvalPin: string | null;
+  /** Vente oubliée : jour de la prestation ("yyyy-MM-dd"). Null = aujourd'hui. */
+  saleDate: string | null;
 };
 
 type Action =
@@ -60,6 +62,7 @@ type Action =
   | { type: "offer"; key: string; offered: boolean }
   | { type: "approval"; pin: string }
   | { type: "home"; home: HomeDraft }
+  | { type: "saleDate"; date: string | null }
   | { type: "reset"; initial?: Partial<State> };
 
 const empty: State = {
@@ -71,6 +74,7 @@ const empty: State = {
   home: null,
   lastAddedKey: null,
   approvalPin: null,
+  saleDate: null,
 };
 
 function reducer(state: State, action: Action): State {
@@ -257,6 +261,8 @@ function baseReducer(state: State, action: Action): State {
       return { ...state, approvalPin: action.pin };
     case "home":
       return { ...state, home: action.home };
+    case "saleDate":
+      return { ...state, saleDate: action.date };
     case "reset":
       return { ...empty, ...action.initial };
   }
