@@ -1,7 +1,9 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { nextCategoryColor } from "@/lib/domain/category-colors";
+import { supplierSharePer } from "@/lib/domain/consignment";
 import { STOCK_ADJUST_LABELS } from "@/lib/domain/constants";
+import { dayStart, toYmd } from "@/lib/domain/dates";
 import { percentToBps } from "@/lib/domain/money";
 import {
   expenseCategories,
@@ -101,6 +103,12 @@ export async function saveProduct(ctx: ServiceContext, raw: z.input<typeof produ
       .set({ ...values, updatedAt: new Date() })
       .where(eq(products.id, id))
       .returning();
+    // Produit passé en dépôt-vente : ses ventes du mois en cours sont dues au déposant
+    // (le versement se fait en fin de mois).
+    if (!before.consignment && row.consignment) {
+      const moved = await moveMonthSalesToConsignment(ctx, row);
+      if (moved) await audit(ctx, "product.consignment_backfill", "product", id, { name: row.name, lines: moved });
+    }
     if (before.salePrice !== values.salePrice) {
       await audit(ctx, "product.price_change", "product", id, {
         name: row.name,
@@ -129,6 +137,36 @@ export async function saveProduct(ctx: ServiceContext, raw: z.input<typeof produ
   }
   await audit(ctx, "product.create", "product", row.id, { name: row.name, stock: input.initialStock });
   return row;
+}
+
+/**
+ * Rattache au déposant les ventes du mois en cours d'un produit qui vient de passer en dépôt-vente :
+ * sa part (prix du déposant) remplace le prix d'achat comme coût. Renvoie le nombre de lignes.
+ */
+async function moveMonthSalesToConsignment(ctx: ServiceContext, product: typeof products.$inferSelect) {
+  if (!product.supplierId) return 0;
+  const monthStart = dayStart(`${toYmd(new Date(), ctx.timezone).slice(0, 8)}01`, ctx.timezone);
+  const lines = await ctx.db
+    .select({ id: saleItems.id, unitPrice: saleItems.unitPrice, quantity: saleItems.quantity })
+    .from(saleItems)
+    .innerJoin(sales, eq(sales.id, saleItems.saleId))
+    .where(
+      and(
+        eq(saleItems.salonId, ctx.salonId),
+        eq(saleItems.productId, product.id),
+        isNull(saleItems.supplierId),
+        ne(sales.status, "CANCELLED"),
+        gte(sales.createdAt, monthStart),
+      ),
+    );
+  for (const l of lines) {
+    const share = supplierSharePer(product, l.unitPrice);
+    await ctx.db
+      .update(saleItems)
+      .set({ supplierId: product.supplierId, supplierShare: share * l.quantity, unitCost: share })
+      .where(eq(saleItems.id, l.id));
+  }
+  return lines.length;
 }
 
 /** Retrait du catalogue : l'historique des ventes et des mouvements est conservé. */

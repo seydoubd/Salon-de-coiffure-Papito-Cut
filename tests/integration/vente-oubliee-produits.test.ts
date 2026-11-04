@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { sales } from "@/server/db/schema";
 import { dayRange, shiftYmd, toYmd } from "@/lib/domain/dates";
-import { getProductSales } from "@/server/queries/stock";
+import { getProductSales, listSupplierBalances } from "@/server/queries/stock";
 import { openRegister } from "@/server/services/cash";
 import { createSale } from "@/server/services/sales";
 import { saveProduct } from "@/server/services/stock";
@@ -89,5 +89,39 @@ describe("comptabilité des produits : part du vendeur et marge", () => {
     expect(byName.Huile).toMatchObject({ quantity: 2, revenue: 20000, cost: 12000, margin: 8000, consignment: false });
     expect(byName.Brume).toMatchObject({ quantity: 1, revenue: 10000, cost: 7000, margin: 3000, consignment: true });
     expect(totals).toMatchObject({ revenue: 30000, cost: 19000, margin: 11000 });
+  });
+});
+
+describe("produit passé en dépôt-vente après coup", () => {
+  it("ses ventes du mois deviennent dues au déposant, au prix d'achat saisi", async () => {
+    const parfum = await inTx(f.ownerCtx, (ctx) =>
+      saveProduct(ctx, product("Parfum", { salePrice: 15000, purchasePrice: 9000 })),
+    );
+    await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        items: [{ productId: parfum.id, quantity: 2 }],
+        payments: [{ method: "CASH", amount: 30000 }],
+      }),
+    );
+    await inTx(f.ownerCtx, (ctx) =>
+      saveProduct(
+        ctx,
+        product("Parfum", {
+          salePrice: 15000,
+          purchasePrice: 9000,
+          consignment: true,
+          supplierName: "Fatou Senteurs",
+          supplierShareValue: 9000,
+        }),
+        parfum.id,
+      ),
+    );
+    const balances = await listSupplierBalances(f.salon.id);
+    expect(balances.find((b) => b.name === "Fatou Senteurs")).toMatchObject({ units: 2, owed: 18000, balance: 18000 });
+    const { lines } = await getProductSales(
+      { salonId: f.salon.id, tz: f.salon.timezone },
+      dayRange(toYmd(new Date(), f.salon.timezone), f.salon.timezone),
+    );
+    expect(lines.find((l) => l.name === "Parfum")).toMatchObject({ cost: 18000, margin: 12000, consignment: true });
   });
 });

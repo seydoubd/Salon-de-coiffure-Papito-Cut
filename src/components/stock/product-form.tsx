@@ -153,6 +153,9 @@ export function ProductForm({
             <span className="block text-sm font-semibold">Dépôt-vente</span>
             <span className="text-muted-foreground block text-sm">
               Le fournisseur est payé quand le produit est vendu, pas à la réception.
+              {productId && !defaultValues?.consignment && consignment
+                ? " Les ventes de ce produit depuis le 1er du mois lui seront aussi dues."
+                : ""}
             </span>
           </span>
           <Switch checked={consignment} onCheckedChange={toggleConsignment} aria-label="Dépôt-vente" />

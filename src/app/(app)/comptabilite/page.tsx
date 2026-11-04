@@ -6,7 +6,6 @@ import { Money } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { PeriodFilter } from "@/components/shared/period-filter";
 import { StatCard, Trend } from "@/components/shared/stat-card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -62,6 +61,8 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     listSupplierBalances(salon.id),
   ]);
   const consignmentDue = supplierBalances.reduce((a, s) => a + Math.max(0, s.balance), 0);
+  const consigned = groupProductSales(productSales.lines.filter((r) => r.consignment));
+  const owned = groupProductSales(productSales.lines.filter((r) => !r.consignment));
 
   const sumExpenses = (rows: { amount: number }[]) => rows.reduce((a, r) => a + r.amount, 0);
   const statement = buildIncomeStatement({ ...income, expenses: sumExpenses(byCategory) });
@@ -288,29 +289,21 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
       <Card data-testid="product-sales">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Package className="text-faint size-[18px]" /> Produits vendus : part du vendeur et marge du salon
+            <Package className="text-faint size-[18px]" /> Produits vendus
           </CardTitle>
           <CardDescription>
-            Pour chaque produit vendu sur la période : ce qu&apos;il faut donner au vendeur (prix d&apos;achat, ou prix
-            du déposant en dépôt-vente) et ce que le salon garde.
+            Dépôt-vente : ce qu&apos;il faut donner au vendeur et ce que garde le salon. Produits du salon : marge sur
+            le prix d&apos;achat (déjà payé).
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-5">
           <div className="grid grid-cols-3 gap-4">
-            <div>
-              <div className="kicker-muted">Vendu</div>
-              <div className="mt-1.5">
-                <Money amount={productSales.totals.revenue} currency={currency} />
-              </div>
-              <div className="text-muted-foreground text-sm">
-                {formatNumber(productSales.totals.quantity)} article(s)
-              </div>
-            </div>
             <div>
               <div className="kicker-muted">À donner au vendeur</div>
               <div className="mt-1.5" data-testid="product-sales-vendor">
-                <Money amount={productSales.totals.cost} currency={currency} />
+                <Money amount={consigned.totals.cost} currency={currency} />
               </div>
+              <div className="text-muted-foreground text-sm">Ventes en dépôt-vente</div>
             </div>
             <div>
               <div className="kicker-muted">Notre marge</div>
@@ -321,66 +314,44 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                   className={cn(productSales.totals.margin < 0 && "text-destructive")}
                 />
               </div>
+              <div className="text-muted-foreground text-sm">Tous les produits</div>
+            </div>
+            <div>
+              <div className="kicker-muted">Vendu</div>
+              <div className="mt-1.5">
+                <Money amount={productSales.totals.revenue} currency={currency} />
+              </div>
+              <div className="text-muted-foreground text-sm">
+                {formatNumber(productSales.totals.quantity)} article(s)
+              </div>
             </div>
           </div>
-          {productSales.lines.length ? (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Produit</TableHead>
-                    <TableHead className="text-right">Qté</TableHead>
-                    <TableHead className="text-right">Vendu</TableHead>
-                    <TableHead className="text-right">À donner au vendeur</TableHead>
-                    <TableHead className="text-right">Notre marge</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {productSales.lines.map((r) => (
-                    <TableRow key={`${r.category}-${r.name}`}>
-                      <TableCell>
-                        <span className="font-semibold">{r.name}</span>
-                        {r.consignment && (
-                          <Badge variant="brand" className="ml-2">
-                            Dépôt-vente
-                          </Badge>
-                        )}
-                        <div className="text-muted-foreground text-xs">{r.category}</div>
-                      </TableCell>
-                      <TableCell className="tabular text-right">{formatNumber(r.quantity)}</TableCell>
-                      <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.revenue)}</TableCell>
-                      <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.cost)}</TableCell>
-                      <TableCell className={cn("tabular text-right font-bold", r.margin < 0 && "text-destructive")}>
-                        {formatNumber(r.margin)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell>Total ({currency})</TableCell>
-                    <TableCell className="tabular text-right">{formatNumber(productSales.totals.quantity)}</TableCell>
-                    <TableCell className="tabular text-right whitespace-nowrap">
-                      {formatNumber(productSales.totals.revenue)}
-                    </TableCell>
-                    <TableCell className="tabular text-right whitespace-nowrap">
-                      {formatNumber(productSales.totals.cost)}
-                    </TableCell>
-                    <TableCell className="tabular text-right whitespace-nowrap">
-                      {formatNumber(productSales.totals.margin)}
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            </div>
-          ) : (
+          {productSales.lines.length === 0 ? (
             <p className="text-muted-foreground py-6 text-center text-sm">Aucun produit vendu sur la période.</p>
+          ) : (
+            <>
+              <ProductSalesTable
+                title="Dépôt-vente"
+                costLabel="À donner au vendeur"
+                group={consigned}
+                currency={currency}
+                empty="Aucun produit en dépôt-vente vendu. Dans Stock, ouvrez chaque produit du vendeur et activez « Dépôt-vente »."
+                testId="consigned-sales"
+              />
+              <ProductSalesTable
+                title="Produits du salon"
+                costLabel="Prix d'achat"
+                group={owned}
+                currency={currency}
+                empty="Aucun produit du salon vendu."
+                testId="owned-sales"
+              />
+            </>
           )}
           {supplierBalances.length > 0 && (
             <p className="text-muted-foreground text-sm">
-              Dépôt-vente : il reste{" "}
-              <Money amount={consignmentDue} currency={currency} className="text-foreground font-bold" /> à reverser aux
-              déposants (toutes périodes, versements déduits).{" "}
+              Il reste <Money amount={consignmentDue} currency={currency} className="text-foreground font-bold" /> à
+              reverser aux déposants (toutes périodes, versements déduits).{" "}
               <Link
                 href="/stock?onglet=depot-vente"
                 className="text-foreground font-semibold underline underline-offset-2"
@@ -487,6 +458,95 @@ function Line({
         currency={currency}
         className={cn(muted ? "font-semibold" : "font-extrabold", total && amount < 0 && "text-destructive")}
       />
+    </div>
+  );
+}
+
+type ProductSaleRow = Awaited<ReturnType<typeof getProductSales>>["lines"][number];
+type ProductSaleGroup = {
+  lines: ProductSaleRow[];
+  totals: { quantity: number; revenue: number; cost: number; margin: number };
+};
+
+function groupProductSales(lines: ProductSaleRow[]): ProductSaleGroup {
+  const totals = lines.reduce(
+    (a, r) => ({
+      quantity: a.quantity + r.quantity,
+      revenue: a.revenue + r.revenue,
+      cost: a.cost + r.cost,
+      margin: a.margin + r.margin,
+    }),
+    { quantity: 0, revenue: 0, cost: 0, margin: 0 },
+  );
+  return { lines, totals };
+}
+
+function ProductSalesTable({
+  title,
+  costLabel,
+  group,
+  currency,
+  empty,
+  testId,
+}: {
+  title: string;
+  costLabel: string;
+  group: ProductSaleGroup;
+  currency: string;
+  empty: string;
+  testId: string;
+}) {
+  return (
+    <div data-testid={testId}>
+      <div className="kicker-muted mb-1">{title}</div>
+      {group.lines.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{empty}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Produit</TableHead>
+                <TableHead className="text-right">Qté</TableHead>
+                <TableHead className="text-right">Vendu</TableHead>
+                <TableHead className="text-right">{costLabel}</TableHead>
+                <TableHead className="text-right">Notre marge</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {group.lines.map((r) => (
+                <TableRow key={`${r.category}-${r.name}`}>
+                  <TableCell>
+                    <span className="font-semibold">{r.name}</span>
+                    <div className="text-muted-foreground text-xs">{r.category}</div>
+                  </TableCell>
+                  <TableCell className="tabular text-right">{formatNumber(r.quantity)}</TableCell>
+                  <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.revenue)}</TableCell>
+                  <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.cost)}</TableCell>
+                  <TableCell className={cn("tabular text-right font-bold", r.margin < 0 && "text-destructive")}>
+                    {formatNumber(r.margin)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell>Total ({currency})</TableCell>
+                <TableCell className="tabular text-right">{formatNumber(group.totals.quantity)}</TableCell>
+                <TableCell className="tabular text-right whitespace-nowrap">
+                  {formatNumber(group.totals.revenue)}
+                </TableCell>
+                <TableCell className="tabular text-right whitespace-nowrap">
+                  {formatNumber(group.totals.cost)}
+                </TableCell>
+                <TableCell className="tabular text-right whitespace-nowrap">
+                  {formatNumber(group.totals.margin)}
+                </TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
