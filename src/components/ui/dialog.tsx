@@ -30,6 +30,9 @@ function DialogContent({
       <DialogPrimitive.Content
         className={cn(
           "bg-card animate-fade-in fixed z-50 flex max-h-[92dvh] w-full flex-col overflow-hidden shadow-2xl outline-none",
+          // Formulaire qui contient corps + pied : il doit pouvoir rétrécir pour que le corps défile
+          // et que le bouton de validation reste visible en bas, même sur petit écran.
+          "[&>form]:flex [&>form]:min-h-0 [&>form]:flex-1 [&>form]:flex-col",
           "inset-x-0 bottom-0 rounded-t-3xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl",
           className,
         )}
@@ -52,13 +55,13 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return <div className={cn("flex flex-col gap-1 px-6 pt-5 pr-14 pb-2 sm:pt-6", className)} {...props} />;
 }
 function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex-1 overflow-y-auto px-6 py-3", className)} {...props} />;
+  return <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-3", className)} {...props} />;
 }
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "border-border/70 bg-card flex flex-col-reverse gap-2 border-t px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end",
+        "border-border/70 bg-card flex shrink-0 flex-col-reverse gap-2 border-t px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end",
         className,
       )}
       {...props}

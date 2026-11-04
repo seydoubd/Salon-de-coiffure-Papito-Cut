@@ -1,5 +1,6 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,15 @@ export function ProductForm({
   onSaved?: () => void;
 }) {
   const { pending, run } = useServerAction();
+  // Dépôt-vente : on saisit ce qui revient au déposant et la marge du salon ; le prix de vente en découle.
+  const initialSale = Number(defaultValues?.salePrice ?? 0);
+  const initialShare =
+    defaultValues?.consignment && defaultValues.supplierShareType === "PERCENT"
+      ? Math.round((initialSale * Number(defaultValues.supplierShareValue ?? 0)) / 100)
+      : Number(defaultValues?.supplierShareValue ?? 0);
+  const [marginInput, setMarginInput] = useState<string>(
+    defaultValues?.consignment ? String(Math.max(0, initialSale - initialShare)) : "",
+  );
   const form = useForm<ProductInput>({
     resolver: zodResolver(productSchema),
     defaultValues: {
@@ -45,20 +55,31 @@ export function ProductForm({
       supplierShareType: "AMOUNT",
       supplierShareValue: 0,
       ...defaultValues,
+      ...(defaultValues?.consignment ? { supplierShareType: "AMOUNT" as const, supplierShareValue: initialShare } : {}),
     },
   });
   const e = form.formState.errors;
-  const [isActive, salePrice, purchasePrice, consignment, shareType, shareValue] = useWatch({
+  const [isActive, salePrice, purchasePrice, consignment, shareValue] = useWatch({
     control: form.control,
-    name: ["isActive", "salePrice", "purchasePrice", "consignment", "supplierShareType", "supplierShareValue"],
+    name: ["isActive", "salePrice", "purchasePrice", "consignment", "supplierShareValue"],
   });
-  // Dépôt-vente : le « coût » d'une unité est la part reversée au fournisseur.
-  const unitCost = consignment
-    ? shareType === "PERCENT"
-      ? Math.round((Number(salePrice) * Number(shareValue)) / 100)
-      : Number(shareValue)
-    : Number(purchasePrice);
+  // Dépôt-vente : le « coût » d'une unité est ce qui est reversé au déposant.
+  const unitCost = consignment ? Number(shareValue) || 0 : Number(purchasePrice);
   const margin = Number(salePrice) - unitCost;
+
+  /** Dépôt-vente : prix de vente = prix du déposant + marge du salon. */
+  function syncConsignmentPrice(share: number, marginValue: number) {
+    form.setValue("salePrice", Math.max(0, Math.round(share) + Math.round(marginValue)), { shouldValidate: false });
+  }
+  function toggleConsignment(v: boolean) {
+    form.setValue("consignment", v);
+    if (v) {
+      form.setValue("supplierShareType", "AMOUNT");
+      const share = Number(form.getValues("supplierShareValue")) || 0;
+      const m = Number(marginInput) || 0;
+      if (share > 0 || m > 0) syncConsignmentPrice(share, m);
+    }
+  }
 
   const onSubmit = form.handleSubmit((values) =>
     run(() => saveProductAction(values, productId), {
@@ -100,11 +121,11 @@ export function ProductForm({
           )}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-4">
-        <Field label={`Prix de vente (${currency})`} htmlFor="p-price" error={e.salePrice?.message}>
-          <Input id="p-price" type="number" inputMode="numeric" min={0} step={100} {...form.register("salePrice")} />
-        </Field>
-        {!consignment && (
+      {!consignment && (
+        <div className="grid grid-cols-2 gap-4">
+          <Field label={`Prix de vente (${currency})`} htmlFor="p-price" error={e.salePrice?.message}>
+            <Input id="p-price" type="number" inputMode="numeric" min={0} step={100} {...form.register("salePrice")} />
+          </Field>
           <Field label={`Prix d'achat (${currency})`} htmlFor="p-cost" error={e.purchasePrice?.message}>
             <Input
               id="p-cost"
@@ -115,8 +136,8 @@ export function ProductForm({
               {...form.register("purchasePrice")}
             />
           </Field>
-        )}
-      </div>
+        </div>
+      )}
       <div className="border-border flex flex-col gap-4 rounded-[10px] border p-4">
         <label className="flex items-center justify-between gap-4">
           <span>
@@ -127,7 +148,7 @@ export function ProductForm({
           </span>
           <Switch
             checked={consignment}
-            onCheckedChange={(v) => form.setValue("consignment", v)}
+            onCheckedChange={toggleConsignment}
             aria-label="Dépôt-vente"
           />
         </label>
@@ -136,46 +157,54 @@ export function ProductForm({
             <Field label="Fournisseur" htmlFor="p-supplier" error={e.supplierName?.message}>
               <Input id="p-supplier" placeholder="Nom du fournisseur" {...form.register("supplierName")} />
             </Field>
-            <div className="grid grid-cols-[1fr_8rem] gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <Field
-                label={shareType === "PERCENT" ? "Part du fournisseur (%)" : `Part du fournisseur (${currency})`}
+                label={`Prix du déposant (${currency})`}
                 htmlFor="p-share"
                 error={e.supplierShareValue?.message}
-                hint={shareType === "PERCENT" ? "Du prix de vente." : "Par unité vendue."}
+                hint="À lui reverser par unité vendue."
               >
                 <Input
                   id="p-share"
                   type="number"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   min={0}
-                  step={shareType === "PERCENT" ? 1 : 50}
-                  {...form.register("supplierShareValue")}
+                  step={50}
+                  data-testid="consignment-supplier-price"
+                  {...form.register("supplierShareValue", {
+                    onChange: (ev) => syncConsignmentPrice(Number(ev.target.value) || 0, Number(marginInput) || 0),
+                  })}
                 />
               </Field>
-              <Field label="En">
-                <Controller
-                  control={form.control}
-                  name="supplierShareType"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger aria-label="Type de part">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="AMOUNT">{currency}</SelectItem>
-                        <SelectItem value="PERCENT">%</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
+              <Field label={`Ma marge (${currency})`} htmlFor="p-margin" hint="Ce que garde le salon par unité.">
+                <Input
+                  id="p-margin"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={50}
+                  value={marginInput}
+                  data-testid="consignment-margin"
+                  onChange={(ev) => {
+                    setMarginInput(ev.target.value);
+                    syncConsignmentPrice(Number(shareValue) || 0, Number(ev.target.value) || 0);
+                  }}
                 />
               </Field>
             </div>
+            <div className="bg-muted/60 flex items-center justify-between rounded-[10px] px-3 py-2.5 text-sm">
+              <span className="text-muted-foreground">Prix de vente en caisse</span>
+              <span className="tabular font-extrabold" data-testid="consignment-sale-price">
+                {formatNumber(Number(salePrice) || 0)} {currency}
+              </span>
+            </div>
+            {e.salePrice?.message && <p className="text-destructive -mt-2 text-sm">{e.salePrice.message}</p>}
           </>
         )}
       </div>
-      {Number(salePrice) > 0 && unitCost > 0 && (
+      {!consignment && Number(salePrice) > 0 && unitCost > 0 && (
         <p className="text-muted-foreground -mt-2 text-sm">
-          {consignment ? "Reste au salon par unité :" : "Marge par unité :"}{" "}
+          {"Marge par unité :"}{" "}
           <span className={margin < 0 ? "text-destructive font-bold" : "text-foreground font-bold"}>
             {formatNumber(margin)} {currency}
           </span>

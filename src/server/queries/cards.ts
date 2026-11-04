@@ -99,6 +99,7 @@ export async function getUsableCards(salonId: string, customerId: string) {
   const rows = await db
     .select({
       id: customerCards.id,
+      planId: customerCards.planId,
       name: customerCards.name,
       remainingSessions: customerCards.remainingSessions,
       totalSessions: customerCards.totalSessions,

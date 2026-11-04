@@ -54,6 +54,8 @@ export type CartLine = {
   stock?: number;
   commissionable?: boolean;
   customerCardId: string | null;
+  /** Le caissier a retiré le forfait de cette ligne : ne plus le réappliquer automatiquement. */
+  cardDeclined?: boolean;
   /** Prestation réglée avec le forfait acheté dans ce même panier. */
   newCardPlanId?: string | null;
   /** Ligne CARD : conditions du forfait (prestations incluses, nombre de séances). */
@@ -116,6 +118,42 @@ export function syncNewCardLines(lines: CartLine[]): CartLine[] {
     left.set(l.newCardPlanId, remaining - l.quantity);
     return l;
   });
+}
+
+/** Carte du client utilisable en caisse (sous-ensemble de la réponse de l'API). */
+export type CardBalance = { id: string; remainingSessions: number; serviceIds: string[] };
+
+/**
+ * Le client a déjà un forfait en cours : chaque prestation couverte est décomptée d'office
+ * (une séance de plus, prix 0) au lieu d'être encaissée. Le caissier peut toujours retirer
+ * le forfait d'une ligne ; elle n'est alors plus modifiée.
+ */
+export function applyCustomerCards(lines: CartLine[], cards: CardBalance[]): CartLine[] {
+  if (!cards.length) return lines;
+  const left = new Map(cards.map((c) => [c.id, c.remainingSessions]));
+  for (const l of lines) if (l.customerCardId) left.set(l.customerCardId, (left.get(l.customerCardId) ?? 0) - l.quantity);
+  let changed = false;
+  const next = lines.map((l) => {
+    if (
+      l.kind !== "SERVICE" ||
+      !l.serviceId ||
+      l.customerCardId ||
+      l.newCardPlanId ||
+      l.offered ||
+      (l.priceOverride ?? null) !== null ||
+      l.cardDeclined
+    )
+      return l;
+    const card = cards.find(
+      (c) =>
+        (c.serviceIds.length === 0 || c.serviceIds.includes(l.serviceId!)) && (left.get(c.id) ?? 0) >= l.quantity,
+    );
+    if (!card) return l;
+    left.set(card.id, (left.get(card.id) ?? 0) - l.quantity);
+    changed = true;
+    return { ...l, customerCardId: card.id, unitPrice: 0 };
+  });
+  return changed ? next : lines;
 }
 
 /** Première séance comptée d'office : le forfait acheté règle une prestation couverte du panier. */

@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 
 export type UsableCardDto = {
   id: string;
+  /** Forfait d'origine (null si supprimé depuis). */
+  planId: string | null;
   name: string;
   remainingSessions: number;
   totalSessions: number;

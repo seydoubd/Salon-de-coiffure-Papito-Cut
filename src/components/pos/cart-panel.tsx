@@ -1,6 +1,6 @@
 "use client";
 import { AlertCircle, House, Minus, Package, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -53,6 +53,11 @@ export function CartPanel({
     apply();
   }
   const { data: cards = [] } = useCustomerCards(state.customer?.id);
+
+  // Forfait en cours : la prestation couverte compte une séance au lieu d'être encaissée.
+  useEffect(() => {
+    if (cards.length) dispatch({ type: "autoCards", cards });
+  }, [cards, state.lines, dispatch]);
 
   // Séances demandées par carte dans le panier, pour ne jamais dépasser le solde.
   const usage = useMemo(() => {

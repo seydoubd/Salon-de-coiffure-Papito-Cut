@@ -4,6 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { useCustomerCards } from "@/hooks/use-customer-cards";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -123,6 +125,38 @@ export function PosTerminal({
     setTimeout(() => setPressed((p) => (p === s.id ? null : p)), 180);
   }
 
+  const { data: customerCards = [] } = useCustomerCards(cart.state.customer?.id);
+
+  /**
+   * Forfait touché en caisse. Si le client a déjà ce forfait avec des séances restantes,
+   * on décompte une séance (prestation à 0) au lieu de lui faire payer un nouveau forfait.
+   */
+  function tapPlan(p: PosCardPlan) {
+    const usedInCart = (cardId: string) =>
+      cart.state.lines.filter((l) => l.customerCardId === cardId).reduce((a, l) => a + l.quantity, 0);
+    const card = customerCards.find((c) => c.planId === p.id && c.remainingSessions - usedInCart(c.id) > 0);
+    if (!card) {
+      dispatch({ type: "addPlan", plan: p });
+      return;
+    }
+    const sellNew = { label: "Vendre un nouveau forfait", onClick: () => dispatch({ type: "addPlan", plan: p }) };
+    const covered = services.filter((s) => card.serviceIds.length === 0 || card.serviceIds.includes(s.id));
+    if (covered.length === 1) {
+      add(covered[0]);
+      const left = card.remainingSessions - usedInCart(card.id) - 1;
+      toast.success(`Séance décomptée sur « ${card.name} »`, {
+        description: `Rien à encaisser · ${left} séance${left > 1 ? "s" : ""} restante${left > 1 ? "s" : ""} après celle-ci.`,
+        action: sellNew,
+      });
+      return;
+    }
+    setCategory("all");
+    toast(`${cart.state.customer?.firstName ?? "Ce client"} a déjà « ${card.name} »`, {
+      description: "Touchez la prestation réalisée : la séance sera décomptée, sans encaisser le forfait.",
+      action: sellNew,
+    });
+  }
+
   function checkout() {
     setCartOpen(false);
     setPayOpen(true);
@@ -226,7 +260,7 @@ export function PosTerminal({
                   return (
                     <button
                       key={p.id}
-                      onClick={() => dispatch({ type: "addPlan", plan: p })}
+                      onClick={() => tapPlan(p)}
                       className={cn(
                         "rounded-asym-sm bg-primary text-primary-foreground relative flex min-h-[132px] flex-col justify-between border-2 p-4 text-left transition active:scale-[0.96]",
                         count > 0 ? "border-brand" : "border-transparent",

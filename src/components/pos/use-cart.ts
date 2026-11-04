@@ -3,11 +3,13 @@ import { useMemo, useReducer } from "react";
 import { computeCart, type DiscountInput } from "@/lib/domain/cart";
 import { percentToBps } from "@/lib/domain/money";
 import {
+  applyCustomerCards,
   applyNewPlan,
   newKey,
   planCovers,
   serviceLine,
   syncNewCardLines,
+  type CardBalance,
   type CartLine,
   type PosCardPlan,
   type PosCustomer,
@@ -47,6 +49,8 @@ type Action =
   | { type: "addProduct"; product: PosProduct }
   | { type: "useCard"; key: string; cardId: string | null }
   | { type: "useNewCard"; key: string; planId: string | null }
+  /** Décompte d'office les prestations couvertes par un forfait en cours du client. */
+  | { type: "autoCards"; cards: CardBalance[] }
   | { type: "remove"; key: string }
   | { type: "quantity"; key: string; delta: number }
   | { type: "employee"; key: string; employeeId: string | null }
@@ -159,6 +163,7 @@ function baseReducer(state: State, action: Action): State {
             ? {
                 ...l,
                 customerCardId: action.cardId,
+                cardDeclined: action.cardId === null,
                 newCardPlanId: null,
                 offered: false,
                 unitPrice: action.cardId ? 0 : (l.priceOverride ?? l.listPrice),
@@ -167,6 +172,10 @@ function baseReducer(state: State, action: Action): State {
         ),
         lastAddedKey: null,
       };
+    case "autoCards": {
+      const lines = applyCustomerCards(state.lines, action.cards);
+      return lines === state.lines ? state : { ...state, lines };
+    }
     case "useNewCard":
       return {
         ...state,
@@ -207,7 +216,9 @@ function baseReducer(state: State, action: Action): State {
           action.customer?.id === state.customer?.id
             ? state.lines
             : state.lines.map((l) =>
-                l.customerCardId ? { ...l, customerCardId: null, unitPrice: l.priceOverride ?? l.listPrice } : l,
+                l.customerCardId || l.cardDeclined
+                  ? { ...l, customerCardId: null, cardDeclined: false, unitPrice: l.priceOverride ?? l.listPrice }
+                  : l,
               ),
       };
     case "discount":
