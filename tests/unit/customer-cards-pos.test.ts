@@ -32,7 +32,6 @@ describe("Forfait en cours du client à la caisse", () => {
   });
 });
 
-
 describe("Vente oubliée enregistrée à une date passée", () => {
   const tz = "Africa/Dakar";
   const now = new Date("2026-11-04T15:30:00Z");

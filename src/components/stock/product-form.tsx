@@ -75,8 +75,17 @@ export function ProductForm({
     form.setValue("consignment", v);
     if (v) {
       form.setValue("supplierShareType", "AMOUNT");
-      const share = Number(form.getValues("supplierShareValue")) || 0;
-      const m = Number(marginInput) || 0;
+      let share = Number(form.getValues("supplierShareValue")) || 0;
+      let m = Number(marginInput) || 0;
+      // Produit déjà saisi avec un prix d'achat : il devient le prix du déposant, la marge reste la même.
+      const purchase = Number(form.getValues("purchasePrice")) || 0;
+      const sale = Number(form.getValues("salePrice")) || 0;
+      if (share === 0 && m === 0 && purchase > 0) {
+        share = purchase;
+        m = Math.max(0, sale - purchase);
+        form.setValue("supplierShareValue", share);
+        setMarginInput(String(m));
+      }
       if (share > 0 || m > 0) syncConsignmentPrice(share, m);
     }
   }
@@ -146,11 +155,7 @@ export function ProductForm({
               Le fournisseur est payé quand le produit est vendu, pas à la réception.
             </span>
           </span>
-          <Switch
-            checked={consignment}
-            onCheckedChange={toggleConsignment}
-            aria-label="Dépôt-vente"
-          />
+          <Switch checked={consignment} onCheckedChange={toggleConsignment} aria-label="Dépôt-vente" />
         </label>
         {consignment && (
           <>

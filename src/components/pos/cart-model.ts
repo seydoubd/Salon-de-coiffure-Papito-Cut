@@ -131,7 +131,8 @@ export type CardBalance = { id: string; remainingSessions: number; serviceIds: s
 export function applyCustomerCards(lines: CartLine[], cards: CardBalance[]): CartLine[] {
   if (!cards.length) return lines;
   const left = new Map(cards.map((c) => [c.id, c.remainingSessions]));
-  for (const l of lines) if (l.customerCardId) left.set(l.customerCardId, (left.get(l.customerCardId) ?? 0) - l.quantity);
+  for (const l of lines)
+    if (l.customerCardId) left.set(l.customerCardId, (left.get(l.customerCardId) ?? 0) - l.quantity);
   let changed = false;
   const next = lines.map((l) => {
     if (
@@ -145,8 +146,7 @@ export function applyCustomerCards(lines: CartLine[], cards: CardBalance[]): Car
     )
       return l;
     const card = cards.find(
-      (c) =>
-        (c.serviceIds.length === 0 || c.serviceIds.includes(l.serviceId!)) && (left.get(c.id) ?? 0) >= l.quantity,
+      (c) => (c.serviceIds.length === 0 || c.serviceIds.includes(l.serviceId!)) && (left.get(c.id) ?? 0) >= l.quantity,
     );
     if (!card) return l;
     left.set(card.id, (left.get(card.id) ?? 0) - l.quantity);

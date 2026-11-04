@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, History, Info, Landmark, TicketCheck } from "lucide-react";
+import { FileSpreadsheet, FileText, History, Info, Landmark, Package, TicketCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
@@ -6,6 +6,7 @@ import { Money } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { PeriodFilter } from "@/components/shared/period-filter";
 import { StatCard, Trend } from "@/components/shared/stat-card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -24,6 +25,7 @@ import {
   getPaymentsByMethod,
 } from "@/server/queries/analytics";
 import { getCardsReport } from "@/server/queries/cards";
+import { getProductSales, listSupplierBalances } from "@/server/queries/stock";
 
 export const metadata: Metadata = { title: "Comptabilité" };
 
@@ -36,7 +38,18 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
   const scope = { salonId: salon.id, tz };
   const evolution = lastMonths(12, tz);
 
-  const [income, previousIncome, byCategory, prevByCategory, payIn, payOut, monthly, cards] = await Promise.all([
+  const [
+    income,
+    previousIncome,
+    byCategory,
+    prevByCategory,
+    payIn,
+    payOut,
+    monthly,
+    cards,
+    productSales,
+    supplierBalances,
+  ] = await Promise.all([
     getIncomeBreakdown(scope, p.range),
     getIncomeBreakdown(scope, p.previous),
     getExpensesByCategory(scope, p.range),
@@ -45,7 +58,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     getExpensesByMethod(scope, p.range),
     getMonthlyEvolution(scope, evolution.range),
     getCardsReport(salon.id, p.range),
+    getProductSales(scope, p.range),
+    listSupplierBalances(salon.id),
   ]);
+  const consignmentDue = supplierBalances.reduce((a, s) => a + Math.max(0, s.balance), 0);
 
   const sumExpenses = (rows: { amount: number }[]) => rows.reduce((a, r) => a + r.amount, 0);
   const statement = buildIncomeStatement({ ...income, expenses: sumExpenses(byCategory) });
@@ -268,6 +284,119 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
           </Card>
         </div>
       </div>
+
+      <Card data-testid="product-sales">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Package className="text-faint size-[18px]" /> Produits vendus : part du vendeur et marge du salon
+          </CardTitle>
+          <CardDescription>
+            Pour chaque produit vendu sur la période : ce qu&apos;il faut donner au vendeur (prix d&apos;achat, ou prix
+            du déposant en dépôt-vente) et ce que le salon garde.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <div className="kicker-muted">Vendu</div>
+              <div className="mt-1.5">
+                <Money amount={productSales.totals.revenue} currency={currency} />
+              </div>
+              <div className="text-muted-foreground text-sm">
+                {formatNumber(productSales.totals.quantity)} article(s)
+              </div>
+            </div>
+            <div>
+              <div className="kicker-muted">À donner au vendeur</div>
+              <div className="mt-1.5" data-testid="product-sales-vendor">
+                <Money amount={productSales.totals.cost} currency={currency} />
+              </div>
+            </div>
+            <div>
+              <div className="kicker-muted">Notre marge</div>
+              <div className="mt-1.5" data-testid="product-sales-margin">
+                <Money
+                  amount={productSales.totals.margin}
+                  currency={currency}
+                  className={cn(productSales.totals.margin < 0 && "text-destructive")}
+                />
+              </div>
+            </div>
+          </div>
+          {productSales.lines.length ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Produit</TableHead>
+                    <TableHead className="text-right">Qté</TableHead>
+                    <TableHead className="text-right">Vendu</TableHead>
+                    <TableHead className="text-right">À donner au vendeur</TableHead>
+                    <TableHead className="text-right">Notre marge</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {productSales.lines.map((r) => (
+                    <TableRow key={`${r.category}-${r.name}`}>
+                      <TableCell>
+                        <span className="font-semibold">{r.name}</span>
+                        {r.consignment && (
+                          <Badge variant="brand" className="ml-2">
+                            Dépôt-vente
+                          </Badge>
+                        )}
+                        <div className="text-muted-foreground text-xs">{r.category}</div>
+                      </TableCell>
+                      <TableCell className="tabular text-right">{formatNumber(r.quantity)}</TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.revenue)}</TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">{formatNumber(r.cost)}</TableCell>
+                      <TableCell className={cn("tabular text-right font-bold", r.margin < 0 && "text-destructive")}>
+                        {formatNumber(r.margin)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell>Total ({currency})</TableCell>
+                    <TableCell className="tabular text-right">{formatNumber(productSales.totals.quantity)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {formatNumber(productSales.totals.revenue)}
+                    </TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {formatNumber(productSales.totals.cost)}
+                    </TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {formatNumber(productSales.totals.margin)}
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </div>
+          ) : (
+            <p className="text-muted-foreground py-6 text-center text-sm">Aucun produit vendu sur la période.</p>
+          )}
+          {supplierBalances.length > 0 && (
+            <p className="text-muted-foreground text-sm">
+              Dépôt-vente : il reste{" "}
+              <Money amount={consignmentDue} currency={currency} className="text-foreground font-bold" /> à reverser aux
+              déposants (toutes périodes, versements déduits).{" "}
+              <Link
+                href="/stock?onglet=depot-vente"
+                className="text-foreground font-semibold underline underline-offset-2"
+              >
+                Voir et payer
+              </Link>
+            </p>
+          )}
+          {productSales.lines.some((r) => r.cost === 0) && (
+            <p className="text-warning text-sm font-semibold">
+              Un produit sans prix d&apos;achat compte entièrement comme marge : renseignez son prix d&apos;achat (ou
+              son prix du déposant) dans Stock.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

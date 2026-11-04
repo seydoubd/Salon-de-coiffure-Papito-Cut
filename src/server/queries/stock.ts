@@ -143,7 +143,10 @@ export async function listStockMovements(salonId: string, opts: { productId?: st
 }
 export type StockMovementRow = Awaited<ReturnType<typeof listStockMovements>>[number];
 
-/** Ventes de produits d'une période : quantités, chiffre d'affaires net, coût d'achat et marge. */
+/**
+ * Ventes de produits d'une période : quantités, chiffre d'affaires net, part du vendeur et marge.
+ * La part du vendeur est le prix d'achat (ou, en dépôt-vente, le prix du déposant) figé à la vente.
+ */
 export async function getProductSales({ salonId, db: x = db }: Scope, range: DateRange) {
   // Une ligne entièrement remboursée est revenue en rayon : ni coût ni quantité.
   const returned = sql`(${saleItems.lineTotal} > 0 and ${saleItems.refundedAmount} >= ${saleItems.lineTotal})`;
@@ -156,6 +159,8 @@ export async function getProductSales({ salonId, db: x = db }: Scope, range: Dat
       cost: sql`coalesce(sum(case when ${returned} then 0 else coalesce(${saleItems.unitCost}, 0) * ${saleItems.quantity} end), 0)`.mapWith(
         n,
       ),
+      /** Vendu en dépôt-vente (versé au déposant), sinon acheté par le salon. */
+      consignment: sql`bool_or(${saleItems.supplierId} is not null)`.mapWith(Boolean),
     })
     .from(saleItems)
     .innerJoin(sales, eq(sales.id, saleItems.saleId))

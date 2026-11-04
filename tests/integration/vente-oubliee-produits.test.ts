@@ -1,0 +1,93 @@
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+import { db } from "@/server/db";
+import { sales } from "@/server/db/schema";
+import { dayRange, shiftYmd, toYmd } from "@/lib/domain/dates";
+import { getProductSales } from "@/server/queries/stock";
+import { openRegister } from "@/server/services/cash";
+import { createSale } from "@/server/services/sales";
+import { saveProduct } from "@/server/services/stock";
+import { createFixture, inTx, resetDatabase } from "./helpers";
+
+type Fixture = Awaited<ReturnType<typeof createFixture>>;
+let f: Fixture;
+
+beforeAll(async () => {
+  await resetDatabase();
+  f = await createFixture();
+  await inTx(f.cashierCtx, (ctx) => openRegister(ctx, { openingFloat: 0 }));
+});
+
+const product = (name: string, extra: Record<string, unknown>) => ({
+  name,
+  categoryId: null,
+  salePrice: 10000,
+  purchasePrice: 0,
+  alertThreshold: 0,
+  sku: "",
+  commissionPercent: null,
+  isActive: true,
+  initialStock: 10,
+  consignment: false,
+  supplierName: "",
+  supplierShareType: "AMOUNT" as const,
+  supplierShareValue: 0,
+  ...extra,
+});
+
+describe("vente oubliée saisie plus tard", () => {
+  it("est enregistrée au jour choisi", async () => {
+    const tz = f.salon.timezone;
+    const twoDaysAgo = shiftYmd(toYmd(new Date(), tz), -2);
+    const sale = await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        saleDate: twoDaysAgo,
+        items: [{ serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id }],
+        payments: [{ method: "CASH", amount: f.services.brushing.price }],
+      }),
+    );
+    const [row] = await db.select().from(sales).where(eq(sales.id, sale.id));
+    expect(toYmd(row.createdAt, tz)).toBe(twoDaysAgo);
+  });
+
+  it("refuse une date trop ancienne ou future", async () => {
+    const today = toYmd(new Date(), f.salon.timezone);
+    for (const saleDate of [shiftYmd(today, -10), shiftYmd(today, 1)]) {
+      await expect(
+        inTx(f.cashierCtx, (ctx) =>
+          createSale(ctx, {
+            saleDate,
+            items: [{ serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id }],
+            payments: [{ method: "CASH", amount: f.services.brushing.price }],
+          }),
+        ),
+      ).rejects.toThrow(/futur|jours en arrière/);
+    }
+  });
+});
+
+describe("comptabilité des produits : part du vendeur et marge", () => {
+  it("sépare ce qui revient au vendeur et la marge du salon", async () => {
+    const huile = await inTx(f.ownerCtx, (ctx) => saveProduct(ctx, product("Huile", { purchasePrice: 6000 })));
+    const brume = await inTx(f.ownerCtx, (ctx) =>
+      saveProduct(ctx, product("Brume", { consignment: true, supplierName: "Awa Parfums", supplierShareValue: 7000 })),
+    );
+    await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        items: [
+          { productId: huile.id, quantity: 2 },
+          { productId: brume.id, quantity: 1 },
+        ],
+        payments: [{ method: "CASH", amount: 30000 }],
+      }),
+    );
+    const { lines, totals } = await getProductSales(
+      { salonId: f.salon.id, tz: f.salon.timezone },
+      dayRange(toYmd(new Date(), f.salon.timezone), f.salon.timezone),
+    );
+    const byName = Object.fromEntries(lines.map((l) => [l.name, l]));
+    expect(byName.Huile).toMatchObject({ quantity: 2, revenue: 20000, cost: 12000, margin: 8000, consignment: false });
+    expect(byName.Brume).toMatchObject({ quantity: 1, revenue: 10000, cost: 7000, margin: 3000, consignment: true });
+    expect(totals).toMatchObject({ revenue: 30000, cost: 19000, margin: 11000 });
+  });
+});
