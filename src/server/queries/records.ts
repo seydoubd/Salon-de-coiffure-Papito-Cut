@@ -62,6 +62,30 @@ export async function getPosCatalog(salonId: string) {
   return { categories: categories.filter((c) => used.has(c.id)), services: serviceRows, employees: staff };
 }
 
+/**
+ * Prestations vendues récemment (60 derniers jours), de la plus récente à la plus ancienne :
+ * onglet « Récentes » de la caisse.
+ */
+export async function getRecentServiceIds(salonId: string, limit = 16): Promise<string[]> {
+  const rows = await db
+    .select({ id: saleItems.serviceId })
+    .from(saleItems)
+    .innerJoin(sales, eq(sales.id, saleItems.saleId))
+    .where(
+      and(
+        eq(saleItems.salonId, salonId),
+        eq(saleItems.itemType, "SERVICE"),
+        sql`${saleItems.serviceId} is not null`,
+        sql`${sales.status} <> 'CANCELLED'`,
+        gte(sales.createdAt, sql`now() - interval '60 days'`),
+      ),
+    )
+    .groupBy(saleItems.serviceId)
+    .orderBy(desc(sql`max(${sales.createdAt})`))
+    .limit(limit);
+  return rows.map((r) => r.id!);
+}
+
 /* ─────────────────────────── Ventes ─────────────────────────── */
 
 export type SaleFilters = {

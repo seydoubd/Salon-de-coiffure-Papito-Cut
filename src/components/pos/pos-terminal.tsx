@@ -26,6 +26,7 @@ import {
   type PosService,
 } from "./use-cart";
 
+const RECENT_TAB = "__recent";
 const CARDS_TAB = "__cards";
 const PRODUCTS_TAB = "__products";
 
@@ -40,6 +41,7 @@ export type PosInitial = {
 export function PosTerminal({
   categories,
   services,
+  recentServiceIds = [],
   plans,
   products = [],
   employees,
@@ -52,6 +54,8 @@ export function PosTerminal({
 }: {
   categories: { id: string; name: string; color: string }[];
   services: PosService[];
+  /** Prestations vendues récemment (la plus récente d'abord) : onglet « Récentes ». */
+  recentServiceIds?: string[];
   plans: PosCardPlan[];
   /** Articles de la boutique (onglet Produits). */
   products?: PosProduct[];
@@ -69,7 +73,7 @@ export function PosTerminal({
   const router = useRouter();
   const queryClient = useQueryClient();
   const cart = useCart(initial ?? undefined);
-  const [category, setCategory] = useState<string>("all");
+  const [category, setCategory] = useState<string>(RECENT_TAB);
   const [query, setQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
@@ -91,24 +95,30 @@ export function PosTerminal({
     return () => window.removeEventListener("pos:new-sale", onNew);
   }, [dispatch]);
 
+  // Prestations récentes ; sans historique (nouveau salon), toutes les prestations.
+  const recentServices = useMemo(() => {
+    const byId = new Map(services.map((s) => [s.id, s]));
+    const list = recentServiceIds.map((id) => byId.get(id)).filter((s): s is PosService => !!s);
+    return list.length ? list : services;
+  }, [services, recentServiceIds]);
+
+  // Une recherche porte toujours sur tout le catalogue, quel que soit l'onglet.
+  const q = query.trim().toLowerCase();
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    if (q) return services.filter((s) => s.name.toLowerCase().includes(q));
     if (category === CARDS_TAB || category === PRODUCTS_TAB) return [];
-    return services.filter(
-      (s) => (category === "all" || s.categoryId === category) && (!q || s.name.toLowerCase().includes(q)),
-    );
-  }, [services, category, query]);
+    if (category === RECENT_TAB) return recentServices;
+    return services.filter((s) => s.categoryId === category);
+  }, [services, recentServices, category, q]);
   const visiblePlans = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (category !== CARDS_TAB && (category !== "all" || !q)) return [];
-    return plans.filter((p) => !q || p.name.toLowerCase().includes(q));
-  }, [plans, category, query]);
+    if (q) return plans.filter((p) => p.name.toLowerCase().includes(q));
+    return category === CARDS_TAB ? plans : [];
+  }, [plans, category, q]);
 
   const visibleProducts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (category !== PRODUCTS_TAB && (category !== "all" || !q)) return [];
-    return products.filter((p) => !q || p.name.toLowerCase().includes(q));
-  }, [products, category, query]);
+    if (q) return products.filter((p) => p.name.toLowerCase().includes(q));
+    return category === PRODUCTS_TAB ? products : [];
+  }, [products, category, q]);
 
   const countByService = useMemo(() => {
     const m = new Map<string, number>();
@@ -150,7 +160,7 @@ export function PosTerminal({
       });
       return;
     }
-    setCategory("all");
+    setCategory(RECENT_TAB);
     toast(`${cart.state.customer?.firstName ?? "Ce client"} a déjà « ${card.name} »`, {
       description: "Touchez la prestation réalisée : la séance sera décomptée, sans encaisser le forfait.",
       action: sellNew,
@@ -222,7 +232,7 @@ export function PosTerminal({
               aria-label="Catégories"
             >
               {[
-                { id: "all", name: "Toutes", color: null as string | null },
+                { id: RECENT_TAB, name: "Récentes", color: null as string | null },
                 ...categories,
                 ...(plans.length ? [{ id: CARDS_TAB, name: "Forfaits", color: null }] : []),
                 ...(products.length ? [{ id: PRODUCTS_TAB, name: "Produits", color: null }] : []),
@@ -337,7 +347,9 @@ export function PosTerminal({
             {category === PRODUCTS_TAB && products.length > 0 && visibleProducts.length === 0 && (
               <p className="text-muted-foreground py-16 text-center text-sm">Aucun produit trouvé.</p>
             )}
-            {category === CARDS_TAB || category === PRODUCTS_TAB ? null : visible.length === 0 ? (
+            {!q && (category === CARDS_TAB || category === PRODUCTS_TAB) ? null : visible.length === 0 &&
+              visiblePlans.length === 0 &&
+              visibleProducts.length === 0 ? (
               <div className="text-muted-foreground py-16 text-center">
                 <p className="text-foreground text-[15px] font-semibold">Aucune prestation trouvée</p>
                 <p className="mt-1 text-sm">

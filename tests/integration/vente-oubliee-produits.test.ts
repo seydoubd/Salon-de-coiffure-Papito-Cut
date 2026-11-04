@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { sales } from "@/server/db/schema";
 import { dayRange, shiftYmd, toYmd } from "@/lib/domain/dates";
+import { getRecentServiceIds } from "@/server/queries/records";
 import { getProductSales, listSupplierBalances } from "@/server/queries/stock";
 import { openRegister } from "@/server/services/cash";
 import { createSale } from "@/server/services/sales";
@@ -149,5 +150,19 @@ describe("produit retiré du dépôt-vente", () => {
       margin: 6000,
       consignment: false,
     });
+  });
+});
+
+describe("onglet « Récentes » de la caisse", () => {
+  it("liste les prestations vendues, la plus récente d'abord", async () => {
+    await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        items: [{ serviceId: f.services.brushing.id, quantity: 1, employeeId: f.employees.awa.id }],
+        payments: [{ method: "CASH", amount: f.services.brushing.price }],
+      }),
+    );
+    const ids = await getRecentServiceIds(f.salon.id);
+    expect(ids[0]).toBe(f.services.brushing.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

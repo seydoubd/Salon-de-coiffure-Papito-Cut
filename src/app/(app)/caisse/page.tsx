@@ -18,6 +18,7 @@ import {
   getAppointment,
   getCustomerBrief,
   getPosCatalog,
+  getRecentServiceIds,
   getSalonProfile,
   listExpenseCategories,
 } from "@/server/queries/records";
@@ -27,13 +28,14 @@ export const metadata: Metadata = { title: "Caisse" };
 export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
   const { user, salon } = await requirePageAuth(["pos.use"]);
   const sp = await searchParams;
-  const [cash, catalog, plans, products, profile, expenseCategories] = await Promise.all([
+  const [cash, catalog, plans, products, profile, expenseCategories, recentServiceIds] = await Promise.all([
     getCurrentCash({ salonId: salon.id, tz: salon.timezone }),
     getPosCatalog(salon.id),
     listCardPlans(salon.id, true),
     listProducts(salon.id, { activeOnly: true }),
     getSalonProfile(salon.id),
     can(user.role, "expenses.create") ? listExpenseCategories(salon.id) : Promise.resolve([]),
+    getRecentServiceIds(salon.id),
   ]);
   if (!cash) {
     const suggested = await getSuggestedOpeningFloat({ db, salonId: salon.id });
@@ -95,6 +97,7 @@ export default async function PosPage({ searchParams }: PageProps<"/caisse">) {
       key={initial?.appointmentId ?? initial?.queueTicketId ?? initial?.customer?.id ?? "pos"}
       categories={catalog.categories}
       services={catalog.services}
+      recentServiceIds={recentServiceIds}
       plans={plans.map((p) => ({
         id: p.id,
         name: p.name,
