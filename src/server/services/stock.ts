@@ -109,6 +109,24 @@ export async function saveProduct(ctx: ServiceContext, raw: z.input<typeof produ
       const moved = await moveMonthSalesToConsignment(ctx, row);
       if (moved) await audit(ctx, "product.consignment_backfill", "product", id, { name: row.name, lines: moved });
     }
+    // Produit qui n'est pas (ou plus) en dépôt-vente : ses ventes reviennent au salon,
+    // au prix d'achat, et ne sont plus dues à un déposant.
+    if (before.consignment && !row.consignment) {
+      const back = await ctx.db
+        .update(saleItems)
+        .set({ supplierId: null, supplierShare: null, unitCost: row.purchasePrice })
+        .where(
+          and(
+            eq(saleItems.salonId, ctx.salonId),
+            eq(saleItems.productId, id),
+            sql`${saleItems.supplierId} is not null`,
+          ),
+        )
+        .returning({ id: saleItems.id });
+      if (back.length) {
+        await audit(ctx, "product.consignment_removed", "product", id, { name: row.name, lines: back.length });
+      }
+    }
     if (before.salePrice !== values.salePrice) {
       await audit(ctx, "product.price_change", "product", id, {
         name: row.name,

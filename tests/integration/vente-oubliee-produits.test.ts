@@ -125,3 +125,29 @@ describe("produit passé en dépôt-vente après coup", () => {
     expect(lines.find((l) => l.name === "Parfum")).toMatchObject({ cost: 18000, margin: 12000, consignment: true });
   });
 });
+
+describe("produit retiré du dépôt-vente", () => {
+  it("ses ventes reviennent au salon et ne sont plus dues au déposant", async () => {
+    const huile = await inTx(f.ownerCtx, (ctx) =>
+      saveProduct(
+        ctx,
+        product("Huile pousse", { consignment: true, supplierName: "Vendeur Erreur", supplierShareValue: 6000 }),
+      ),
+    );
+    await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, { items: [{ productId: huile.id, quantity: 1 }], payments: [{ method: "CASH", amount: 10000 }] }),
+    );
+    expect((await listSupplierBalances(f.salon.id)).find((b) => b.name === "Vendeur Erreur")?.balance).toBe(6000);
+    await inTx(f.ownerCtx, (ctx) => saveProduct(ctx, product("Huile pousse", { purchasePrice: 4000 }), huile.id));
+    expect((await listSupplierBalances(f.salon.id)).find((b) => b.name === "Vendeur Erreur")?.balance ?? 0).toBe(0);
+    const { lines } = await getProductSales(
+      { salonId: f.salon.id, tz: f.salon.timezone },
+      dayRange(toYmd(new Date(), f.salon.timezone), f.salon.timezone),
+    );
+    expect(lines.find((l) => l.name === "Huile pousse")).toMatchObject({
+      cost: 4000,
+      margin: 6000,
+      consignment: false,
+    });
+  });
+});

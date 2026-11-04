@@ -155,7 +155,9 @@ export function ProductForm({
               Le fournisseur est payé quand le produit est vendu, pas à la réception.
               {productId && !defaultValues?.consignment && consignment
                 ? " Les ventes de ce produit depuis le 1er du mois lui seront aussi dues."
-                : ""}
+                : productId && defaultValues?.consignment && !consignment
+                  ? " Désactivé : ce produit appartient au salon, ses ventes ne seront plus dues à un déposant."
+                  : ""}
             </span>
           </span>
           <Switch checked={consignment} onCheckedChange={toggleConsignment} aria-label="Dépôt-vente" />
