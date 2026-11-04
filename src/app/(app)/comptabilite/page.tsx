@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, History, Info, Landmark, Package, TicketCheck } from "lucide-react";
+import { FileSpreadsheet, FileText, History, Info, Landmark, Package, Store, TicketCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
@@ -286,88 +286,70 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
         </div>
       </div>
 
-      <Card data-testid="product-sales">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Package className="text-faint size-[18px]" /> Produits vendus
-          </CardTitle>
-          <CardDescription>
-            Dépôt-vente : ce qu&apos;il faut donner au vendeur et ce que garde le salon. Produits du salon : marge sur
-            le prix d&apos;achat (déjà payé).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <div className="kicker-muted">À donner au vendeur</div>
-              <div className="mt-1.5" data-testid="product-sales-vendor">
-                <Money amount={consigned.totals.cost} currency={currency} />
-              </div>
-              <div className="text-muted-foreground text-sm">Ventes en dépôt-vente</div>
-            </div>
-            <div>
-              <div className="kicker-muted">Notre marge</div>
-              <div className="mt-1.5" data-testid="product-sales-margin">
-                <Money
-                  amount={productSales.totals.margin}
-                  currency={currency}
-                  className={cn(productSales.totals.margin < 0 && "text-destructive")}
-                />
-              </div>
-              <div className="text-muted-foreground text-sm">Tous les produits</div>
-            </div>
-            <div>
-              <div className="kicker-muted">Vendu</div>
-              <div className="mt-1.5">
-                <Money amount={productSales.totals.revenue} currency={currency} />
-              </div>
-              <div className="text-muted-foreground text-sm">
-                {formatNumber(productSales.totals.quantity)} article(s)
-              </div>
-            </div>
-          </div>
-          {productSales.lines.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">Aucun produit vendu sur la période.</p>
-          ) : (
-            <>
-              <ProductSalesTable
-                title="Dépôt-vente"
-                costLabel="À donner au vendeur"
-                group={consigned}
-                currency={currency}
-                empty="Aucun produit en dépôt-vente vendu. Dans Stock, ouvrez chaque produit du vendeur et activez « Dépôt-vente »."
-                testId="consigned-sales"
-              />
-              <ProductSalesTable
-                title="Produits du salon"
-                costLabel="Prix d'achat"
-                group={owned}
-                currency={currency}
-                empty="Aucun produit du salon vendu."
-                testId="owned-sales"
-              />
-            </>
-          )}
-          {supplierBalances.length > 0 && (
-            <p className="text-muted-foreground text-sm">
-              Il reste <Money amount={consignmentDue} currency={currency} className="text-foreground font-bold" /> à
-              reverser aux déposants (toutes périodes, versements déduits).{" "}
-              <Link
-                href="/stock?onglet=depot-vente"
-                className="text-foreground font-semibold underline underline-offset-2"
-              >
-                Voir et payer
-              </Link>
-            </p>
-          )}
-          {productSales.lines.some((r) => r.cost === 0) && (
-            <p className="text-warning text-sm font-semibold">
-              Un produit sans prix d&apos;achat compte entièrement comme marge : renseignez son prix d&apos;achat (ou
-              son prix du déposant) dans Stock.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {productSales.lines.some((r) => r.cost === 0) && (
+        <p className="text-warning text-sm font-semibold">
+          Un produit sans prix d&apos;achat compte entièrement comme marge : renseignez son prix d&apos;achat (ou son
+          prix du déposant) dans Stock.
+        </p>
+      )}
+      <div className="grid gap-5 xl:grid-cols-2 [&>*]:min-w-0">
+        <Card data-testid="consigned-sales">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Store className="text-faint size-[18px]" /> Dépôt-vente
+            </CardTitle>
+            <CardDescription>
+              Produits confiés par un vendeur : ce qu&apos;il faut lui donner et ce que garde le salon.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <GroupTotals
+              group={consigned}
+              currency={currency}
+              costLabel="À donner au vendeur"
+              costTestId="product-sales-vendor"
+            />
+            <ProductSalesTable
+              costLabel="À donner au vendeur"
+              group={consigned}
+              currency={currency}
+              empty="Aucun produit en dépôt-vente vendu sur la période. Pour un produit confié par un vendeur, activez « Dépôt-vente » sur sa fiche dans Stock."
+            />
+            {supplierBalances.length > 0 && (
+              <p className="text-muted-foreground text-sm">
+                Il reste <Money amount={consignmentDue} currency={currency} className="text-foreground font-bold" /> à
+                reverser aux vendeurs (toutes périodes, versements déduits).{" "}
+                <Link
+                  href="/stock?onglet=depot-vente"
+                  className="text-foreground font-semibold underline underline-offset-2"
+                >
+                  Voir et payer
+                </Link>
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card data-testid="owned-sales">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Package className="text-faint size-[18px]" /> Produits du salon
+            </CardTitle>
+            <CardDescription>
+              Produits achetés par le salon (prix d&apos;achat déjà payé) : rien à donner à un vendeur.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <GroupTotals group={owned} currency={currency} costLabel="Prix d'achat" />
+            <ProductSalesTable
+              costLabel="Prix d'achat"
+              group={owned}
+              currency={currency}
+              empty="Aucun produit du salon vendu sur la période."
+            />
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>
@@ -481,24 +463,59 @@ function groupProductSales(lines: ProductSaleRow[]): ProductSaleGroup {
   return { lines, totals };
 }
 
+function GroupTotals({
+  group,
+  currency,
+  costLabel,
+  costTestId,
+}: {
+  group: ProductSaleGroup;
+  currency: string;
+  costLabel: string;
+  costTestId?: string;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-4">
+      <div>
+        <div className="kicker-muted">Vendu</div>
+        <div className="mt-1.5">
+          <Money amount={group.totals.revenue} currency={currency} />
+        </div>
+        <div className="text-muted-foreground text-sm">{formatNumber(group.totals.quantity)} article(s)</div>
+      </div>
+      <div>
+        <div className="kicker-muted">{costLabel}</div>
+        <div className="mt-1.5" data-testid={costTestId}>
+          <Money amount={group.totals.cost} currency={currency} />
+        </div>
+      </div>
+      <div>
+        <div className="kicker-muted">Notre marge</div>
+        <div className="mt-1.5">
+          <Money
+            amount={group.totals.margin}
+            currency={currency}
+            className={cn(group.totals.margin < 0 && "text-destructive")}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ProductSalesTable({
-  title,
   costLabel,
   group,
   currency,
   empty,
-  testId,
 }: {
-  title: string;
   costLabel: string;
   group: ProductSaleGroup;
   currency: string;
   empty: string;
-  testId: string;
 }) {
   return (
-    <div data-testid={testId}>
-      <div className="kicker-muted mb-1">{title}</div>
+    <div>
       {group.lines.length === 0 ? (
         <p className="text-muted-foreground text-sm">{empty}</p>
       ) : (
