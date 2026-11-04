@@ -4,7 +4,7 @@ import { nextCategoryColor } from "@/lib/domain/category-colors";
 import { supplierSharePer } from "@/lib/domain/consignment";
 import { STOCK_ADJUST_LABELS } from "@/lib/domain/constants";
 import { dayStart, toYmd } from "@/lib/domain/dates";
-import { percentToBps } from "@/lib/domain/money";
+import { bpsToPercent, percentToBps } from "@/lib/domain/money";
 import {
   expenseCategories,
   productCategories,
@@ -18,6 +18,7 @@ import {
 import { expenseSchema, expenseStockSchema } from "@/lib/validators/expenses";
 import {
   adjustStockSchema,
+  bulkConsignmentSchema,
   paySupplierSchema,
   productCategorySchema,
   productSchema,
@@ -155,6 +156,48 @@ export async function saveProduct(ctx: ServiceContext, raw: z.input<typeof produ
   }
   await audit(ctx, "product.create", "product", row.id, { name: row.name, stock: input.initialStock });
   return row;
+}
+
+/**
+ * Passe plusieurs produits en dépôt-vente pour un même vendeur. Le prix d'achat déjà saisi devient
+ * le prix du déposant (la marge du salon ne change pas) et les ventes du mois lui sont rattachées.
+ * Un produit sans prix d'achat ou sans prix de vente est laissé de côté.
+ */
+export async function setProductsConsignment(ctx: ServiceContext, raw: z.input<typeof bulkConsignmentSchema>) {
+  const input = bulkConsignmentSchema.parse(raw);
+  const rows = await ctx.db
+    .select()
+    .from(products)
+    .where(and(eq(products.salonId, ctx.salonId), inArray(products.id, input.productIds), isNull(products.deletedAt)));
+  const done: string[] = [];
+  const skipped: string[] = [];
+  for (const p of rows) {
+    if (p.consignment) continue;
+    if (!p.salePrice || p.purchasePrice <= 0) {
+      skipped.push(p.name);
+      continue;
+    }
+    await saveProduct(
+      ctx,
+      {
+        name: p.name,
+        categoryId: p.categoryId,
+        salePrice: p.salePrice,
+        purchasePrice: p.purchasePrice,
+        alertThreshold: p.alertThreshold,
+        sku: p.sku ?? "",
+        commissionPercent: p.commissionRate === null ? null : bpsToPercent(p.commissionRate),
+        isActive: p.isActive,
+        consignment: true,
+        supplierName: input.supplierName,
+        supplierShareType: "AMOUNT",
+        supplierShareValue: Math.min(p.purchasePrice, p.salePrice),
+      },
+      p.id,
+    );
+    done.push(p.name);
+  }
+  return { done, skipped };
 }
 
 /**

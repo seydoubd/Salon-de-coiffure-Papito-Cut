@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { sales } from "@/server/db/schema";
+import { products, sales } from "@/server/db/schema";
 import { dayRange, shiftYmd, toYmd } from "@/lib/domain/dates";
 import { getRecentServiceIds } from "@/server/queries/records";
 import { getProductSales, listSupplierBalances } from "@/server/queries/stock";
 import { openRegister } from "@/server/services/cash";
 import { createSale } from "@/server/services/sales";
-import { saveProduct } from "@/server/services/stock";
+import { saveProduct, setProductsConsignment } from "@/server/services/stock";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -164,5 +164,18 @@ describe("onglet « Récentes » de la caisse", () => {
     const ids = await getRecentServiceIds(f.salon.id);
     expect(ids[0]).toBe(f.services.brushing.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("plusieurs produits passés en dépôt-vente d'un coup", () => {
+  it("le prix d'achat devient le prix du déposant ; un produit sans prix d'achat est laissé de côté", async () => {
+    const a = await inTx(f.ownerCtx, (ctx) => saveProduct(ctx, product("Brume A", { purchasePrice: 2000 })));
+    const b = await inTx(f.ownerCtx, (ctx) => saveProduct(ctx, product("Brume B", { purchasePrice: 0 })));
+    const r = await inTx(f.ownerCtx, (ctx) =>
+      setProductsConsignment(ctx, { productIds: [a.id, b.id], supplierName: "Vendeur Lot" }),
+    );
+    expect(r).toEqual({ done: ["Brume A"], skipped: ["Brume B"] });
+    const [row] = await db.select().from(products).where(eq(products.id, a.id));
+    expect(row).toMatchObject({ consignment: true, supplierShareAmount: 2000, salePrice: 10000 });
   });
 });

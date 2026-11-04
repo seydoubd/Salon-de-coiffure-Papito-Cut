@@ -43,6 +43,13 @@ export const productSchema = z
   });
 export type ProductInput = z.input<typeof productSchema>;
 
+/** Plusieurs produits confiés par un même vendeur passent en dépôt-vente d'un coup. */
+export const bulkConsignmentSchema = z.object({
+  productIds: z.array(uuid).min(1, { error: "Choisissez au moins un produit" }).max(500),
+  supplierName: requiredText("Nom du vendeur", 80),
+});
+export type BulkConsignmentInput = z.input<typeof bulkConsignmentSchema>;
+
 export const productCategorySchema = z.object({ name: requiredText("Nom", 40) });
 
 /**

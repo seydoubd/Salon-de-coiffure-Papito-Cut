@@ -1,5 +1,11 @@
 "use server";
-import type { AdjustStockInput, PaySupplierInput, ProductInput, ReceiveStockInput } from "@/lib/validators/stock";
+import type {
+  AdjustStockInput,
+  BulkConsignmentInput,
+  PaySupplierInput,
+  ProductInput,
+  ReceiveStockInput,
+} from "@/lib/validators/stock";
 import {
   adjustStock,
   archiveProduct,
@@ -7,6 +13,7 @@ import {
   receiveStock,
   saveProduct,
   saveProductCategory,
+  setProductsConsignment,
 } from "@/server/services/stock";
 import { runAction } from "./run";
 
@@ -21,6 +28,11 @@ export async function saveProductAction(input: ProductInput, id?: string) {
     },
     { revalidate },
   );
+}
+
+/** Produits confiés par un même vendeur : passage en dépôt-vente en une fois. */
+export async function setProductsConsignmentAction(input: BulkConsignmentInput) {
+  return runAction("stock.manage", (ctx) => setProductsConsignment(ctx, input), { revalidate });
 }
 
 export async function archiveProductAction(id: string) {

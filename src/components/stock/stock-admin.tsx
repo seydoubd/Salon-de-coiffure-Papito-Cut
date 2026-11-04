@@ -9,9 +9,11 @@ import {
   PencilLine,
   Plus,
   SlidersHorizontal,
+  Store,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
@@ -23,6 +25,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -39,7 +42,8 @@ import { STOCK_MOVEMENT_LABELS, type StockMovementType } from "@/lib/domain/cons
 import { bpsToPercent } from "@/lib/domain/money";
 import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { archiveProductAction, saveProductCategoryAction } from "@/server/actions/stock";
+import { Field } from "@/components/shared/field";
+import { archiveProductAction, saveProductCategoryAction, setProductsConsignmentAction } from "@/server/actions/stock";
 import { ConsignmentPanel, type ConsignmentSupplier } from "./consignment-panel";
 import { ProductForm } from "./product-form";
 import { AdjustDialog, ReceiveDialog, type StockProduct } from "./stock-dialogs";
@@ -77,6 +81,7 @@ type Dialogs =
   | { kind: "receive"; product?: StockAdminProduct }
   | { kind: "adjust"; product: StockAdminProduct }
   | { kind: "categories" }
+  | { kind: "bulkConsignment" }
   | null;
 
 export function isLow(p: { stockQuantity: number; alertThreshold: number }) {
@@ -128,6 +133,16 @@ export function StockAdmin({
         actions={
           canManage && (
             <>
+              {products.some((p) => !p.consignment) && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => setDialog({ kind: "bulkConsignment" })}
+                  data-testid="bulk-consignment"
+                >
+                  <Store /> Mettre en dépôt-vente
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="lg"
@@ -466,6 +481,14 @@ export function StockAdmin({
       {dialog?.kind === "adjust" && (
         <AdjustDialog key={dialog.product.id} open onOpenChange={(v) => !v && close()} product={dialog.product} />
       )}
+      {dialog?.kind === "bulkConsignment" && (
+        <BulkConsignmentDialog
+          products={products.filter((p) => !p.consignment)}
+          suppliers={suppliers.map((s) => s.name)}
+          currency={currency}
+          onClose={close}
+        />
+      )}
       <CategoriesDialog
         open={dialog?.kind === "categories"}
         onOpenChange={(v) => !v && close()}
@@ -537,5 +560,117 @@ function CategoryRow({ category }: { category: StockAdminCategory }) {
         </Button>
       )}
     </form>
+  );
+}
+
+/** Produits d'un même vendeur passés en dépôt-vente d'un coup (prix d'achat = prix du déposant). */
+function BulkConsignmentDialog({
+  products,
+  suppliers,
+  currency,
+  onClose,
+}: {
+  products: StockAdminProduct[];
+  suppliers: string[];
+  currency: string;
+  onClose: () => void;
+}) {
+  const { pending, run } = useServerAction();
+  const eligible = (p: StockAdminProduct) => p.purchasePrice > 0 && (p.salePrice ?? 0) > 0;
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(products.filter(eligible).map((p) => p.id)));
+  const [supplierName, setSupplierName] = useState(suppliers.length === 1 ? suppliers[0] : "");
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Mettre en dépôt-vente</DialogTitle>
+          <DialogDescription>
+            Décochez les produits qui appartiennent au salon. Pour les autres, le prix d&apos;achat devient ce que vous
+            devez au vendeur ; votre marge ne change pas. Les ventes depuis le 1er du mois lui sont rattachées.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => setProductsConsignmentAction({ productIds: [...selected], supplierName }), {
+              onSuccess: (r) => {
+                toast.success(`${r.done.length} produit(s) passé(s) en dépôt-vente`, {
+                  description: r.skipped.length
+                    ? `Sans prix d'achat, laissés de côté : ${r.skipped.join(", ")}`
+                    : undefined,
+                });
+                onClose();
+              },
+            });
+          }}
+        >
+          <DialogBody className="flex flex-col gap-4">
+            <Field label="Nom du vendeur" htmlFor="bulk-supplier">
+              <Input
+                id="bulk-supplier"
+                list="bulk-suppliers"
+                value={supplierName}
+                onChange={(e) => setSupplierName(e.target.value)}
+                placeholder="Ex. Fatou Senteurs"
+                autoFocus
+              />
+              <datalist id="bulk-suppliers">
+                {suppliers.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </Field>
+            <ul className="border-border divide-border flex flex-col divide-y rounded-[10px] border">
+              {products.map((p) => {
+                const ok = eligible(p);
+                return (
+                  <li key={p.id}>
+                    <label
+                      className={cn("flex items-center gap-3 px-3 py-2.5 text-sm", !ok && "opacity-60")}
+                      data-testid="bulk-consignment-item"
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-primary size-5 shrink-0"
+                        checked={selected.has(p.id)}
+                        disabled={!ok}
+                        onChange={() => toggle(p.id)}
+                        aria-label={p.name}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{p.name}</span>
+                        <span className="text-muted-foreground block text-xs">
+                          {ok
+                            ? `Au vendeur ${formatNumber(p.purchasePrice)} · marge ${formatNumber((p.salePrice ?? 0) - p.purchasePrice)} ${currency}`
+                            : "Prix d'achat à renseigner d'abord"}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              disabled={pending || selected.size === 0 || !supplierName.trim()}
+              data-testid="bulk-consignment-save"
+            >
+              {pending ? "Enregistrement…" : `Mettre ${selected.size} produit(s) en dépôt-vente`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
