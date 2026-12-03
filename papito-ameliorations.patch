@@ -1,0 +1,5263 @@
+From 4a35d0c5560775821b1b2286734b1ec324b9c598 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 03:18:49 +0000
+Subject: [PATCH] =?UTF-8?q?Caisse=20:=20d=C3=A9penses=20antidat=C3=A9es,?=
+ =?UTF-8?q?=20forfait=20automatique,=20panier=20conserv=C3=A9,=20reste=20e?=
+ =?UTF-8?q?n=20caisse,=20payer=20plus=20tard?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012j3C4q1CDmo9YT524bKmX1
+---
+ drizzle/0004_pay_later.sql                  |    1 +
+ drizzle/meta/0004_snapshot.json             | 3733 +++++++++++++++++++
+ drizzle/meta/_journal.json                  |    7 +
+ src/app/(app)/comptabilite/page.tsx         |   75 +-
+ src/app/(app)/ventes/[id]/page.tsx          |   44 +-
+ src/app/(app)/ventes/page.tsx               |   45 +-
+ src/components/expenses/expense-dialogs.tsx |   19 +-
+ src/components/pos/payment-dialog.tsx       |  142 +-
+ src/components/pos/pos-terminal.tsx         |   48 +
+ src/components/pos/use-cart.ts              |   53 +-
+ src/components/sales/sale-actions.tsx       |   95 +-
+ src/lib/audit-labels.ts                     |    1 +
+ src/lib/printing/receipt.ts                 |    5 +
+ src/lib/validators/sales.ts                 |   11 +
+ src/server/actions/expenses.ts              |    8 +-
+ src/server/actions/sales.ts                 |   19 +-
+ src/server/db/schema.ts                     |    2 +
+ src/server/queries/records.ts               |   24 +-
+ src/server/services/expenses.ts             |    5 +-
+ src/server/services/sales.ts                |   85 +-
+ tests/e2e/forfaits.spec.ts                  |    3 +-
+ tests/e2e/nouveautes.spec.ts                |   53 +
+ tests/integration/nouveautes.test.ts        |  166 +
+ 23 files changed, 4576 insertions(+), 68 deletions(-)
+ create mode 100644 drizzle/0004_pay_later.sql
+ create mode 100644 drizzle/meta/0004_snapshot.json
+ create mode 100644 tests/e2e/nouveautes.spec.ts
+ create mode 100644 tests/integration/nouveautes.test.ts
+
+diff --git a/drizzle/0004_pay_later.sql b/drizzle/0004_pay_later.sql
+new file mode 100644
+index 0000000..c1685b9
+--- /dev/null
++++ b/drizzle/0004_pay_later.sql
+@@ -0,0 +1 @@
++ALTER TABLE "sales" ADD COLUMN "amount_due" integer DEFAULT 0 NOT NULL;
+\ No newline at end of file
+diff --git a/drizzle/meta/0004_snapshot.json b/drizzle/meta/0004_snapshot.json
+new file mode 100644
+index 0000000..3c88e4c
+--- /dev/null
++++ b/drizzle/meta/0004_snapshot.json
+@@ -0,0 +1,3733 @@
++{
++  "id": "35b556e5-064f-490e-a91b-04a23c7d1691",
++  "prevId": "8e55dde7-e33b-4790-bc5a-32b5783e65ce",
++  "version": "7",
++  "dialect": "postgresql",
++  "tables": {
++    "public.appointments": {
++      "name": "appointments",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "customer_id": {
++          "name": "customer_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "employee_id": {
++          "name": "employee_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "starts_at": {
++          "name": "starts_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "duration_minutes": {
++          "name": "duration_minutes",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "status": {
++          "name": "status",
++          "type": "appointment_status",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'SCHEDULED'"
++        },
++        "notes": {
++          "name": "notes",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "sale_id": {
++          "name": "sale_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "reminder_sent_at": {
++          "name": "reminder_sent_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_by_id": {
++          "name": "created_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "appointments_salon_start_idx": {
++          "name": "appointments_salon_start_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "starts_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "appointments_employee_idx": {
++          "name": "appointments_employee_idx",
++          "columns": [
++            {
++              "expression": "employee_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "starts_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "appointments_salon_id_salons_id_fk": {
++          "name": "appointments_salon_id_salons_id_fk",
++          "tableFrom": "appointments",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "appointments_customer_id_customers_id_fk": {
++          "name": "appointments_customer_id_customers_id_fk",
++          "tableFrom": "appointments",
++          "tableTo": "customers",
++          "columnsFrom": [
++            "customer_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "appointments_service_id_services_id_fk": {
++          "name": "appointments_service_id_services_id_fk",
++          "tableFrom": "appointments",
++          "tableTo": "services",
++          "columnsFrom": [
++            "service_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "appointments_employee_id_employees_id_fk": {
++          "name": "appointments_employee_id_employees_id_fk",
++          "tableFrom": "appointments",
++          "tableTo": "employees",
++          "columnsFrom": [
++            "employee_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "appointments_sale_id_sales_id_fk": {
++          "name": "appointments_sale_id_sales_id_fk",
++          "tableFrom": "appointments",
++          "tableTo": "sales",
++          "columnsFrom": [
++            "sale_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "appointments_created_by_id_users_id_fk": {
++          "name": "appointments_created_by_id_users_id_fk",
++          "tableFrom": "appointments",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.audit_logs": {
++      "name": "audit_logs",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "user_id": {
++          "name": "user_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "user_name": {
++          "name": "user_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "action": {
++          "name": "action",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "entity_type": {
++          "name": "entity_type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "entity_id": {
++          "name": "entity_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "metadata": {
++          "name": "metadata",
++          "type": "jsonb",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "audit_logs_salon_created_idx": {
++          "name": "audit_logs_salon_created_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "created_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "audit_logs_salon_id_salons_id_fk": {
++          "name": "audit_logs_salon_id_salons_id_fk",
++          "tableFrom": "audit_logs",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "audit_logs_user_id_users_id_fk": {
++          "name": "audit_logs_user_id_users_id_fk",
++          "tableFrom": "audit_logs",
++          "tableTo": "users",
++          "columnsFrom": [
++            "user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.card_plans": {
++      "name": "card_plans",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "price": {
++          "name": "price",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sessions": {
++          "name": "sessions",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "validity_days": {
++          "name": "validity_days",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "service_ids": {
++          "name": "service_ids",
++          "type": "uuid[]",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'{}'::uuid[]"
++        },
++        "is_active": {
++          "name": "is_active",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": true
++        },
++        "sort_order": {
++          "name": "sort_order",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {
++        "card_plans_salon_idx": {
++          "name": "card_plans_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "card_plans_salon_id_salons_id_fk": {
++          "name": "card_plans_salon_id_salons_id_fk",
++          "tableFrom": "card_plans",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.card_redemptions": {
++      "name": "card_redemptions",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "card_id": {
++          "name": "card_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sale_id": {
++          "name": "sale_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sale_item_id": {
++          "name": "sale_item_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sessions": {
++          "name": "sessions",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "value": {
++          "name": "value",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "reversed_at": {
++          "name": "reversed_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "card_redemptions_card_idx": {
++          "name": "card_redemptions_card_idx",
++          "columns": [
++            {
++              "expression": "card_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "card_redemptions_salon_id_salons_id_fk": {
++          "name": "card_redemptions_salon_id_salons_id_fk",
++          "tableFrom": "card_redemptions",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "card_redemptions_card_id_customer_cards_id_fk": {
++          "name": "card_redemptions_card_id_customer_cards_id_fk",
++          "tableFrom": "card_redemptions",
++          "tableTo": "customer_cards",
++          "columnsFrom": [
++            "card_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "card_redemptions_sale_id_sales_id_fk": {
++          "name": "card_redemptions_sale_id_sales_id_fk",
++          "tableFrom": "card_redemptions",
++          "tableTo": "sales",
++          "columnsFrom": [
++            "sale_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.cash_movements": {
++      "name": "cash_movements",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "cash_register_id": {
++          "name": "cash_register_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "type": {
++          "name": "type",
++          "type": "cash_movement_type",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "amount": {
++          "name": "amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "sale_id": {
++          "name": "sale_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "expense_id": {
++          "name": "expense_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_by_id": {
++          "name": "created_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "cash_movements_register_idx": {
++          "name": "cash_movements_register_idx",
++          "columns": [
++            {
++              "expression": "cash_register_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "cash_movements_salon_id_salons_id_fk": {
++          "name": "cash_movements_salon_id_salons_id_fk",
++          "tableFrom": "cash_movements",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "cash_movements_cash_register_id_cash_registers_id_fk": {
++          "name": "cash_movements_cash_register_id_cash_registers_id_fk",
++          "tableFrom": "cash_movements",
++          "tableTo": "cash_registers",
++          "columnsFrom": [
++            "cash_register_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "cash_movements_sale_id_sales_id_fk": {
++          "name": "cash_movements_sale_id_sales_id_fk",
++          "tableFrom": "cash_movements",
++          "tableTo": "sales",
++          "columnsFrom": [
++            "sale_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "cash_movements_created_by_id_users_id_fk": {
++          "name": "cash_movements_created_by_id_users_id_fk",
++          "tableFrom": "cash_movements",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.cash_registers": {
++      "name": "cash_registers",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "status": {
++          "name": "status",
++          "type": "cash_register_status",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'OPEN'"
++        },
++        "opening_float": {
++          "name": "opening_float",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "opened_by_id": {
++          "name": "opened_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "opened_at": {
++          "name": "opened_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "closed_by_id": {
++          "name": "closed_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "closed_at": {
++          "name": "closed_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "expected_amount": {
++          "name": "expected_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "counted_amount": {
++          "name": "counted_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "variance": {
++          "name": "variance",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "closing_note": {
++          "name": "closing_note",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "cash_registers_salon_idx": {
++          "name": "cash_registers_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "opened_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "cash_registers_one_open": {
++          "name": "cash_registers_one_open",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": true,
++          "where": "\"cash_registers\".\"status\" = 'OPEN'",
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "cash_registers_salon_id_salons_id_fk": {
++          "name": "cash_registers_salon_id_salons_id_fk",
++          "tableFrom": "cash_registers",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "cash_registers_opened_by_id_users_id_fk": {
++          "name": "cash_registers_opened_by_id_users_id_fk",
++          "tableFrom": "cash_registers",
++          "tableTo": "users",
++          "columnsFrom": [
++            "opened_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "cash_registers_closed_by_id_users_id_fk": {
++          "name": "cash_registers_closed_by_id_users_id_fk",
++          "tableFrom": "cash_registers",
++          "tableTo": "users",
++          "columnsFrom": [
++            "closed_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.commissions": {
++      "name": "commissions",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sale_item_id": {
++          "name": "sale_item_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "employee_id": {
++          "name": "employee_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "base_amount": {
++          "name": "base_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "rate": {
++          "name": "rate",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "amount": {
++          "name": "amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "status": {
++          "name": "status",
++          "type": "commission_status",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'PENDING'"
++        },
++        "paid_at": {
++          "name": "paid_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "payout_expense_id": {
++          "name": "payout_expense_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "commissions_employee_idx": {
++          "name": "commissions_employee_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "employee_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "created_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "commissions_salon_id_salons_id_fk": {
++          "name": "commissions_salon_id_salons_id_fk",
++          "tableFrom": "commissions",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "commissions_sale_item_id_sale_items_id_fk": {
++          "name": "commissions_sale_item_id_sale_items_id_fk",
++          "tableFrom": "commissions",
++          "tableTo": "sale_items",
++          "columnsFrom": [
++            "sale_item_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "commissions_employee_id_employees_id_fk": {
++          "name": "commissions_employee_id_employees_id_fk",
++          "tableFrom": "commissions",
++          "tableTo": "employees",
++          "columnsFrom": [
++            "employee_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.counters": {
++      "name": "counters",
++      "schema": "",
++      "columns": {
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "key": {
++          "name": "key",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "value": {
++          "name": "value",
++          "type": "bigint",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "counters_salon_id_salons_id_fk": {
++          "name": "counters_salon_id_salons_id_fk",
++          "tableFrom": "counters",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {
++        "counters_salon_id_key_pk": {
++          "name": "counters_salon_id_key_pk",
++          "columns": [
++            "salon_id",
++            "key"
++          ]
++        }
++      },
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.customer_cards": {
++      "name": "customer_cards",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "customer_id": {
++          "name": "customer_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "plan_id": {
++          "name": "plan_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "price_paid": {
++          "name": "price_paid",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "total_sessions": {
++          "name": "total_sessions",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "remaining_sessions": {
++          "name": "remaining_sessions",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "service_ids": {
++          "name": "service_ids",
++          "type": "uuid[]",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'{}'::uuid[]"
++        },
++        "sale_id": {
++          "name": "sale_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "sale_item_id": {
++          "name": "sale_item_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "purchased_at": {
++          "name": "purchased_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "status": {
++          "name": "status",
++          "type": "customer_card_status",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'ACTIVE'"
++        },
++        "cancelled_at": {
++          "name": "cancelled_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "customer_cards_customer_idx": {
++          "name": "customer_cards_customer_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "customer_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "customer_cards_salon_id_salons_id_fk": {
++          "name": "customer_cards_salon_id_salons_id_fk",
++          "tableFrom": "customer_cards",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "customer_cards_customer_id_customers_id_fk": {
++          "name": "customer_cards_customer_id_customers_id_fk",
++          "tableFrom": "customer_cards",
++          "tableTo": "customers",
++          "columnsFrom": [
++            "customer_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "customer_cards_plan_id_card_plans_id_fk": {
++          "name": "customer_cards_plan_id_card_plans_id_fk",
++          "tableFrom": "customer_cards",
++          "tableTo": "card_plans",
++          "columnsFrom": [
++            "plan_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "customer_cards_sale_id_sales_id_fk": {
++          "name": "customer_cards_sale_id_sales_id_fk",
++          "tableFrom": "customer_cards",
++          "tableTo": "sales",
++          "columnsFrom": [
++            "sale_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.customers": {
++      "name": "customers",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "first_name": {
++          "name": "first_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "last_name": {
++          "name": "last_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "''"
++        },
++        "phone": {
++          "name": "phone",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "email": {
++          "name": "email",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "birth_date": {
++          "name": "birth_date",
++          "type": "date",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "notes": {
++          "name": "notes",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "last_visit_at": {
++          "name": "last_visit_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "loyalty_points": {
++          "name": "loyalty_points",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "marketing_consent": {
++          "name": "marketing_consent",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {
++        "customers_salon_idx": {
++          "name": "customers_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "customers_phone_idx": {
++          "name": "customers_phone_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "phone",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "customers_salon_id_salons_id_fk": {
++          "name": "customers_salon_id_salons_id_fk",
++          "tableFrom": "customers",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.employees": {
++      "name": "employees",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "first_name": {
++          "name": "first_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "last_name": {
++          "name": "last_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "''"
++        },
++        "phone": {
++          "name": "phone",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "job_title": {
++          "name": "job_title",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'Coiffeuse'"
++        },
++        "status": {
++          "name": "status",
++          "type": "employee_status",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'ACTIVE'"
++        },
++        "hire_date": {
++          "name": "hire_date",
++          "type": "date",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "compensation_type": {
++          "name": "compensation_type",
++          "type": "compensation_type",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'COMMISSION'"
++        },
++        "fixed_salary": {
++          "name": "fixed_salary",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "commission_rate": {
++          "name": "commission_rate",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "color": {
++          "name": "color",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'#B4694A'"
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {
++        "employees_salon_idx": {
++          "name": "employees_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "employees_salon_id_salons_id_fk": {
++          "name": "employees_salon_id_salons_id_fk",
++          "tableFrom": "employees",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.expense_categories": {
++      "name": "expense_categories",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "code": {
++          "name": "code",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sort_order": {
++          "name": "sort_order",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "expense_categories_code_unique": {
++          "name": "expense_categories_code_unique",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "code",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": true,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "expense_categories_salon_id_salons_id_fk": {
++          "name": "expense_categories_salon_id_salons_id_fk",
++          "tableFrom": "expense_categories",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.expenses": {
++      "name": "expenses",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "category_id": {
++          "name": "category_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "amount": {
++          "name": "amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "date": {
++          "name": "date",
++          "type": "date",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "payment_method": {
++          "name": "payment_method",
++          "type": "expense_payment_method",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'CASH'"
++        },
++        "paid_from_register": {
++          "name": "paid_from_register",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": false
++        },
++        "attachment_id": {
++          "name": "attachment_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_by_id": {
++          "name": "created_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "deleted_by_id": {
++          "name": "deleted_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {
++        "expenses_salon_date_idx": {
++          "name": "expenses_salon_date_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "date",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "expenses_salon_id_salons_id_fk": {
++          "name": "expenses_salon_id_salons_id_fk",
++          "tableFrom": "expenses",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "expenses_category_id_expense_categories_id_fk": {
++          "name": "expenses_category_id_expense_categories_id_fk",
++          "tableFrom": "expenses",
++          "tableTo": "expense_categories",
++          "columnsFrom": [
++            "category_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "expenses_attachment_id_files_id_fk": {
++          "name": "expenses_attachment_id_files_id_fk",
++          "tableFrom": "expenses",
++          "tableTo": "files",
++          "columnsFrom": [
++            "attachment_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "expenses_created_by_id_users_id_fk": {
++          "name": "expenses_created_by_id_users_id_fk",
++          "tableFrom": "expenses",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "expenses_deleted_by_id_users_id_fk": {
++          "name": "expenses_deleted_by_id_users_id_fk",
++          "tableFrom": "expenses",
++          "tableTo": "users",
++          "columnsFrom": [
++            "deleted_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.files": {
++      "name": "files",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "filename": {
++          "name": "filename",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "mime_type": {
++          "name": "mime_type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "size": {
++          "name": "size",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "data": {
++          "name": "data",
++          "type": "bytea",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "created_by_id": {
++          "name": "created_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "files_salon_id_salons_id_fk": {
++          "name": "files_salon_id_salons_id_fk",
++          "tableFrom": "files",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "files_created_by_id_users_id_fk": {
++          "name": "files_created_by_id_users_id_fk",
++          "tableFrom": "files",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.payments": {
++      "name": "payments",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "sale_id": {
++          "name": "sale_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "kind": {
++          "name": "kind",
++          "type": "payment_kind",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'PAYMENT'"
++        },
++        "method": {
++          "name": "method",
++          "type": "payment_method",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "amount": {
++          "name": "amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "amount_received": {
++          "name": "amount_received",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "change_given": {
++          "name": "change_given",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "reference": {
++          "name": "reference",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_by_id": {
++          "name": "created_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "payments_sale_idx": {
++          "name": "payments_sale_idx",
++          "columns": [
++            {
++              "expression": "sale_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "payments_salon_created_idx": {
++          "name": "payments_salon_created_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "created_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "payments_sale_id_sales_id_fk": {
++          "name": "payments_sale_id_sales_id_fk",
++          "tableFrom": "payments",
++          "tableTo": "sales",
++          "columnsFrom": [
++            "sale_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "payments_salon_id_salons_id_fk": {
++          "name": "payments_salon_id_salons_id_fk",
++          "tableFrom": "payments",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "payments_created_by_id_users_id_fk": {
++          "name": "payments_created_by_id_users_id_fk",
++          "tableFrom": "payments",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.products": {
++      "name": "products",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "supplier_id": {
++          "name": "supplier_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sku": {
++          "name": "sku",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "unit": {
++          "name": "unit",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'unité'"
++        },
++        "purchase_price": {
++          "name": "purchase_price",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "sale_price": {
++          "name": "sale_price",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "stock_quantity": {
++          "name": "stock_quantity",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "alert_threshold": {
++          "name": "alert_threshold",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "is_active": {
++          "name": "is_active",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": true
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "products_salon_id_salons_id_fk": {
++          "name": "products_salon_id_salons_id_fk",
++          "tableFrom": "products",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "products_supplier_id_suppliers_id_fk": {
++          "name": "products_supplier_id_suppliers_id_fk",
++          "tableFrom": "products",
++          "tableTo": "suppliers",
++          "columnsFrom": [
++            "supplier_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.sale_items": {
++      "name": "sale_items",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "sale_id": {
++          "name": "sale_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "item_type": {
++          "name": "item_type",
++          "type": "sale_item_type",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'SERVICE'"
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "product_id": {
++          "name": "product_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "category_name": {
++          "name": "category_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "unit_price": {
++          "name": "unit_price",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "quantity": {
++          "name": "quantity",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 1
++        },
++        "line_subtotal": {
++          "name": "line_subtotal",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "discount_amount": {
++          "name": "discount_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "line_total": {
++          "name": "line_total",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "refunded_amount": {
++          "name": "refunded_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "card_plan_id": {
++          "name": "card_plan_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "customer_card_id": {
++          "name": "customer_card_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "employee_id": {
++          "name": "employee_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "employee_name": {
++          "name": "employee_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "commission_base": {
++          "name": "commission_base",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "commission_rate": {
++          "name": "commission_rate",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "commission_amount": {
++          "name": "commission_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "sale_items_sale_idx": {
++          "name": "sale_items_sale_idx",
++          "columns": [
++            {
++              "expression": "sale_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "sale_items_employee_idx": {
++          "name": "sale_items_employee_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "employee_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "sale_items_service_idx": {
++          "name": "sale_items_service_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "service_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "sale_items_sale_id_sales_id_fk": {
++          "name": "sale_items_sale_id_sales_id_fk",
++          "tableFrom": "sale_items",
++          "tableTo": "sales",
++          "columnsFrom": [
++            "sale_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "sale_items_salon_id_salons_id_fk": {
++          "name": "sale_items_salon_id_salons_id_fk",
++          "tableFrom": "sale_items",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "sale_items_service_id_services_id_fk": {
++          "name": "sale_items_service_id_services_id_fk",
++          "tableFrom": "sale_items",
++          "tableTo": "services",
++          "columnsFrom": [
++            "service_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "sale_items_employee_id_employees_id_fk": {
++          "name": "sale_items_employee_id_employees_id_fk",
++          "tableFrom": "sale_items",
++          "tableTo": "employees",
++          "columnsFrom": [
++            "employee_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.sales": {
++      "name": "sales",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "number": {
++          "name": "number",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "customer_id": {
++          "name": "customer_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "customer_name": {
++          "name": "customer_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "cashier_id": {
++          "name": "cashier_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "cash_register_id": {
++          "name": "cash_register_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "appointment_id": {
++          "name": "appointment_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "status": {
++          "name": "status",
++          "type": "sale_status",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'COMPLETED'"
++        },
++        "subtotal": {
++          "name": "subtotal",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "discount_type": {
++          "name": "discount_type",
++          "type": "discount_type",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "discount_value": {
++          "name": "discount_value",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "discount_amount": {
++          "name": "discount_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "total": {
++          "name": "total",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "refunded_amount": {
++          "name": "refunded_amount",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "amount_due": {
++          "name": "amount_due",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "note": {
++          "name": "note",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "cancelled_at": {
++          "name": "cancelled_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "cancelled_by_id": {
++          "name": "cancelled_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "cancel_reason": {
++          "name": "cancel_reason",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "sales_salon_number_unique": {
++          "name": "sales_salon_number_unique",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "number",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": true,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "sales_salon_created_idx": {
++          "name": "sales_salon_created_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "created_at",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "sales_customer_idx": {
++          "name": "sales_customer_idx",
++          "columns": [
++            {
++              "expression": "customer_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "sales_salon_id_salons_id_fk": {
++          "name": "sales_salon_id_salons_id_fk",
++          "tableFrom": "sales",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "sales_customer_id_customers_id_fk": {
++          "name": "sales_customer_id_customers_id_fk",
++          "tableFrom": "sales",
++          "tableTo": "customers",
++          "columnsFrom": [
++            "customer_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        },
++        "sales_cashier_id_users_id_fk": {
++          "name": "sales_cashier_id_users_id_fk",
++          "tableFrom": "sales",
++          "tableTo": "users",
++          "columnsFrom": [
++            "cashier_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "sales_cash_register_id_cash_registers_id_fk": {
++          "name": "sales_cash_register_id_cash_registers_id_fk",
++          "tableFrom": "sales",
++          "tableTo": "cash_registers",
++          "columnsFrom": [
++            "cash_register_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "sales_cancelled_by_id_users_id_fk": {
++          "name": "sales_cancelled_by_id_users_id_fk",
++          "tableFrom": "sales",
++          "tableTo": "users",
++          "columnsFrom": [
++            "cancelled_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.salons": {
++      "name": "salons",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "address": {
++          "name": "address",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "phone": {
++          "name": "phone",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "email": {
++          "name": "email",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "currency": {
++          "name": "currency",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'FCFA'"
++        },
++        "timezone": {
++          "name": "timezone",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'Africa/Dakar'"
++        },
++        "logo_file_id": {
++          "name": "logo_file_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "opening_hours": {
++          "name": "opening_hours",
++          "type": "jsonb",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "settings": {
++          "name": "settings",
++          "type": "jsonb",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "'{\"varianceNoteRequiredFor\":[\"CASHIER\"],\"receiptFooter\":\"Merci de votre visite !\",\"receiptWidth\":80}'::jsonb"
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.service_categories": {
++      "name": "service_categories",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "sort_order": {
++          "name": "sort_order",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "is_active": {
++          "name": "is_active",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": true
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "service_categories_salon_idx": {
++          "name": "service_categories_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "service_categories_salon_id_salons_id_fk": {
++          "name": "service_categories_salon_id_salons_id_fk",
++          "tableFrom": "service_categories",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.services": {
++      "name": "services",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "category_id": {
++          "name": "category_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "price": {
++          "name": "price",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "duration_minutes": {
++          "name": "duration_minutes",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 30
++        },
++        "commission_rate": {
++          "name": "commission_rate",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "is_active": {
++          "name": "is_active",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": true
++        },
++        "sort_order": {
++          "name": "sort_order",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "default": 0
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {
++        "services_salon_idx": {
++          "name": "services_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            },
++            {
++              "expression": "category_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "services_salon_id_salons_id_fk": {
++          "name": "services_salon_id_salons_id_fk",
++          "tableFrom": "services",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "services_category_id_service_categories_id_fk": {
++          "name": "services_category_id_service_categories_id_fk",
++          "tableFrom": "services",
++          "tableTo": "service_categories",
++          "columnsFrom": [
++            "category_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.sessions": {
++      "name": "sessions",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true
++        },
++        "user_id": {
++          "name": "user_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "user_agent": {
++          "name": "user_agent",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "sessions_user_idx": {
++          "name": "sessions_user_idx",
++          "columns": [
++            {
++              "expression": "user_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "sessions_user_id_users_id_fk": {
++          "name": "sessions_user_id_users_id_fk",
++          "tableFrom": "sessions",
++          "tableTo": "users",
++          "columnsFrom": [
++            "user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.stock_movements": {
++      "name": "stock_movements",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "product_id": {
++          "name": "product_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "type": {
++          "name": "type",
++          "type": "stock_movement_type",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "quantity": {
++          "name": "quantity",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "unit_cost": {
++          "name": "unit_cost",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "sale_item_id": {
++          "name": "sale_item_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "note": {
++          "name": "note",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_by_id": {
++          "name": "created_by_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "stock_movements_salon_id_salons_id_fk": {
++          "name": "stock_movements_salon_id_salons_id_fk",
++          "tableFrom": "stock_movements",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "stock_movements_product_id_products_id_fk": {
++          "name": "stock_movements_product_id_products_id_fk",
++          "tableFrom": "stock_movements",
++          "tableTo": "products",
++          "columnsFrom": [
++            "product_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "stock_movements_sale_item_id_sale_items_id_fk": {
++          "name": "stock_movements_sale_item_id_sale_items_id_fk",
++          "tableFrom": "stock_movements",
++          "tableTo": "sale_items",
++          "columnsFrom": [
++            "sale_item_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        },
++        "stock_movements_created_by_id_users_id_fk": {
++          "name": "stock_movements_created_by_id_users_id_fk",
++          "tableFrom": "stock_movements",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.suppliers": {
++      "name": "suppliers",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "phone": {
++          "name": "phone",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "notes": {
++          "name": "notes",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "suppliers_salon_id_salons_id_fk": {
++          "name": "suppliers_salon_id_salons_id_fk",
++          "tableFrom": "suppliers",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    },
++    "public.users": {
++      "name": "users",
++      "schema": "",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "uuid",
++          "primaryKey": true,
++          "notNull": true,
++          "default": "gen_random_uuid()"
++        },
++        "salon_id": {
++          "name": "salon_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "email": {
++          "name": "email",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "password_hash": {
++          "name": "password_hash",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "full_name": {
++          "name": "full_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "role": {
++          "name": "role",
++          "type": "user_role",
++          "typeSchema": "public",
++          "primaryKey": false,
++          "notNull": true
++        },
++        "employee_id": {
++          "name": "employee_id",
++          "type": "uuid",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "is_active": {
++          "name": "is_active",
++          "type": "boolean",
++          "primaryKey": false,
++          "notNull": true,
++          "default": true
++        },
++        "last_login_at": {
++          "name": "last_login_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "timestamp with time zone",
++          "primaryKey": false,
++          "notNull": true,
++          "default": "now()"
++        }
++      },
++      "indexes": {
++        "users_email_unique": {
++          "name": "users_email_unique",
++          "columns": [
++            {
++              "expression": "lower(\"email\")",
++              "asc": true,
++              "isExpression": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": true,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        },
++        "users_salon_idx": {
++          "name": "users_salon_idx",
++          "columns": [
++            {
++              "expression": "salon_id",
++              "isExpression": false,
++              "asc": true,
++              "nulls": "last"
++            }
++          ],
++          "isUnique": false,
++          "concurrently": false,
++          "method": "btree",
++          "with": {}
++        }
++      },
++      "foreignKeys": {
++        "users_salon_id_salons_id_fk": {
++          "name": "users_salon_id_salons_id_fk",
++          "tableFrom": "users",
++          "tableTo": "salons",
++          "columnsFrom": [
++            "salon_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "users_employee_id_employees_id_fk": {
++          "name": "users_employee_id_employees_id_fk",
++          "tableFrom": "users",
++          "tableTo": "employees",
++          "columnsFrom": [
++            "employee_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "set null",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "policies": {},
++      "checkConstraints": {},
++      "isRLSEnabled": false
++    }
++  },
++  "enums": {
++    "public.appointment_status": {
++      "name": "appointment_status",
++      "schema": "public",
++      "values": [
++        "SCHEDULED",
++        "CONFIRMED",
++        "ARRIVED",
++        "COMPLETED",
++        "CANCELLED",
++        "NO_SHOW"
++      ]
++    },
++    "public.cash_movement_type": {
++      "name": "cash_movement_type",
++      "schema": "public",
++      "values": [
++        "SALE",
++        "REFUND",
++        "CANCELLATION",
++        "IN",
++        "OUT",
++        "EXPENSE"
++      ]
++    },
++    "public.cash_register_status": {
++      "name": "cash_register_status",
++      "schema": "public",
++      "values": [
++        "OPEN",
++        "CLOSED"
++      ]
++    },
++    "public.commission_status": {
++      "name": "commission_status",
++      "schema": "public",
++      "values": [
++        "PENDING",
++        "PAID",
++        "CANCELLED"
++      ]
++    },
++    "public.compensation_type": {
++      "name": "compensation_type",
++      "schema": "public",
++      "values": [
++        "FIXED",
++        "COMMISSION",
++        "MIXED"
++      ]
++    },
++    "public.customer_card_status": {
++      "name": "customer_card_status",
++      "schema": "public",
++      "values": [
++        "ACTIVE",
++        "CANCELLED"
++      ]
++    },
++    "public.discount_type": {
++      "name": "discount_type",
++      "schema": "public",
++      "values": [
++        "AMOUNT",
++        "PERCENT"
++      ]
++    },
++    "public.employee_status": {
++      "name": "employee_status",
++      "schema": "public",
++      "values": [
++        "ACTIVE",
++        "INACTIVE"
++      ]
++    },
++    "public.expense_payment_method": {
++      "name": "expense_payment_method",
++      "schema": "public",
++      "values": [
++        "CASH",
++        "WAVE",
++        "ORANGE_MONEY",
++        "CARD",
++        "BANK_TRANSFER"
++      ]
++    },
++    "public.payment_kind": {
++      "name": "payment_kind",
++      "schema": "public",
++      "values": [
++        "PAYMENT",
++        "REFUND"
++      ]
++    },
++    "public.payment_method": {
++      "name": "payment_method",
++      "schema": "public",
++      "values": [
++        "CASH",
++        "WAVE",
++        "ORANGE_MONEY",
++        "CARD"
++      ]
++    },
++    "public.sale_item_type": {
++      "name": "sale_item_type",
++      "schema": "public",
++      "values": [
++        "SERVICE",
++        "PRODUCT",
++        "CARD"
++      ]
++    },
++    "public.sale_status": {
++      "name": "sale_status",
++      "schema": "public",
++      "values": [
++        "COMPLETED",
++        "PARTIALLY_REFUNDED",
++        "REFUNDED",
++        "CANCELLED"
++      ]
++    },
++    "public.stock_movement_type": {
++      "name": "stock_movement_type",
++      "schema": "public",
++      "values": [
++        "PURCHASE",
++        "SALE",
++        "USAGE",
++        "ADJUSTMENT"
++      ]
++    },
++    "public.user_role": {
++      "name": "user_role",
++      "schema": "public",
++      "values": [
++        "OWNER",
++        "MANAGER",
++        "CASHIER",
++        "STYLIST"
++      ]
++    }
++  },
++  "schemas": {},
++  "sequences": {},
++  "roles": {},
++  "policies": {},
++  "views": {},
++  "_meta": {
++    "columns": {},
++    "schemas": {},
++    "tables": {}
++  }
++}
+\ No newline at end of file
+diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
+index 4cce237..bc048ee 100644
+--- a/drizzle/meta/_journal.json
++++ b/drizzle/meta/_journal.json
+@@ -29,6 +29,13 @@
+       "when": 1790725447309,
+       "tag": "0003_subscription_cards",
+       "breakpoints": true
++    },
++    {
++      "idx": 4,
++      "version": "7",
++      "when": 1796267361782,
++      "tag": "0004_pay_later",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/src/app/(app)/comptabilite/page.tsx b/src/app/(app)/comptabilite/page.tsx
+index b0a9eff..5e7e0ff 100644
+--- a/src/app/(app)/comptabilite/page.tsx
++++ b/src/app/(app)/comptabilite/page.tsx
+@@ -1,4 +1,4 @@
+-import { Info, Landmark, TicketCheck } from "lucide-react";
++import { Info, Landmark, TicketCheck, Vault } from "lucide-react";
+ import type { Metadata } from "next";
+ import Link from "next/link";
+ import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
+@@ -34,17 +34,22 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
+   const p = periodFromParams(sp, tz, "month");
+   const scope = { salonId: salon.id, tz };
+   const evolution = lastMonths(12, tz);
++  // Depuis le début : tous les encaissements et toutes les dépenses, tous mois confondus.
++  const allTime = { start: new Date("2000-01-01T00:00:00Z"), end: new Date("2100-01-01T00:00:00Z") };
+ 
+-  const [income, previousIncome, byCategory, prevByCategory, payIn, payOut, monthly, cards] = await Promise.all([
+-    getIncomeBreakdown(scope, p.range),
+-    getIncomeBreakdown(scope, p.previous),
+-    getExpensesByCategory(scope, p.range),
+-    getExpensesByCategory(scope, p.previous),
+-    getPaymentsByMethod(scope, p.range),
+-    getExpensesByMethod(scope, p.range),
+-    getMonthlyEvolution(scope, evolution.range),
+-    getCardsReport(salon.id, p.range),
+-  ]);
++  const [income, previousIncome, byCategory, prevByCategory, payIn, payOut, monthly, cards, allIn, allOut] =
++    await Promise.all([
++      getIncomeBreakdown(scope, p.range),
++      getIncomeBreakdown(scope, p.previous),
++      getExpensesByCategory(scope, p.range),
++      getExpensesByCategory(scope, p.previous),
++      getPaymentsByMethod(scope, p.range),
++      getExpensesByMethod(scope, p.range),
++      getMonthlyEvolution(scope, evolution.range),
++      getCardsReport(salon.id, p.range),
++      getPaymentsByMethod(scope, allTime),
++      getExpensesByMethod(scope, allTime),
++    ]);
+ 
+   const sumExpenses = (rows: { amount: number }[]) => rows.reduce((a, r) => a + r.amount, 0);
+   const statement = buildIncomeStatement({ ...income, expenses: sumExpenses(byCategory) });
+@@ -53,6 +58,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
+     payIn,
+     payOut.map((r) => ({ method: r.method, amount: r.amount })),
+   );
++  const remaining = buildTreasury(
++    allIn,
++    allOut.map((r) => ({ method: r.method, amount: r.amount })),
++  );
+   const months = mergeMonthly(evolution.months, monthly.revenue, monthly.expenses).map((m) => {
+     const date = new Date(`${m.month}-15T12:00:00Z`);
+     return { ...m, label: formatDate(date, "MMM", "UTC"), fullLabel: formatDate(date, "MMMM yyyy", "UTC") };
+@@ -70,6 +79,50 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
+         description="Compte de résultat, trésorerie et évolution du salon."
+         className="mb-0 sm:mb-0"
+       />
++
++      <Card>
++        <CardHeader>
++          <CardTitle className="flex items-center gap-2">
++            <Vault className="text-faint size-[18px]" /> Reste en caisse
++          </CardTitle>
++          <CardDescription>
++            Depuis le début, tous mois confondus : total encaissé moins toutes les dépenses.
++          </CardDescription>
++        </CardHeader>
++        <CardContent className="flex flex-col gap-4">
++          <div className="grid gap-4 sm:grid-cols-3">
++            <div>
++              <div className="kicker-muted">Total encaissé</div>
++              <Money amount={remaining.inflow} currency={currency} className="mt-1.5 block text-xl font-extrabold" />
++            </div>
++            <div>
++              <div className="kicker-muted">Total des dépenses</div>
++              <Money amount={remaining.outflow} currency={currency} className="mt-1.5 block text-xl font-extrabold" />
++            </div>
++            <div>
++              <div className="kicker-muted">Reste</div>
++              <Money
++                amount={remaining.balance}
++                currency={currency}
++                className={cn("mt-1.5 block text-2xl font-extrabold", remaining.balance < 0 && "text-destructive")}
++              />
++            </div>
++          </div>
++          {remaining.rows.length > 1 && (
++            <div className="border-border flex flex-wrap gap-x-6 gap-y-1 border-t pt-3 text-sm">
++              {remaining.rows.map((r) => (
++                <span key={r.method} className="text-muted-foreground">
++                  {EXPENSE_PAYMENT_METHOD_LABELS[r.method]} :{" "}
++                  <span className={cn("tabular text-foreground font-bold", r.balance < 0 && "text-destructive")}>
++                    {formatNumber(r.balance)} {currency}
++                  </span>
++                </span>
++              ))}
++            </div>
++          )}
++        </CardContent>
++      </Card>
++
+       <PeriodFilter value={p.period} from={p.from} to={p.to} />
+ 
+       <div className="grid gap-4 sm:grid-cols-3">
+diff --git a/src/app/(app)/ventes/[id]/page.tsx b/src/app/(app)/ventes/[id]/page.tsx
+index c564125..a21b147 100644
+--- a/src/app/(app)/ventes/[id]/page.tsx
++++ b/src/app/(app)/ventes/[id]/page.tsx
+@@ -1,7 +1,12 @@
+ import { ArrowLeft, Printer } from "lucide-react";
+ import Link from "next/link";
+ import { notFound } from "next/navigation";
+-import { CancelSaleButton, CorrectSaleButton, RefundSaleButton } from "@/components/sales/sale-actions";
++import {
++  CancelSaleButton,
++  CorrectSaleButton,
++  RefundSaleButton,
++  SettleDueButton,
++} from "@/components/sales/sale-actions";
+ import { Money } from "@/components/shared/money";
+ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+@@ -32,7 +37,8 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
+   const currency = salon.currency;
+   const catalog = can(user.role, "sales.correct") ? await getPosCatalog(salon.id) : null;
+   const active = sale.status !== "CANCELLED";
+-  const refundable = sale.total - sale.refundedAmount;
++  const due = active ? sale.amountDue : 0;
++  const refundable = sale.total - sale.amountDue - sale.refundedAmount;
+ 
+   return (
+     <div className="mx-auto flex max-w-4xl flex-col gap-6">
+@@ -51,11 +57,29 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
+             {formatDate(sale.createdAt, "EEEE d MMMM yyyy 'à' HH:mm", tz)} · encaissée par {sale.cashierName}
+           </p>
+         </div>
+-        <Badge variant={statusVariant[sale.status]} className="self-start px-3 py-1 text-sm sm:self-auto">
+-          {SALE_STATUS_LABELS[sale.status]}
+-        </Badge>
++        {due > 0 ? (
++          <Badge variant="warning" className="self-start px-3 py-1 text-sm sm:self-auto">
++            En attente de paiement
++          </Badge>
++        ) : (
++          <Badge variant={statusVariant[sale.status]} className="self-start px-3 py-1 text-sm sm:self-auto">
++            {SALE_STATUS_LABELS[sale.status]}
++          </Badge>
++        )}
+       </div>
+ 
++      {due > 0 && (
++        <div className="bg-warning-soft text-warning flex flex-col gap-3 rounded-[10px] px-4 py-3 text-[15px] sm:flex-row sm:items-center sm:justify-between">
++          <span>
++            <b>
++              Reste à payer : {formatNumber(due)} {currency}
++            </b>{" "}
++            — la cliente paiera plus tard.
++          </span>
++          {can(user.role, "pos.use") && <SettleDueButton saleId={sale.id} due={due} currency={currency} />}
++        </div>
++      )}
++
+       <div className="flex flex-wrap gap-2">
+         <Button asChild variant="outline">
+           <a href={`/recu/${sale.id}?print=1`} target="_blank" rel="noopener">
+@@ -151,9 +175,17 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
+               </div>
+             )}
+             <div className="flex items-baseline justify-between">
+-              <span className="kicker-muted">Total encaissé</span>
++              <span className="kicker-muted">{sale.amountDue > 0 ? "Total" : "Total encaissé"}</span>
+               <Money amount={sale.total} currency={currency} className="text-2xl" />
+             </div>
++            {due > 0 && (
++              <div className="text-warning flex justify-between">
++                <span>Reste à payer</span>
++                <span className="tabular font-semibold">
++                  {formatNumber(due)} {currency}
++                </span>
++              </div>
++            )}
+             {sale.refundedAmount > 0 && (
+               <div className="text-warning flex justify-between">
+                 <span>Remboursé</span>
+diff --git a/src/app/(app)/ventes/page.tsx b/src/app/(app)/ventes/page.tsx
+index 7a781dc..1d7ed92 100644
+--- a/src/app/(app)/ventes/page.tsx
++++ b/src/app/(app)/ventes/page.tsx
+@@ -1,4 +1,4 @@
+-import { Receipt } from "lucide-react";
++import { Hourglass, Receipt } from "lucide-react";
+ import type { Metadata } from "next";
+ import Link from "next/link";
+ import { EmptyState } from "@/components/shared/empty-state";
+@@ -22,7 +22,7 @@ import { can } from "@/lib/domain/permissions";
+ import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
+ import { requirePageAuth } from "@/server/auth/guard";
+ import { param, periodFromParams } from "@/server/period";
+-import { getPosCatalog, listSales } from "@/server/queries/records";
++import { getPosCatalog, getUnpaidSummary, listSales } from "@/server/queries/records";
+ 
+ export const metadata: Metadata = { title: "Transactions" };
+ 
+@@ -42,7 +42,8 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">)
+   const method = param(sp, "method");
+   const status = param(sp, "status");
+   const uuid = (v?: string) => (v && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
+-  const [result, catalog] = await Promise.all([
++  const unpaid = status === "UNPAID";
++  const [result, catalog, unpaidSummary] = await Promise.all([
+     listSales(salon.id, {
+       range: p.range,
+       q: param(sp, "q"),
+@@ -51,9 +52,11 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">)
+       customerId: uuid(param(sp, "customer")),
+       method: (PAYMENT_METHODS as readonly string[]).includes(method ?? "") ? (method as PaymentMethod) : undefined,
+       status: (SALE_STATUSES as readonly string[]).includes(status ?? "") ? (status as SaleStatus) : undefined,
++      unpaid,
+       page: Number(param(sp, "page") ?? 1) || 1,
+     }),
+     getPosCatalog(salon.id),
++    ownOnly ? Promise.resolve(null) : getUnpaidSummary(salon.id),
+   ]);
+   const flatParams = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+ 
+@@ -69,7 +72,26 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">)
+           </>
+         }
+       />
+-      <PeriodFilter value={p.period} from={p.from} to={p.to} />
++      {unpaidSummary && unpaidSummary.count > 0 && !unpaid && (
++        <Link
++          href="/ventes?status=UNPAID"
++          className="bg-warning-soft text-warning flex items-center gap-3 rounded-[10px] px-4 py-3 text-[15px] font-semibold"
++        >
++          <Hourglass className="size-5 shrink-0" />
++          <span className="flex-1">
++            {formatNumber(unpaidSummary.count)} vente(s) en attente de paiement — reste{" "}
++            <Money amount={unpaidSummary.due} currency={salon.currency} />
++          </span>
++          <span className="underline underline-offset-2">Voir</span>
++        </Link>
++      )}
++      {unpaid ? (
++        <p className="text-muted-foreground text-sm">
++          Ventes « payer plus tard » non soldées, toutes dates. Ouvrez une vente pour encaisser le reste.
++        </p>
++      ) : (
++        <PeriodFilter value={p.period} from={p.from} to={p.to} />
++      )}
+       <FilterBar
+         searchPlaceholder="Cliente, téléphone ou n° de vente…"
+         selects={[
+@@ -95,7 +117,10 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">)
+           {
+             name: "status",
+             placeholder: "Tous les statuts",
+-            options: SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })),
++            options: [
++              { value: "UNPAID", label: "En attente de paiement" },
++              ...SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })),
++            ],
+           },
+         ]}
+       />
+@@ -150,10 +175,16 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">)
+                         currency=""
+                         className={s.status === "CANCELLED" ? "line-through opacity-50" : ""}
+                       />
+-                      {s.status !== "COMPLETED" && (
++                      {s.status !== "CANCELLED" && s.amountDue > 0 ? (
+                         <div className="mt-1">
+-                          <Badge variant={statusVariant[s.status]}>{SALE_STATUS_LABELS[s.status]}</Badge>
++                          <Badge variant="warning">Reste {formatNumber(s.amountDue)}</Badge>
+                         </div>
++                      ) : (
++                        s.status !== "COMPLETED" && (
++                          <div className="mt-1">
++                            <Badge variant={statusVariant[s.status]}>{SALE_STATUS_LABELS[s.status]}</Badge>
++                          </div>
++                        )
+                       )}
+                     </TableCell>
+                   </TableRow>
+diff --git a/src/components/expenses/expense-dialogs.tsx b/src/components/expenses/expense-dialogs.tsx
+index 441f9a0..669c345 100644
+--- a/src/components/expenses/expense-dialogs.tsx
++++ b/src/components/expenses/expense-dialogs.tsx
+@@ -106,7 +106,9 @@ function ExpenseForm({
+   const [file, setFile] = useState<File | null>(null);
+   const [errors, setErrors] = useState<Record<string, string>>({});
+ 
+-  const paidFromRegister = method === "CASH" && (cashierMode || fromRegister);
++  // Dépense oubliée saisie à une date passée : l'argent est déjà sorti, la caisse du jour n'est pas touchée.
++  const backdated = date < today;
++  const paidFromRegister = !backdated && method === "CASH" && (cashierMode || fromRegister);
+ 
+   async function pickFile(f: File | undefined) {
+     if (!f) return;
+@@ -161,11 +163,16 @@ function ExpenseForm({
+               type="date"
+               value={date}
+               max={today}
+-              onChange={(e) => setDate(e.target.value)}
+-              disabled={cashierMode}
++              onChange={(e) => setDate(e.target.value || today)}
+             />
+           </Field>
+         </div>
++        {backdated && (
++          <p className="bg-muted text-muted-foreground rounded-[10px] p-3 text-sm">
++            Dépense oubliée : elle sera comptée au {date.split("-").reverse().join("/")}, sans toucher à la caisse
++            ouverte aujourd&apos;hui.
++          </p>
++        )}
+         <Field label="Catégorie" error={errors.categoryId}>
+           <Select value={categoryId} onValueChange={setCategoryId}>
+             <SelectTrigger>
+@@ -205,7 +212,7 @@ function ExpenseForm({
+             </Select>
+           </Field>
+         )}
+-        {!cashierMode && method === "CASH" && (
++        {!cashierMode && method === "CASH" && !backdated && (
+           <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
+             <span>
+               <span className="block text-sm font-semibold">Sortie de la caisse</span>
+@@ -216,7 +223,7 @@ function ExpenseForm({
+             <Switch checked={fromRegister && registerOpen} disabled={!registerOpen} onCheckedChange={setFromRegister} />
+           </label>
+         )}
+-        {cashierMode && !registerOpen && (
++        {cashierMode && !registerOpen && !backdated && (
+           <p className="bg-warning-soft text-warning rounded-[10px] p-3 text-sm font-semibold">
+             Ouvrez la caisse pour enregistrer une dépense.
+           </p>
+@@ -257,7 +264,7 @@ function ExpenseForm({
+           type="submit"
+           size="lg"
+           className="w-full"
+-          disabled={pending || !amount || !categoryId || (cashierMode && !registerOpen)}
++          disabled={pending || !amount || !categoryId || (cashierMode && !registerOpen && !backdated)}
+         >
+           {pending ? "Enregistrement…" : "Enregistrer la dépense"}
+         </Button>
+diff --git a/src/components/pos/payment-dialog.tsx b/src/components/pos/payment-dialog.tsx
+index 27c3aa3..6cc1551 100644
+--- a/src/components/pos/payment-dialog.tsx
++++ b/src/components/pos/payment-dialog.tsx
+@@ -4,6 +4,7 @@ import {
+   Banknote,
+   Check,
+   CreditCard,
++  Hourglass,
+   Printer,
+   Receipt,
+   ShoppingBag,
+@@ -33,8 +34,8 @@ import { createSaleAction } from "@/server/actions/sales";
+ import { Numpad } from "./numpad";
+ import { toDiscountInput, type CartApi, type PosEmployee } from "./use-cart";
+ 
+-type Step = "method" | "cash" | "mobile" | "mixed" | "done";
+-type Done = { id: string; number: number; total: number; methods: string };
++type Step = "method" | "cash" | "mobile" | "mixed" | "later" | "done";
++type Done = { id: string; number: number; total: number; amountDue: number; methods: string };
+ 
+ const METHOD_ICONS: Record<PaymentMethod, React.ComponentType<{ className?: string }>> = {
+   CASH: Banknote,
+@@ -66,6 +67,8 @@ export function PaymentDialog({
+   const [reference, setReference] = useState("");
+   const [split, setSplit] = useState<Record<PaymentMethod, number>>({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
+   const [activeSplit, setActiveSplit] = useState<PaymentMethod>("CASH");
++  const [advance, setAdvance] = useState(0);
++  const [advanceMethod, setAdvanceMethod] = useState<PaymentMethod>("CASH");
+   const [done, setDone] = useState<Done | null>(null);
+   const [summary, setSummary] = useState<{ customer: string; services: string; stylists: string } | null>(null);
+   const [pending, startTransition] = useTransition();
+@@ -80,6 +83,8 @@ export function PaymentDialog({
+       setReference("");
+       setSplit({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
+       setActiveSplit("CASH");
++      setAdvance(0);
++      setAdvanceMethod("CASH");
+       setDone(null);
+     }
+   }
+@@ -93,21 +98,33 @@ export function PaymentDialog({
+     (coveredByCard ||
+       (step === "cash" && received >= total) ||
+       step === "mobile" ||
+-      (step === "mixed" && remaining === 0 && splitSum > 0));
++      (step === "mixed" && remaining === 0 && splitSum > 0) ||
++      (step === "later" && !!cart.state.customer && advance < total));
+ 
+   function submit() {
+     if (!canValidate) return;
++    const payLater = step === "later" && !coveredByCard;
+     const payments = coveredByCard
+       ? []
+-      : step === "cash"
+-        ? [{ method: "CASH" as const, amount: total, amountReceived: received }]
+-        : step === "mobile"
+-          ? [{ method, amount: total, reference: reference || null }]
+-          : PAYMENT_METHODS.filter((m) => split[m] > 0).map((m) => ({
+-              method: m,
+-              amount: split[m],
+-              amountReceived: m === "CASH" ? split[m] : null,
+-            }));
++      : payLater
++        ? advance > 0
++          ? [
++              {
++                method: advanceMethod,
++                amount: advance,
++                amountReceived: advanceMethod === "CASH" ? advance : null,
++              },
++            ]
++          : []
++        : step === "cash"
++          ? [{ method: "CASH" as const, amount: total, amountReceived: received }]
++          : step === "mobile"
++            ? [{ method, amount: total, reference: reference || null }]
++            : PAYMENT_METHODS.filter((m) => split[m] > 0).map((m) => ({
++                method: m,
++                amount: split[m],
++                amountReceived: m === "CASH" ? split[m] : null,
++              }));
+     const { state } = cart;
+     const snapshot = {
+       customer: state.customer ? fullName(state.customer) : "Client de passage",
+@@ -132,6 +149,7 @@ export function PaymentDialog({
+         ),
+         discount: toDiscountInput(state.discount),
+         payments,
++        payLater,
+         note: null,
+       });
+       if (!res.ok) {
+@@ -143,7 +161,11 @@ export function PaymentDialog({
+         ...res.data,
+         methods: coveredByCard
+           ? "Réglé par forfait prépayé"
+-          : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
++          : payLater
++            ? advance > 0
++              ? `Acompte ${formatNumber(advance)} (${PAYMENT_METHOD_LABELS[advanceMethod]}) — paiera le reste plus tard`
++              : "Paiera plus tard"
++            : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + "),
+       });
+       setStep("done");
+       onCompleted();
+@@ -177,11 +199,25 @@ export function PaymentDialog({
+       <DialogContent className="sm:max-w-xl" onKeyDown={onKeyDown} hideClose={step === "done"}>
+         {step === "done" && done && summary ? (
+           <div className="flex flex-col items-center px-6 pt-8 pb-6 text-center" data-testid="payment-success">
+-            <span className="bg-success shadow-success/25 grid size-20 place-items-center rounded-full text-white shadow-lg">
+-              <Check className="size-10" strokeWidth={3} />
++            <span
++              className={cn(
++                "grid size-20 place-items-center rounded-full text-white shadow-lg",
++                done.amountDue > 0 ? "bg-warning shadow-warning/25" : "bg-success shadow-success/25",
++              )}
++            >
++              {done.amountDue > 0 ? <Hourglass className="size-10" /> : <Check className="size-10" strokeWidth={3} />}
+             </span>
+-            <DialogTitle className="text-success mt-5 text-sm font-bold tracking-[0.16em] uppercase">
+-              {done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}
++            <DialogTitle
++              className={cn(
++                "mt-5 text-sm font-bold tracking-[0.16em] uppercase",
++                done.amountDue > 0 ? "text-warning" : "text-success",
++              )}
++            >
++              {done.amountDue > 0
++                ? `En attente · reste ${formatNumber(done.amountDue)} ${currency}`
++                : done.total === 0
++                  ? "Séance enregistrée"
++                  : "Paiement enregistré"}
+             </DialogTitle>
+             <DialogDescription className="sr-only">La vente est enregistrée.</DialogDescription>
+             <div className="tabular mt-3 text-[44px] leading-none font-extrabold tracking-[-0.04em]">
+@@ -232,9 +268,11 @@ export function PaymentDialog({
+                 <DialogTitle>
+                   {step === "method"
+                     ? "Moyen de paiement"
+-                    : step === "mixed"
+-                      ? "Paiement mixte"
+-                      : PAYMENT_METHOD_LABELS[step === "cash" ? "CASH" : method]}
++                    : step === "later"
++                      ? "Payer plus tard"
++                      : step === "mixed"
++                        ? "Paiement mixte"
++                        : PAYMENT_METHOD_LABELS[step === "cash" ? "CASH" : method]}
+                 </DialogTitle>
+               </div>
+               <DialogDescription>
+@@ -299,6 +337,62 @@ export function PaymentDialog({
+                   >
+                     <Split className="size-7" /> Paiement mixte
+                   </button>
++                  <button
++                    onClick={() => {
++                      setAdvance(0);
++                      setStep("later");
++                    }}
++                    className="rounded-asym-sm border-warning/50 bg-warning-soft/40 hover:border-warning text-warning col-span-2 flex h-16 items-center justify-center gap-3 border-2 border-dashed text-base font-extrabold tracking-wide uppercase transition active:scale-[0.98]"
++                    data-testid="pay-LATER"
++                  >
++                    <Hourglass className="size-6" /> Payer plus tard
++                  </button>
++                </div>
++              )}
++
++              {step === "later" && (
++                <div className="grid gap-4 sm:grid-cols-[1fr_1.1fr]">
++                  <div className="flex flex-col gap-3">
++                    {!cart.state.customer && (
++                      <p className="bg-warning-soft text-warning rounded-[10px] p-3 text-sm font-semibold">
++                        Choisissez d&apos;abord la cliente dans le panier : il faut savoir qui doit payer.
++                      </p>
++                    )}
++                    <Amount label="Acompte versé maintenant" value={advance} currency={currency} highlight />
++                    <Amount
++                      label="Reste à payer plus tard"
++                      value={Math.max(0, total - advance)}
++                      currency={currency}
++                      tone="muted"
++                    />
++                    {advance > 0 && (
++                      <div className="flex flex-wrap gap-1.5">
++                        {PAYMENT_METHODS.map((m) => (
++                          <button
++                            key={m}
++                            onClick={() => setAdvanceMethod(m)}
++                            className={cn(
++                              "h-9 rounded-full border px-3 text-sm font-semibold transition",
++                              advanceMethod === m
++                                ? "border-primary bg-primary text-primary-foreground"
++                                : "border-border bg-card",
++                            )}
++                          >
++                            {PAYMENT_METHOD_LABELS[m]}
++                          </button>
++                        ))}
++                      </div>
++                    )}
++                    {advance >= total && (
++                      <p className="text-destructive text-sm font-semibold">
++                        L&apos;acompte couvre tout : encaissez normalement.
++                      </p>
++                    )}
++                    <p className="text-muted-foreground text-sm">
++                      Sans acompte, laissez 0. La vente reste « en attente » jusqu&apos;au paiement, dans Transactions.
++                    </p>
++                  </div>
++                  <Numpad value={advance} onChange={setAdvance} />
+                 </div>
+               )}
+ 
+@@ -404,7 +498,13 @@ export function PaymentDialog({
+                   data-testid="validate-payment"
+                 >
+                   <Check />
+-                  {pending ? "Enregistrement…" : step === "cash" ? "Valider le paiement" : "Valider"}
++                  {pending
++                    ? "Enregistrement…"
++                    : step === "cash"
++                      ? "Valider le paiement"
++                      : step === "later"
++                        ? "Enregistrer · paiera plus tard"
++                        : "Valider"}
+                 </Button>
+               </DialogFooter>
+             )}
+diff --git a/src/components/pos/pos-terminal.tsx b/src/components/pos/pos-terminal.tsx
+index ee660ce..14051b1 100644
+--- a/src/components/pos/pos-terminal.tsx
++++ b/src/components/pos/pos-terminal.tsx
+@@ -7,13 +7,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
+ import { Button } from "@/components/ui/button";
+ import { Input } from "@/components/ui/input";
+ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
++import { useCustomerCards } from "@/hooks/use-customer-cards";
+ import { formatDuration, formatNumber } from "@/lib/format";
+ import { cn } from "@/lib/utils";
+ import { CartPanel } from "./cart-panel";
+ import { PaymentDialog } from "./payment-dialog";
+ import {
++  autoCardAssignments,
+   useCart,
+   type CartLine,
++  type PersistedCart,
+   type PosCardPlan,
+   type PosCustomer,
+   type PosEmployee,
+@@ -21,6 +24,9 @@ import {
+ } from "./use-cart";
+ 
+ const CARDS_TAB = "__cards";
++/** Panier en cours conservé sur l'appareil : il survit à un changement de page. */
++const CART_STORAGE_KEY = "papito:caisse:panier";
++const CART_MAX_AGE_MS = 24 * 3600 * 1000;
+ 
+ export type PosInitial = { customer: PosCustomer | null; lines: CartLine[]; appointmentId: string | null } | null;
+ 
+@@ -54,6 +60,48 @@ export function PosTerminal({
+   const searchRef = useRef<HTMLInputElement>(null);
+   const completedRef = useRef(false);
+   const { dispatch } = cart;
++  const restoredRef = useRef(false);
++
++  // Restaure le panier non validé (sauf si la caisse est ouverte depuis un rendez-vous).
++  useEffect(() => {
++    if (!initial) {
++      try {
++        const raw = window.localStorage.getItem(CART_STORAGE_KEY);
++        const saved = raw ? (JSON.parse(raw) as { savedAt: number; cart: PersistedCart }) : null;
++        if (saved && Date.now() - saved.savedAt < CART_MAX_AGE_MS && Array.isArray(saved.cart?.lines)) {
++          dispatch({ type: "reset", initial: { ...saved.cart, cardOptOut: saved.cart.cardOptOut ?? [] } });
++        }
++      } catch {
++        // Stockage indisponible ou données illisibles : on repart d'un panier vide.
++      }
++    }
++    restoredRef.current = true;
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++
++  // Sauvegarde à chaque modification ; un panier vide efface la sauvegarde.
++  const { lines, customer, discount, appointmentId, cardOptOut } = cart.state;
++  useEffect(() => {
++    if (!restoredRef.current) return;
++    try {
++      if (!lines.length && !customer) window.localStorage.removeItem(CART_STORAGE_KEY);
++      else
++        window.localStorage.setItem(
++          CART_STORAGE_KEY,
++          JSON.stringify({ savedAt: Date.now(), cart: { lines, customer, discount, appointmentId, cardOptOut } }),
++        );
++    } catch {
++      // Stockage plein ou désactivé : le panier reste en mémoire.
++    }
++  }, [lines, customer, discount, appointmentId, cardOptOut]);
++
++  // Forfait de la cliente appliqué automatiquement aux prestations qu'il couvre.
++  const { data: customerCards } = useCustomerCards(customer?.id);
++  useEffect(() => {
++    if (!customerCards?.length) return;
++    const assignments = autoCardAssignments(lines, customerCards, cardOptOut);
++    if (assignments.length) dispatch({ type: "autoCards", assignments });
++  }, [customerCards, lines, cardOptOut, dispatch]);
+ 
+   // F2 : nouvelle vente (panier vidé).
+   useEffect(() => {
+diff --git a/src/components/pos/use-cart.ts b/src/components/pos/use-cart.ts
+index 09f91ab..5861c32 100644
+--- a/src/components/pos/use-cart.ts
++++ b/src/components/pos/use-cart.ts
+@@ -74,12 +74,17 @@ type State = {
+   discount: DiscountDraft;
+   appointmentId: string | null;
+   lastAddedKey: string | null;
++  /** Lignes où le forfait a été retiré à la main : il n'est plus appliqué automatiquement. */
++  cardOptOut: string[];
+ };
+ 
++export type PersistedCart = Pick<State, "lines" | "customer" | "discount" | "appointmentId" | "cardOptOut">;
++
+ type Action =
+   | { type: "add"; service: PosService; employeeId?: string | null }
+   | { type: "addPlan"; plan: PosCardPlan }
+   | { type: "useCard"; key: string; cardId: string | null }
++  | { type: "autoCards"; assignments: { key: string; cardId: string }[] }
+   | { type: "remove"; key: string }
+   | { type: "quantity"; key: string; delta: number }
+   | { type: "employee"; key: string; employeeId: string | null }
+@@ -92,7 +97,14 @@ function newKey() {
+   return `l${Date.now().toString(36)}${(seq++).toString(36)}`;
+ }
+ 
+-const empty: State = { lines: [], customer: null, discount: null, appointmentId: null, lastAddedKey: null };
++const empty: State = {
++  lines: [],
++  customer: null,
++  discount: null,
++  appointmentId: null,
++  lastAddedKey: null,
++  cardOptOut: [],
++};
+ 
+ function reducer(state: State, action: Action): State {
+   switch (action.type) {
+@@ -144,7 +156,19 @@ function reducer(state: State, action: Action): State {
+             : l,
+         ),
+         lastAddedKey: null,
++        cardOptOut: action.cardId
++          ? state.cardOptOut.filter((k) => k !== action.key)
++          : [...state.cardOptOut.filter((k) => k !== action.key), action.key],
++      };
++    case "autoCards": {
++      const byKey = new Map(action.assignments.map((a) => [a.key, a.cardId]));
++      return {
++        ...state,
++        lines: state.lines.map((l) =>
++          byKey.has(l.key) ? { ...l, customerCardId: byKey.get(l.key)!, unitPrice: 0 } : l,
++        ),
+       };
++    }
+     case "remove":
+       return { ...state, lines: state.lines.filter((l) => l.key !== action.key), lastAddedKey: null };
+     case "quantity":
+@@ -165,6 +189,7 @@ function reducer(state: State, action: Action): State {
+       return {
+         ...state,
+         customer: action.customer,
++        cardOptOut: action.customer?.id === state.customer?.id ? state.cardOptOut : [],
+         lines:
+           action.customer?.id === state.customer?.id
+             ? state.lines
+@@ -177,6 +202,32 @@ function reducer(state: State, action: Action): State {
+   }
+ }
+ 
++/**
++ * Forfait appliqué automatiquement : chaque prestation du panier non encore réglée par forfait
++ * utilise le premier forfait actif de la cliente qui la couvre et a assez de séances.
++ */
++export function autoCardAssignments(
++  lines: CartLine[],
++  cards: { id: string; remainingSessions: number; serviceIds: string[] }[],
++  optOut: string[],
++): { key: string; cardId: string }[] {
++  if (!cards.length) return [];
++  const left = new Map(cards.map((c) => [c.id, c.remainingSessions]));
++  for (const l of lines)
++    if (l.customerCardId) left.set(l.customerCardId, (left.get(l.customerCardId) ?? 0) - l.quantity);
++  const out: { key: string; cardId: string }[] = [];
++  for (const l of lines) {
++    if (l.kind !== "SERVICE" || !l.serviceId || l.customerCardId || optOut.includes(l.key)) continue;
++    const card = cards.find(
++      (c) => (c.serviceIds.length === 0 || c.serviceIds.includes(l.serviceId!)) && (left.get(c.id) ?? 0) >= l.quantity,
++    );
++    if (!card) continue;
++    left.set(card.id, (left.get(card.id) ?? 0) - l.quantity);
++    out.push({ key: l.key, cardId: card.id });
++  }
++  return out;
++}
++
+ export function toDiscountInput(d: DiscountDraft): DiscountInput {
+   if (!d || d.value <= 0) return null;
+   return d.type === "PERCENT"
+diff --git a/src/components/sales/sale-actions.tsx b/src/components/sales/sale-actions.tsx
+index 212921e..615afcf 100644
+--- a/src/components/sales/sale-actions.tsx
++++ b/src/components/sales/sale-actions.tsx
+@@ -1,5 +1,5 @@
+ "use client";
+-import { Ban, PencilLine, Undo2 } from "lucide-react";
++import { Ban, HandCoins, PencilLine, Undo2 } from "lucide-react";
+ import { useState } from "react";
+ import { Field } from "@/components/shared/field";
+ import { Button } from "@/components/ui/button";
+@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
+ import { useServerAction } from "@/hooks/use-server-action";
+ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/domain/constants";
+ import { formatNumber } from "@/lib/format";
+-import { cancelSaleAction, correctSaleAction, refundSaleAction } from "@/server/actions/sales";
++import { cancelSaleAction, correctSaleAction, refundSaleAction, settleSaleDueAction } from "@/server/actions/sales";
+ 
+ export function CancelSaleButton({ saleId, total, currency }: { saleId: string; total: number; currency: string }) {
+   const [open, setOpen] = useState(false);
+@@ -226,3 +226,94 @@ export function CorrectSaleButton({
+     </>
+   );
+ }
++
++/** Encaisse tout ou partie du reste à payer d'une vente « payer plus tard ». */
++export function SettleDueButton({ saleId, due, currency }: { saleId: string; due: number; currency: string }) {
++  const [open, setOpen] = useState(false);
++  const [amount, setAmount] = useState(String(due));
++  const [method, setMethod] = useState<PaymentMethod>("CASH");
++  const [reference, setReference] = useState("");
++  const { pending, run } = useServerAction();
++  const value = Number(amount) || 0;
++  return (
++    <>
++      <Button
++        variant="brand"
++        onClick={() => {
++          setAmount(String(due));
++          setOpen(true);
++        }}
++      >
++        <HandCoins /> Encaisser le reste
++      </Button>
++      <Dialog open={open} onOpenChange={setOpen}>
++        <DialogContent>
++          <DialogHeader>
++            <DialogTitle>Encaisser le reste</DialogTitle>
++            <DialogDescription>
++              Reste à payer : {formatNumber(due)} {currency}. La vente passe en « Payée » quand tout est réglé.
++            </DialogDescription>
++          </DialogHeader>
++          <DialogBody className="flex flex-col gap-4">
++            <Field
++              label={`Montant reçu (${currency})`}
++              htmlFor="settle-amount"
++              error={value > due ? "Montant supérieur au reste à payer" : undefined}
++            >
++              <Input
++                id="settle-amount"
++                inputMode="numeric"
++                value={amount}
++                onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
++                className="text-lg font-bold"
++              />
++            </Field>
++            <Field label="Payé par">
++              <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
++                <SelectTrigger>
++                  <SelectValue />
++                </SelectTrigger>
++                <SelectContent>
++                  {PAYMENT_METHODS.map((m) => (
++                    <SelectItem key={m} value={m}>
++                      {PAYMENT_METHOD_LABELS[m]}
++                    </SelectItem>
++                  ))}
++                </SelectContent>
++              </Select>
++            </Field>
++            {method !== "CASH" && method !== "CARD" && (
++              <Field label="Référence de transaction (facultatif)" htmlFor="settle-ref">
++                <Input id="settle-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
++              </Field>
++            )}
++          </DialogBody>
++          <DialogFooter>
++            <Button
++              variant="success"
++              disabled={pending || value <= 0 || value > due}
++              onClick={() =>
++                run(
++                  () =>
++                    settleSaleDueAction({
++                      saleId,
++                      method,
++                      amount: value,
++                      amountReceived: method === "CASH" ? value : null,
++                      reference: reference || null,
++                    }),
++                  {
++                    success: value === due ? "Vente soldée" : "Paiement enregistré",
++                    onSuccess: () => setOpen(false),
++                  },
++                )
++              }
++            >
++              Encaisser {formatNumber(value)} {currency}
++            </Button>
++          </DialogFooter>
++        </DialogContent>
++      </Dialog>
++    </>
++  );
++}
+diff --git a/src/lib/audit-labels.ts b/src/lib/audit-labels.ts
+index 0976aae..3fe3145 100644
+--- a/src/lib/audit-labels.ts
++++ b/src/lib/audit-labels.ts
+@@ -9,6 +9,7 @@ export const AUDIT_LABELS: Record<string, string> = {
+   "sale.create": "Vente enregistrée",
+   "sale.cancel": "Vente annulée",
+   "sale.refund": "Remboursement",
++  "sale.settle": "Règlement d'un reste à payer",
+   "sale.correct": "Vente corrigée",
+   "cash.open": "Ouverture de caisse",
+   "cash.close": "Fermeture de caisse",
+diff --git a/src/lib/printing/receipt.ts b/src/lib/printing/receipt.ts
+index ced923d..d8e9552 100644
+--- a/src/lib/printing/receipt.ts
++++ b/src/lib/printing/receipt.ts
+@@ -38,6 +38,8 @@ export type ReceiptInput = {
+     subtotal: number;
+     discountAmount: number;
+     total: number;
++    /** Reste à payer (vente « payer plus tard »). */
++    amountDue?: number;
+     items: Array<{
+       name: string;
+       quantity: number;
+@@ -101,6 +103,9 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
+   for (const p of sale.payments.filter((x) => x.kind === "REFUND")) {
+     row(`Remboursé (${PAYMENT_METHOD_LABELS[p.method]})`, formatNumber(p.amount));
+   }
++  if (sale.status !== "CANCELLED" && (sale.amountDue ?? 0) > 0) {
++    row("RESTE À PAYER", `${formatNumber(sale.amountDue!)} ${salon.currency}`, { bold: true });
++  }
+   if (salon.footer) {
+     rule();
+     text(salon.footer, { align: "center" });
+diff --git a/src/lib/validators/sales.ts b/src/lib/validators/sales.ts
+index 8832239..0e34dc3 100644
+--- a/src/lib/validators/sales.ts
++++ b/src/lib/validators/sales.ts
+@@ -44,9 +44,20 @@ export const createSaleSchema = z.object({
+       }),
+     )
+     .max(4),
++  /** La cliente paie plus tard : les paiements saisis (acompte) peuvent être inférieurs au total. */
++  payLater: z.boolean().optional().default(false),
+   note: optionalText(500),
+ });
+ 
++/** Règlement (total ou partiel) du reste dû d'une vente « payer plus tard ». */
++export const settleDueSchema = z.object({
++  saleId: uuid,
++  method: paymentMethodSchema,
++  amount: positiveMoney,
++  amountReceived: money.nullable().optional(),
++  reference: optionalText(100),
++});
++
+ export const cancelSaleSchema = z.object({
+   saleId: uuid,
+   reason: z.string().trim().min(3, { error: "Indiquez le motif de l'annulation" }).max(500),
+diff --git a/src/server/actions/expenses.ts b/src/server/actions/expenses.ts
+index 208a39d..eba75a8 100644
+--- a/src/server/actions/expenses.ts
++++ b/src/server/actions/expenses.ts
+@@ -1,4 +1,5 @@
+ "use server";
++import { toYmd } from "@/lib/domain/dates";
+ import { can } from "@/lib/domain/permissions";
+ import { ATTACHMENT_MAX_BYTES } from "@/lib/validators/expenses";
+ import { DomainError } from "@/server/services/context";
+@@ -22,8 +23,11 @@ export async function createExpenseAction(form: FormData) {
+         date: String(form.get("date") ?? ""),
+         description: (form.get("description") as string) || null,
+         paymentMethod: String(form.get("paymentMethod")) as "CASH",
+-        // Une caissière ne paie des dépenses que depuis la caisse.
+-        paidFromRegister: can(ctx.role, "expenses.view") ? form.get("paidFromRegister") === "true" : true,
++        // Une caissière paie les dépenses du jour depuis la caisse ; une dépense oubliée (date passée)
++        // est enregistrée à sa date sans toucher à la caisse ouverte.
++        paidFromRegister: can(ctx.role, "expenses.view")
++          ? form.get("paidFromRegister") === "true"
++          : String(form.get("date") ?? "") >= toYmd(new Date(), ctx.timezone),
+       },
+       attachment,
+     );
+diff --git a/src/server/actions/sales.ts b/src/server/actions/sales.ts
+index eef944c..8584115 100644
+--- a/src/server/actions/sales.ts
++++ b/src/server/actions/sales.ts
+@@ -1,5 +1,12 @@
+ "use server";
+-import { cancelSale, correctSale, createSale, refundSale, type CreateSaleInput } from "@/server/services/sales";
++import {
++  cancelSale,
++  correctSale,
++  createSale,
++  refundSale,
++  settleSaleDue,
++  type CreateSaleInput,
++} from "@/server/services/sales";
+ import { runAction } from "./run";
+ 
+ export async function createSaleAction(input: CreateSaleInput) {
+@@ -27,3 +34,13 @@ export async function correctSaleAction(input: {
+ }) {
+   return runAction("sales.correct", (ctx) => correctSale(ctx, input));
+ }
++
++export async function settleSaleDueAction(input: {
++  saleId: string;
++  method: "CASH" | "WAVE" | "ORANGE_MONEY" | "CARD";
++  amount: number;
++  amountReceived?: number | null;
++  reference?: string | null;
++}) {
++  return runAction("pos.use", (ctx) => settleSaleDue(ctx, input));
++}
+diff --git a/src/server/db/schema.ts b/src/server/db/schema.ts
+index 99c08b6..216b273 100644
+--- a/src/server/db/schema.ts
++++ b/src/server/db/schema.ts
+@@ -376,6 +376,8 @@ export const sales = pgTable(
+     discountAmount: integer("discount_amount").notNull().default(0),
+     total: integer("total").notNull(),
+     refundedAmount: integer("refunded_amount").notNull().default(0),
++    /** Reste à payer par la cliente (vente « payer plus tard ») ; 0 = vente soldée. */
++    amountDue: integer("amount_due").notNull().default(0),
+     note: text("note"),
+     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+     cancelledById: uuid("cancelled_by_id").references(() => users.id),
+diff --git a/src/server/queries/records.ts b/src/server/queries/records.ts
+index 8e08ded..87160eb 100644
+--- a/src/server/queries/records.ts
++++ b/src/server/queries/records.ts
+@@ -1,5 +1,5 @@
+ import "server-only";
+-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
++import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+ import type { DateRange } from "@/lib/domain/dates";
+ import { db } from "@/server/db";
+ import {
+@@ -68,13 +68,32 @@ export type SaleFilters = {
+   serviceId?: string;
+   method?: PaymentMethod;
+   status?: SaleStatus;
++  /** Ventes « payer plus tard » pas encore soldées (toutes dates). */
++  unpaid?: boolean;
+   q?: string;
+   page?: number;
+ };
+ 
++/** Ventes en attente de paiement : nombre et total restant dû. */
++export async function getUnpaidSummary(salonId: string, customerId?: string) {
++  const [row] = await db
++    .select({ count: count(), due: sql`coalesce(sum(${sales.amountDue}), 0)`.mapWith(n) })
++    .from(sales)
++    .where(
++      and(
++        eq(sales.salonId, salonId),
++        ne(sales.status, "CANCELLED"),
++        gt(sales.amountDue, 0),
++        customerId ? eq(sales.customerId, customerId) : undefined,
++      ),
++    );
++  return row;
++}
++
+ export async function listSales(salonId: string, f: SaleFilters) {
+   const conds: (SQL | undefined)[] = [eq(sales.salonId, salonId)];
+-  if (f.range) conds.push(gte(sales.createdAt, f.range.start), lt(sales.createdAt, f.range.end));
++  if (f.unpaid) conds.push(gt(sales.amountDue, 0), ne(sales.status, "CANCELLED"));
++  else if (f.range) conds.push(gte(sales.createdAt, f.range.start), lt(sales.createdAt, f.range.end));
+   if (f.customerId) conds.push(eq(sales.customerId, f.customerId));
+   if (f.status) conds.push(eq(sales.status, f.status));
+   if (f.employeeId) {
+@@ -115,6 +134,7 @@ export async function listSales(salonId: string, f: SaleFilters) {
+         customerName: sales.customerName,
+         total: sales.total,
+         refundedAmount: sales.refundedAmount,
++        amountDue: sales.amountDue,
+         status: sales.status,
+       })
+       .from(sales)
+diff --git a/src/server/services/expenses.ts b/src/server/services/expenses.ts
+index 2527294..f78fb84 100644
+--- a/src/server/services/expenses.ts
++++ b/src/server/services/expenses.ts
+@@ -2,7 +2,7 @@ import { and, eq, gte, isNull, lt, sum } from "drizzle-orm";
+ import { z } from "zod";
+ import { format } from "date-fns";
+ import { fr } from "date-fns/locale";
+-import { dayStart } from "@/lib/domain/dates";
++import { dayStart, toYmd } from "@/lib/domain/dates";
+ import { fullName } from "@/lib/format";
+ import { cashMovements, commissions, employees, expenseCategories, expenses, files } from "@/server/db/schema";
+ import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, expenseSchema, payCommissionsSchema } from "@/lib/validators/expenses";
+@@ -43,6 +43,9 @@ export async function createExpense(
+     .from(expenseCategories)
+     .where(and(eq(expenseCategories.id, input.categoryId), eq(expenseCategories.salonId, ctx.salonId)));
+   if (!category) throw new DomainError("Catégorie introuvable.");
++  if (input.date > toYmd(new Date(), ctx.timezone)) {
++    throw new DomainError("La date de la dépense ne peut pas être dans le futur.");
++  }
+ 
+   const paidFromRegister = input.paidFromRegister && input.paymentMethod === "CASH";
+   let registerId: string | null = null;
+diff --git a/src/server/services/sales.ts b/src/server/services/sales.ts
+index 1fd3a2b..0c8414b 100644
+--- a/src/server/services/sales.ts
++++ b/src/server/services/sales.ts
+@@ -32,7 +32,13 @@ import {
+ import { audit } from "./audit";
+ import { getOpenRegisterRow } from "./cash";
+ import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
+-import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
++import {
++  cancelSaleSchema,
++  correctSaleSchema,
++  createSaleSchema,
++  refundSaleSchema,
++  settleDueSchema,
++} from "@/lib/validators/sales";
+ 
+ export type CreateSaleInput = z.input<typeof createSaleSchema>;
+ 
+@@ -162,7 +168,18 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
+     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
+     input.discount,
+   );
+-  const settled = settlePayments(totals.total, input.payments);
++  // Payer plus tard : seul l'acompte éventuel est encaissé, le reste est dû par la cliente.
++  let amountDue = 0;
++  let settled;
++  if (input.payLater && totals.total > 0) {
++    if (!input.customerId) throw new DomainError("Choisissez la cliente qui paiera plus tard.");
++    const advance = input.payments.reduce((a, p) => a + (p.amount > 0 ? p.amount : 0), 0);
++    if (advance >= totals.total) throw new DomainError("L'acompte couvre déjà le total : encaissez normalement.");
++    settled = advance > 0 ? settlePayments(advance, input.payments) : [];
++    amountDue = totals.total - advance;
++  } else {
++    settled = settlePayments(totals.total, input.payments);
++  }
+ 
+   const number = await nextCounter(ctx, "sale");
+   const [sale] = await ctx.db
+@@ -180,6 +197,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
+       discountValue: input.discount && totals.discountAmount > 0 ? input.discount.value : 0,
+       discountAmount: totals.discountAmount,
+       total: totals.total,
++      amountDue,
+       note: input.note ?? null,
+       ...stamp,
+       updatedAt: at,
+@@ -330,9 +348,55 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
+       .where(and(eq(appointments.id, input.appointmentId), eq(appointments.salonId, ctx.salonId)));
+   }
+ 
+-  await audit(ctx, "sale.create", "sale", sale.id, { number, total: totals.total }, at);
++  await audit(ctx, "sale.create", "sale", sale.id, { number, total: totals.total, amountDue }, at);
+ 
+-  return { id: sale.id, number, total: totals.total };
++  return { id: sale.id, number, total: totals.total, amountDue };
++}
++
++/** Encaisse tout ou partie du reste dû d'une vente « payer plus tard ». Soldée quand le reste atteint 0. */
++export async function settleSaleDue(ctx: ServiceContext, raw: z.input<typeof settleDueSchema>) {
++  const input = settleDueSchema.parse(raw);
++  const sale = await loadSaleForUpdate(ctx, input.saleId);
++  if (sale.status === "CANCELLED") throw new DomainError("Cette vente est annulée.");
++  if (sale.amountDue <= 0) throw new DomainError("Cette vente est déjà entièrement payée.");
++  if (input.amount > sale.amountDue) {
++    throw new DomainError(`Le montant dépasse le reste à payer (${sale.amountDue}).`);
++  }
++  const [p] = settlePayments(input.amount, [input]);
++
++  const register = await getOpenRegisterRow(ctx);
++  if (p.method === "CASH" && !register) throw new DomainError("Ouvrez la caisse pour encaisser des espèces.");
++
++  await ctx.db.insert(payments).values({
++    saleId: sale.id,
++    salonId: ctx.salonId,
++    method: p.method,
++    amount: p.amount,
++    amountReceived: p.amountReceived,
++    changeGiven: p.changeGiven,
++    reference: p.reference,
++    createdById: ctx.userId,
++  });
++  if (p.method === "CASH" && register) {
++    await ctx.db.insert(cashMovements).values({
++      salonId: ctx.salonId,
++      cashRegisterId: register.id,
++      type: "SALE",
++      amount: p.amount,
++      description: `Règlement ${formatSaleNumber(sale.number)}`,
++      saleId: sale.id,
++      createdById: ctx.userId,
++    });
++  }
++  const amountDue = sale.amountDue - p.amount;
++  await ctx.db.update(sales).set({ amountDue, updatedAt: new Date() }).where(eq(sales.id, sale.id));
++  await audit(ctx, "sale.settle", "sale", sale.id, {
++    number: sale.number,
++    amount: p.amount,
++    method: p.method,
++    amountDue,
++  });
++  return { amountDue };
+ }
+ 
+ async function loadSaleForUpdate(ctx: ServiceContext, saleId: string) {
+@@ -373,7 +437,13 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
+ 
+   await ctx.db
+     .update(sales)
+-    .set({ status: "CANCELLED", cancelledAt: new Date(), cancelledById: ctx.userId, cancelReason: input.reason })
++    .set({
++      status: "CANCELLED",
++      amountDue: 0,
++      cancelledAt: new Date(),
++      cancelledById: ctx.userId,
++      cancelReason: input.reason,
++    })
+     .where(eq(sales.id, sale.id));
+ 
+   await reverseCommissions(ctx, sale.id);
+@@ -473,8 +543,9 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
+   const input = refundSaleSchema.parse(raw);
+   const sale = await loadSaleForUpdate(ctx, input.saleId);
+   if (sale.status === "CANCELLED") throw new DomainError("Impossible de rembourser une vente annulée.");
+-  const refundable = sale.total - sale.refundedAmount;
+-  if (refundable <= 0) throw new DomainError("Cette vente est déjà entièrement remboursée.");
++  // Seule la part réellement payée peut être remboursée.
++  const refundable = sale.total - sale.amountDue - sale.refundedAmount;
++  if (refundable <= 0) throw new DomainError("Rien à rembourser sur cette vente.");
+   if (input.amount > refundable) {
+     throw new DomainError(`Le remboursement ne peut pas dépasser ${refundable}.`);
+   }
+diff --git a/tests/e2e/forfaits.spec.ts b/tests/e2e/forfaits.spec.ts
+index aff1a07..c963a87 100644
+--- a/tests/e2e/forfaits.spec.ts
++++ b/tests/e2e/forfaits.spec.ts
+@@ -21,7 +21,8 @@ test("une séance de forfait prépayé est validée sans paiement", async ({ pag
+ 
+   await page.getByTestId("service-tile").filter({ hasText: "Brushing" }).first().click();
+   if (isMobile(page)) await page.getByTestId("mobile-cart").click();
+-  await page.locator("[data-testid=use-card]:visible").first().click();
++  // Le forfait de la cliente s'applique tout seul à la prestation.
++  await expect(page.locator("[data-testid=use-card]:visible").first()).toContainText("Réglé par");
+   await page.locator("[role=radio]:visible", { hasText: "Mariama" }).first().click();
+   await expect(page.locator("[data-testid=cart-total]:visible")).toContainText("0");
+   await page.locator("[data-testid=checkout]:visible").click();
+diff --git a/tests/e2e/nouveautes.spec.ts b/tests/e2e/nouveautes.spec.ts
+new file mode 100644
+index 0000000..731cd82
+--- /dev/null
++++ b/tests/e2e/nouveautes.spec.ts
+@@ -0,0 +1,53 @@
++import { expect, test } from "@playwright/test";
++import { ensureRegisterOpen, isMobile, login } from "./helpers";
++
++test("le panier non validé est conservé quand on change de page", async ({ page }) => {
++  await login(page, "caisse@salon.demo");
++  await page.goto("/caisse");
++  await ensureRegisterOpen(page);
++  await page.getByTestId("service-tile").filter({ hasText: "Coupe" }).first().click();
++  if (isMobile(page)) await page.getByTestId("mobile-cart").click();
++  await expect(page.locator("[data-testid=cart-line]:visible")).toHaveCount(1);
++
++  await page.goto("/ventes");
++  await page.goto("/caisse");
++  if (isMobile(page)) await page.getByTestId("mobile-cart").click();
++  await expect(page.locator("[data-testid=cart-line]:visible")).toHaveCount(1);
++  await page.locator("button:visible", { hasText: "Vider" }).first().click();
++  await expect(page.locator("[data-testid=cart-line]:visible")).toHaveCount(0);
++});
++
++test("payer plus tard : la vente reste en attente puis est soldée", async ({ page }) => {
++  await login(page, "caisse@salon.demo");
++  await page.goto("/clients?q=Coumba");
++  await page
++    .getByRole("link", { name: /Coumba Diop/ })
++    .first()
++    .click();
++  await page
++    .getByRole("link", { name: /Encaisser/ })
++    .first()
++    .click();
++  await page.waitForURL(/\/caisse\?client=/);
++  await ensureRegisterOpen(page);
++
++  await page.getByTestId("service-tile").filter({ hasText: "Coupe" }).first().click();
++  if (isMobile(page)) await page.getByTestId("mobile-cart").click();
++  // Coumba a un forfait qui couvre la coupe : on le retire à la main, il ne doit pas revenir.
++  const card = page.locator("[data-testid=use-card]:visible", { hasText: "Réglé par" });
++  if (await card.count()) {
++    await card.first().click();
++    await expect(page.locator("[data-testid=use-card]:visible", { hasText: "Réglé par" })).toHaveCount(0);
++  }
++  await page.locator("[role=radio]:visible", { hasText: "Mariama" }).first().click();
++  await page.locator("[data-testid=checkout]:visible").click();
++  await page.getByTestId("pay-LATER").click();
++  await page.getByTestId("validate-payment").click();
++  await expect(page.getByTestId("payment-success")).toContainText("En attente");
++  await page.getByRole("link", { name: /Transaction/ }).click();
++
++  await expect(page.getByText("En attente de paiement").first()).toBeVisible();
++  await page.getByRole("button", { name: /Encaisser le reste/ }).click();
++  await page.getByRole("button", { name: /^Encaisser \d/ }).click();
++  await expect(page.getByText("Payée").first()).toBeVisible();
++});
+diff --git a/tests/integration/nouveautes.test.ts b/tests/integration/nouveautes.test.ts
+new file mode 100644
+index 0000000..01884a9
+--- /dev/null
++++ b/tests/integration/nouveautes.test.ts
+@@ -0,0 +1,166 @@
++import { eq } from "drizzle-orm";
++import { beforeAll, describe, expect, it } from "vitest";
++import { db } from "@/server/db";
++import { expenses, sales } from "@/server/db/schema";
++import { getCurrentCash, getExpensesByMethod, getPaymentsByMethod } from "@/server/queries/analytics";
++import { getUnpaidSummary, listSales } from "@/server/queries/records";
++import { openRegister } from "@/server/services/cash";
++import { createExpense } from "@/server/services/expenses";
++import { cancelSale, createSale, refundSale, settleSaleDue } from "@/server/services/sales";
++import { createFixture, inTx, resetDatabase } from "./helpers";
++import { autoCardAssignments, type CartLine } from "@/components/pos/use-cart";
++
++type Fixture = Awaited<ReturnType<typeof createFixture>>;
++let f: Fixture;
++const scope = () => ({ salonId: f.salon.id, tz: "Africa/Dakar" });
++const ymd = (offsetDays = 0) =>
++  new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dakar" }).format(new Date(Date.now() + offsetDays * 86400000));
++
++beforeAll(async () => {
++  await resetDatabase();
++  f = await createFixture();
++  await inTx(f.cashierCtx, (ctx) => openRegister(ctx, { openingFloat: 10000 }));
++});
++
++describe("dépense oubliée (date passée)", () => {
++  it("la caissière peut saisir une dépense datée d'hier, sans toucher la caisse", async () => {
++    const cashBefore = (await getCurrentCash(scope()))!.expected;
++    const row = await inTx(f.cashierCtx, (ctx) =>
++      createExpense(ctx, {
++        categoryId: f.expenseCategories.PRODUCTS.id,
++        amount: 3000,
++        date: ymd(-1),
++        description: "Mèches oubliées",
++        paymentMethod: "CASH",
++        paidFromRegister: false,
++      }),
++    );
++    expect(row.date).toBe(ymd(-1));
++    expect(row.paidFromRegister).toBe(false);
++    expect((await getCurrentCash(scope()))!.expected).toBe(cashBefore);
++  });
++
++  it("refuse une date dans le futur", async () => {
++    await expect(
++      inTx(f.ownerCtx, (ctx) =>
++        createExpense(ctx, {
++          categoryId: f.expenseCategories.PRODUCTS.id,
++          amount: 1000,
++          date: ymd(3),
++          paymentMethod: "CASH",
++          paidFromRegister: false,
++        }),
++      ),
++    ).rejects.toThrow(/futur/);
++  });
++});
++
++describe("payer plus tard", () => {
++  let saleId = "";
++  it("vente avec acompte : le reste est dû, seule l'avance entre en caisse", async () => {
++    const cashBefore = (await getCurrentCash(scope()))!.expected;
++    const res = await inTx(f.cashierCtx, (ctx) =>
++      createSale(ctx, {
++        customerId: f.customer.id,
++        items: [{ serviceId: f.services.knotless.id, quantity: 1, employeeId: f.employees.awa.id }],
++        payments: [{ method: "CASH", amount: 10000, amountReceived: 10000 }],
++        payLater: true,
++      }),
++    );
++    saleId = res.id;
++    expect(res.amountDue).toBe(20000);
++    expect((await getCurrentCash(scope()))!.expected).toBe(cashBefore + 10000);
++    const summary = await getUnpaidSummary(f.salon.id);
++    expect(summary).toEqual({ count: 1, due: 20000 });
++    const list = await listSales(f.salon.id, { unpaid: true });
++    expect(list.rows.map((r) => r.id)).toEqual([saleId]);
++  });
++
++  it("refuse un « plus tard » sans cliente", async () => {
++    await expect(
++      inTx(f.cashierCtx, (ctx) =>
++        createSale(ctx, {
++          items: [{ serviceId: f.services.soin.id, quantity: 1, employeeId: f.employees.awa.id }],
++          payments: [],
++          payLater: true,
++        }),
++      ),
++    ).rejects.toThrow(/cliente/);
++  });
++
++  it("remboursement limité à la part payée", async () => {
++    await expect(
++      inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId, amount: 15000, method: "CASH", reason: "test" })),
++    ).rejects.toThrow(/dépasser 10000/);
++  });
++
++  it("règlement partiel puis total : la vente est soldée", async () => {
++    await expect(
++      inTx(f.cashierCtx, (ctx) => settleSaleDue(ctx, { saleId, method: "WAVE", amount: 25000 })),
++    ).rejects.toThrow(/dépasse/);
++    const a = await inTx(f.cashierCtx, (ctx) => settleSaleDue(ctx, { saleId, method: "WAVE", amount: 5000 }));
++    expect(a.amountDue).toBe(15000);
++    const b = await inTx(f.cashierCtx, (ctx) =>
++      settleSaleDue(ctx, { saleId, method: "CASH", amount: 15000, amountReceived: 15000 }),
++    );
++    expect(b.amountDue).toBe(0);
++    const [row] = await db.select().from(sales).where(eq(sales.id, saleId));
++    expect(row.amountDue).toBe(0);
++    expect(await getUnpaidSummary(f.salon.id)).toEqual({ count: 0, due: 0 });
++    await expect(
++      inTx(f.cashierCtx, (ctx) => settleSaleDue(ctx, { saleId, method: "CASH", amount: 1 })),
++    ).rejects.toThrow(/déjà entièrement payée/);
++  });
++
++  it("annuler une vente en attente efface le reste dû", async () => {
++    const res = await inTx(f.cashierCtx, (ctx) =>
++      createSale(ctx, {
++        customerId: f.customer.id,
++        items: [{ serviceId: f.services.soin.id, quantity: 1, employeeId: f.employees.fatou.id }],
++        payments: [],
++        payLater: true,
++      }),
++    );
++    expect(res.amountDue).toBe(5000);
++    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "erreur" }));
++    expect(await getUnpaidSummary(f.salon.id)).toEqual({ count: 0, due: 0 });
++  });
++});
++
++describe("reste en caisse tous mois confondus", () => {
++  it("total encaissé moins toutes les dépenses", async () => {
++    const all = { start: new Date("2000-01-01T00:00:00Z"), end: new Date("2100-01-01T00:00:00Z") };
++    const ins = await getPaymentsByMethod(scope(), all);
++    const outs = await getExpensesByMethod(scope(), all);
++    const inflow = ins.reduce((a, r) => a + r.amount, 0);
++    const outflow = outs.reduce((a, r) => a + r.amount, 0);
++    // 10 000 acompte + 5 000 Wave + 15 000 espèces ; dépense oubliée de 3 000.
++    expect(inflow).toBe(30000);
++    const exp = await db.select().from(expenses);
++    expect(outflow).toBe(exp.reduce((a, e) => a + e.amount, 0));
++  });
++});
++
++describe("forfait appliqué automatiquement en caisse", () => {
++  const line = (key: string, serviceId: string, quantity = 1): CartLine => ({
++    key,
++    kind: "SERVICE",
++    serviceId,
++    cardPlanId: null,
++    customerCardId: null,
++    name: key,
++    listPrice: 5000,
++    unitPrice: 5000,
++    quantity,
++    employeeId: null,
++  });
++  it("applique le forfait aux prestations couvertes, dans la limite des séances", () => {
++    const cards = [{ id: "c1", remainingSessions: 2, serviceIds: ["s1"] }];
++    expect(autoCardAssignments([line("a", "s1"), line("b", "s2"), line("c", "s1")], cards, [])).toEqual([
++      { key: "a", cardId: "c1" },
++      { key: "c", cardId: "c1" },
++    ]);
++    expect(autoCardAssignments([line("a", "s1", 3)], cards, [])).toEqual([]);
++    expect(autoCardAssignments([line("a", "s1")], cards, ["a"])).toEqual([]);
++  });
++});
+-- 
+2.43.0
+

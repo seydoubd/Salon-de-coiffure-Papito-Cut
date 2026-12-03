@@ -1,0 +1,1 @@
+ALTER TABLE "sales" ADD COLUMN "amount_due" integer DEFAULT 0 NOT NULL;
