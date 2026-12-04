@@ -1,5 +1,16 @@
 "use client";
-import { AlertCircle, CalendarDays, House, Minus, Package, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarDays,
+  Hourglass,
+  House,
+  Minus,
+  Package,
+  Plus,
+  ShoppingBag,
+  Ticket,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +37,7 @@ export function CartPanel({
   method,
   onMethodChange,
   onCheckout,
+  onCheckoutLater,
   homeTravelFee,
   className,
 }: {
@@ -37,6 +49,8 @@ export function CartPanel({
   method: CheckoutMethod;
   onMethodChange: (m: CheckoutMethod) => void;
   onCheckout: () => void;
+  /** Le client paiera plus tard (vente en attente). */
+  onCheckoutLater?: () => void;
   /** Frais de déplacement proposés pour une prestation à domicile (Paramètres). */
   homeTravelFee: number;
   className?: string;
@@ -426,6 +440,18 @@ export function CartPanel({
                 method === "MIXED" ? "" : ` · ${method === "ORANGE_MONEY" ? "OM" : PAYMENT_METHOD_LABELS[method]}`
               }`}
         </Button>
+        {onCheckoutLater && totals.total > 0 && (
+          <Button
+            variant="ghost"
+            className="text-warning mt-1 w-full"
+            disabled={!canCheckout || !state.customer}
+            onClick={onCheckoutLater}
+            data-testid="checkout-later"
+          >
+            <Hourglass />
+            {state.customer ? "Le client paiera plus tard" : "Payer plus tard : choisissez d'abord le client"}
+          </Button>
+        )}
       </div>
     </div>
   );

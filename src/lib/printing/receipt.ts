@@ -63,6 +63,8 @@ export type ReceiptInput = {
     /** Bonus du client pour un coiffeur, encaissé en plus du total. */
     tipAmount?: number;
     tipEmployeeName?: string | null;
+    /** Reste à payer (vente « payer plus tard »). */
+    amountDue?: number;
     items: Array<{
       name: string;
       quantity: number;
@@ -136,6 +138,9 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
   }
   for (const p of sale.payments.filter((x) => x.kind === "REFUND")) {
     row(`Remboursé (${PAYMENT_METHOD_LABELS[p.method]})`, formatNumber(p.amount));
+  }
+  if (sale.status !== "CANCELLED" && (sale.amountDue ?? 0) > 0) {
+    row("RESTE À PAYER", `${formatNumber(sale.amountDue!)} ${salon.currency}`, { bold: true });
   }
   for (const c of sale.status === "CANCELLED" ? [] : (sale.cards ?? [])) {
     rule();

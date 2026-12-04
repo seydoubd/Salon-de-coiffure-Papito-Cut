@@ -9,6 +9,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "sale.create": "Vente enregistrée",
   "sale.cancel": "Vente annulée",
   "sale.refund": "Remboursement",
+  "sale.settle": "Règlement d'un reste à payer",
   "sale.correct": "Vente corrigée",
   "sale.discount": "Réduction accordée",
   "sale.price_override": "Prix modifié en caisse",

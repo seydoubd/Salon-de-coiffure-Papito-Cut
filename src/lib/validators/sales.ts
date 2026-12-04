@@ -79,8 +79,19 @@ export const createSaleSchema = z.object({
       }),
     )
     .max(4),
+  /** Le client paie plus tard : les paiements saisis (acompte) peuvent être inférieurs au total. */
+  payLater: z.boolean().optional().default(false),
   note: optionalText(500),
   approvalPin,
+});
+
+/** Règlement (total ou partiel) du reste dû d'une vente « payer plus tard ». */
+export const settleDueSchema = z.object({
+  saleId: uuid,
+  method: paymentMethodSchema,
+  amount: positiveMoney,
+  amountReceived: money.nullable().optional(),
+  reference: optionalText(100),
 });
 
 export const cancelSaleSchema = z.object({

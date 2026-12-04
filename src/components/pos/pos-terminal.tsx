@@ -18,6 +18,7 @@ import { PaymentDialog } from "./payment-dialog";
 import {
   useCart,
   type CartLine,
+  type SavedCart,
   type HomeDraft,
   type PosCardPlan,
   type PosCustomer,
@@ -29,6 +30,9 @@ import {
 const RECENT_TAB = "__recent";
 const CARDS_TAB = "__cards";
 const PRODUCTS_TAB = "__products";
+/** Panier en cours conservé sur l'appareil : il survit à un changement de page. */
+const CART_STORAGE_KEY = "papito:caisse:panier";
+const CART_MAX_AGE_MS = 24 * 3600 * 1000;
 
 export type PosInitial = {
   customer: PosCustomer | null;
@@ -78,10 +82,44 @@ export function PosTerminal({
   const [cartOpen, setCartOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payMethod, setPayMethod] = useState<CheckoutMethod>("CASH");
+  const [payLater, setPayLater] = useState(false);
   const [pressed, setPressed] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const completedRef = useRef(false);
   const { dispatch } = cart;
+  const restoredRef = useRef(false);
+
+  // Restaure le panier non validé (sauf si la caisse est ouverte depuis un rendez-vous ou la file d'attente).
+  useEffect(() => {
+    if (!initial) {
+      try {
+        const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+        const saved = raw ? (JSON.parse(raw) as { savedAt: number; cart: SavedCart }) : null;
+        if (saved && Date.now() - saved.savedAt < CART_MAX_AGE_MS && Array.isArray(saved.cart?.lines)) {
+          dispatch({ type: "reset", initial: saved.cart });
+        }
+      } catch {
+        // Stockage indisponible ou données illisibles : on repart d'un panier vide.
+      }
+    }
+    restoredRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sauvegarde à chaque modification (jamais le code PIN) ; un panier vide efface la sauvegarde.
+  const { lines, customer, discount, appointmentId, queueTicketId, home, saleDate } = cart.state;
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    try {
+      if (!lines.length && !customer) window.localStorage.removeItem(CART_STORAGE_KEY);
+      else {
+        const saved: SavedCart = { lines, customer, discount, appointmentId, queueTicketId, home, saleDate };
+        window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), cart: saved }));
+      }
+    } catch {
+      // Stockage plein ou désactivé : le panier reste en mémoire.
+    }
+  }, [lines, customer, discount, appointmentId, queueTicketId, home, saleDate]);
   const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
 
   // F2 : nouvelle vente (panier vidé).
@@ -168,6 +206,13 @@ export function PosTerminal({
   }
 
   function checkout() {
+    setPayLater(false);
+    setCartOpen(false);
+    setPayOpen(true);
+  }
+
+  function checkoutLater() {
+    setPayLater(true);
     setCartOpen(false);
     setPayOpen(true);
   }
@@ -192,6 +237,7 @@ export function PosTerminal({
       method={payMethod}
       onMethodChange={setPayMethod}
       onCheckout={checkout}
+      onCheckoutLater={checkoutLater}
     />
   );
 
@@ -443,6 +489,7 @@ export function PosTerminal({
         <PaymentDialog
           open={payOpen}
           initialMethod={payMethod}
+          startLater={payLater}
           onOpenChange={onPaymentDialogChange}
           cart={cart}
           employees={employees}

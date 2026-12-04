@@ -1,4 +1,4 @@
-import { Receipt } from "lucide-react";
+import { Hourglass, Receipt } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -22,7 +22,7 @@ import { can } from "@/lib/domain/permissions";
 import { formatDate, formatNumber, formatSaleNumber } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { param, periodFromParams } from "@/server/period";
-import { getPosCatalog, listSales } from "@/server/queries/records";
+import { getPosCatalog, getUnpaidSummary, listSales } from "@/server/queries/records";
 
 export const metadata: Metadata = { title: "Transactions" };
 
@@ -43,7 +43,8 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
   const status = param(sp, "status");
   const place = param(sp, "lieu");
   const uuid = (v?: string) => (v && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
-  const [result, catalog] = await Promise.all([
+  const unpaid = status === "UNPAID";
+  const [result, catalog, unpaidSummary] = await Promise.all([
     listSales(salon.id, {
       range: p.range,
       q: param(sp, "q"),
@@ -53,9 +54,11 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
       method: (PAYMENT_METHODS as readonly string[]).includes(method ?? "") ? (method as PaymentMethod) : undefined,
       status: (SALE_STATUSES as readonly string[]).includes(status ?? "") ? (status as SaleStatus) : undefined,
       place: place === "salon" || place === "domicile" ? place : undefined,
+      unpaid,
       page: Number(param(sp, "page") ?? 1) || 1,
     }),
     getPosCatalog(salon.id),
+    ownOnly ? Promise.resolve(null) : getUnpaidSummary(salon.id),
   ]);
   const flatParams = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
 
@@ -71,7 +74,27 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
           </>
         }
       />
-      <PeriodFilter value={p.period} from={p.from} to={p.to} />
+      {unpaidSummary && unpaidSummary.count > 0 && !unpaid && (
+        <Link
+          href="/ventes?status=UNPAID"
+          className="bg-warning-soft text-warning flex items-center gap-3 rounded-[10px] px-4 py-3 text-[15px] font-semibold"
+          data-testid="unpaid-banner"
+        >
+          <Hourglass className="size-5 shrink-0" />
+          <span className="flex-1">
+            {formatNumber(unpaidSummary.count)} vente(s) en attente de paiement — reste{" "}
+            <Money amount={unpaidSummary.due} currency={salon.currency} />
+          </span>
+          <span className="underline underline-offset-2">Voir</span>
+        </Link>
+      )}
+      {unpaid ? (
+        <p className="text-muted-foreground text-sm">
+          Ventes « payer plus tard » non soldées, toutes dates. Ouvrez une vente pour encaisser le reste.
+        </p>
+      ) : (
+        <PeriodFilter value={p.period} from={p.from} to={p.to} />
+      )}
       <FilterBar
         searchPlaceholder="Client, téléphone ou n° de vente…"
         selects={[
@@ -105,7 +128,10 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
           {
             name: "status",
             placeholder: "Tous les statuts",
-            options: SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })),
+            options: [
+              { value: "UNPAID", label: "En attente de paiement" },
+              ...SALE_STATUSES.map((s) => ({ value: s, label: SALE_STATUS_LABELS[s] })),
+            ],
           },
         ]}
       />
@@ -167,10 +193,16 @@ export default async function SalesPage({ searchParams }: PageProps<"/ventes">) 
                         currency=""
                         className={s.status === "CANCELLED" ? "line-through opacity-50" : ""}
                       />
-                      {s.status !== "COMPLETED" && (
+                      {s.status !== "CANCELLED" && s.amountDue > 0 ? (
                         <div className="mt-1">
-                          <Badge variant={statusVariant[s.status]}>{SALE_STATUS_LABELS[s.status]}</Badge>
+                          <Badge variant="warning">Reste {formatNumber(s.amountDue)}</Badge>
                         </div>
+                      ) : (
+                        s.status !== "COMPLETED" && (
+                          <div className="mt-1">
+                            <Badge variant={statusVariant[s.status]}>{SALE_STATUS_LABELS[s.status]}</Badge>
+                          </div>
+                        )
                       )}
                     </TableCell>
                   </TableRow>

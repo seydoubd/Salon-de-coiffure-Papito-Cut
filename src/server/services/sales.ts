@@ -14,7 +14,7 @@ import { supplierSharePer } from "@/lib/domain/consignment";
 import { computeCommission, resolveCommissionRate, resolveProductCommissionRate } from "@/lib/domain/commissions";
 import { allocateProportionally, applyRate } from "@/lib/domain/money";
 import { cashPortion, settlePayments } from "@/lib/domain/payments";
-import { formatSaleNumber, fullName } from "@/lib/format";
+import { formatNumber, formatSaleNumber, fullName } from "@/lib/format";
 import {
   appointments,
   cardPlans,
@@ -40,7 +40,13 @@ import { requireApproval } from "./approval";
 import { completeTicketWithSale } from "./queue";
 import { applySaleStock, restoreSaleStock } from "./stock";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
-import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
+import {
+  cancelSaleSchema,
+  correctSaleSchema,
+  createSaleSchema,
+  refundSaleSchema,
+  settleDueSchema,
+} from "@/lib/validators/sales";
 
 export type CreateSaleInput = z.input<typeof createSaleSchema>;
 
@@ -248,7 +254,19 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
   // Le bonus du client s'ajoute à ce qui est encaissé, sans entrer dans le total de la vente.
   const tip = input.tip ?? null;
   const tipEmployee = tip ? employeeMap.get(tip.employeeId)! : null;
-  const settled = settlePayments(total + (tip?.amount ?? 0), input.payments);
+  // Payer plus tard : seul l'acompte éventuel est encaissé, le reste est dû par le client.
+  let amountDue = 0;
+  let settled;
+  if (input.payLater && total > 0) {
+    if (!input.customerId) throw new DomainError("Choisissez le client qui paiera plus tard.");
+    if (tip) throw new DomainError("Le bonus du coiffeur s'encaisse avec un paiement complet.");
+    const advance = input.payments.reduce((a, p) => a + (p.amount > 0 ? p.amount : 0), 0);
+    if (advance >= total) throw new DomainError("L'acompte couvre déjà le total : encaissez normalement.");
+    settled = advance > 0 ? settlePayments(advance, input.payments) : [];
+    amountDue = total - advance;
+  } else {
+    settled = settlePayments(total + (tip?.amount ?? 0), input.payments);
+  }
 
   // Valeur d'une séance des forfaits vendus ici (prix payé de la première carte ÷ séances).
   const newPlanSessionValue = new Map<string, number>();
@@ -283,6 +301,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       tipAmount: tip?.amount ?? 0,
       tipEmployeeId: tipEmployee?.id ?? null,
       tipEmployeeName: tipEmployee ? fullName(tipEmployee) : null,
+      amountDue,
       note: input.note ?? null,
       ...stamp,
       updatedAt: at,
@@ -484,7 +503,12 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     "sale.create",
     "sale",
     sale.id,
-    { number, total, ...(tip ? { tip: tip.amount, tipFor: fullName(tipEmployee!) } : {}) },
+    {
+      number,
+      total,
+      ...(amountDue ? { amountDue } : {}),
+      ...(tip ? { tip: tip.amount, tipFor: fullName(tipEmployee!) } : {}),
+    },
     at,
   );
   if (approver && gifts.length) {
@@ -528,7 +552,52 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     );
   }
 
-  return { id: sale.id, number, total };
+  return { id: sale.id, number, total, amountDue };
+}
+
+/** Encaisse tout ou partie du reste dû d'une vente « payer plus tard ». Soldée quand le reste atteint 0. */
+export async function settleSaleDue(ctx: ServiceContext, raw: z.input<typeof settleDueSchema>) {
+  const input = settleDueSchema.parse(raw);
+  const sale = await loadSaleForUpdate(ctx, input.saleId);
+  if (sale.status === "CANCELLED") throw new DomainError("Cette vente est annulée.");
+  if (sale.amountDue <= 0) throw new DomainError("Cette vente est déjà entièrement payée.");
+  if (input.amount > sale.amountDue) {
+    throw new DomainError(`Le montant dépasse le reste à payer (${formatNumber(sale.amountDue)} FCFA).`);
+  }
+  const [p] = settlePayments(input.amount, [input]);
+  const register = await getOpenRegisterRow(ctx);
+  if (p.method === "CASH" && !register) throw new DomainError("Ouvrez la caisse pour encaisser des espèces.");
+
+  await ctx.db.insert(payments).values({
+    saleId: sale.id,
+    salonId: ctx.salonId,
+    method: p.method,
+    amount: p.amount,
+    amountReceived: p.amountReceived,
+    changeGiven: p.changeGiven,
+    reference: p.reference,
+    createdById: ctx.userId,
+  });
+  if (p.method === "CASH" && register) {
+    await ctx.db.insert(cashMovements).values({
+      salonId: ctx.salonId,
+      cashRegisterId: register.id,
+      type: "SALE",
+      amount: p.amount,
+      description: `Règlement ${formatSaleNumber(sale.number)}`,
+      saleId: sale.id,
+      createdById: ctx.userId,
+    });
+  }
+  const amountDue = sale.amountDue - p.amount;
+  await ctx.db.update(sales).set({ amountDue, updatedAt: new Date() }).where(eq(sales.id, sale.id));
+  await audit(ctx, "sale.settle", "sale", sale.id, {
+    number: sale.number,
+    amount: p.amount,
+    method: p.method,
+    amountDue,
+  });
+  return { amountDue };
 }
 
 async function loadSaleForUpdate(ctx: ServiceContext, saleId: string) {
@@ -570,7 +639,13 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
 
   await ctx.db
     .update(sales)
-    .set({ status: "CANCELLED", cancelledAt: new Date(), cancelledById: ctx.userId, cancelReason: input.reason })
+    .set({
+      status: "CANCELLED",
+      amountDue: 0,
+      cancelledAt: new Date(),
+      cancelledById: ctx.userId,
+      cancelReason: input.reason,
+    })
     .where(eq(sales.id, sale.id));
 
   await reverseCommissions(ctx, sale.id);
@@ -677,8 +752,9 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
   const approver = await requireApproval(ctx, input.approvalPin, "un remboursement");
   const sale = await loadSaleForUpdate(ctx, input.saleId);
   if (sale.status === "CANCELLED") throw new DomainError("Impossible de rembourser une vente annulée.");
-  const refundable = sale.total - sale.refundedAmount;
-  if (refundable <= 0) throw new DomainError("Cette vente est déjà entièrement remboursée.");
+  // Seule la part réellement payée peut être remboursée.
+  const refundable = sale.total - sale.amountDue - sale.refundedAmount;
+  if (refundable <= 0) throw new DomainError("Rien à rembourser sur cette vente.");
   if (input.amount > refundable) {
     throw new DomainError(`Le remboursement ne peut pas dépasser ${refundable}.`);
   }

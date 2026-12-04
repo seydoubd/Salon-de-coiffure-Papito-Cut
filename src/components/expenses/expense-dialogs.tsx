@@ -154,7 +154,9 @@ export function ExpenseForm({
   const qty = Number(quantity || 0);
   const unitCost = qty > 0 ? Math.round(Number(amount || 0) / qty) : 0;
 
-  const paidFromRegister = method === "CASH" && (!reserveAllowed || source === "DRAWER");
+  // Dépense oubliée saisie à une date passée : l'argent est déjà sorti, le tiroir du jour n'est pas touché.
+  const backdated = date < today;
+  const paidFromRegister = !backdated && method === "CASH" && (!reserveAllowed || source === "DRAWER");
   const drawerShort = paidFromRegister && drawerCash !== undefined && Number(amount || 0) > drawerCash;
 
   async function pickFile(f: File | undefined) {
@@ -244,11 +246,16 @@ export function ExpenseForm({
               type="date"
               value={date}
               max={today}
-              onChange={(e) => setDate(e.target.value)}
-              disabled={cashierMode}
+              onChange={(e) => setDate(e.target.value || today)}
             />
           </Field>
         </div>
+        {backdated && (
+          <p className="bg-muted text-muted-foreground rounded-[10px] p-3 text-sm" data-testid="expense-backdated">
+            Dépense oubliée : elle sera comptée au {date.split("-").reverse().join("/")}, sans toucher au tiroir
+            d&apos;aujourd&apos;hui.
+          </p>
+        )}
         <Field label="Catégorie" error={errors.categoryId}>
           <Select value={categoryId} onValueChange={setCategoryId}>
             <SelectTrigger>
@@ -332,7 +339,7 @@ export function ExpenseForm({
             </Select>
           </Field>
         )}
-        {reserveAllowed && method === "CASH" && (
+        {reserveAllowed && method === "CASH" && !backdated && (
           <Field label="D'où vient l'argent ?">
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="D'où vient l'argent ?">
               <SourceOption

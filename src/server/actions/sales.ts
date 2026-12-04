@@ -1,5 +1,12 @@
 "use server";
-import { cancelSale, correctSale, createSale, refundSale, type CreateSaleInput } from "@/server/services/sales";
+import {
+  cancelSale,
+  correctSale,
+  createSale,
+  refundSale,
+  settleSaleDue,
+  type CreateSaleInput,
+} from "@/server/services/sales";
 import { verifyPin } from "@/server/services/approval";
 import { createSaleOnce } from "@/server/services/offline";
 import { runAction } from "./run";
@@ -43,4 +50,15 @@ export async function correctSaleAction(input: {
   reason: string;
 }) {
   return runAction("sales.correct", (ctx) => correctSale(ctx, input));
+}
+
+/** Encaisse tout ou partie du reste à payer d'une vente « payer plus tard ». */
+export async function settleSaleDueAction(input: {
+  saleId: string;
+  method: "CASH" | "WAVE" | "ORANGE_MONEY" | "CARD";
+  amount: number;
+  amountReceived?: number | null;
+  reference?: string | null;
+}) {
+  return runAction("pos.use", (ctx) => settleSaleDue(ctx, input));
 }

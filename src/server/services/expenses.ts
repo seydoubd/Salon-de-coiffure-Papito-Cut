@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { cashMovements, expenseCategories, expenses, files } from "@/server/db/schema";
+import { toYmd } from "@/lib/domain/dates";
 import { can } from "@/lib/domain/permissions";
 import { formatNumber } from "@/lib/format";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, expenseSchema } from "@/lib/validators/expenses";
@@ -41,6 +42,9 @@ export async function createExpense(
     .from(expenseCategories)
     .where(and(eq(expenseCategories.id, input.categoryId), eq(expenseCategories.salonId, ctx.salonId)));
   if (!category) throw new DomainError("Catégorie introuvable.");
+  if (input.date > toYmd(new Date(), ctx.timezone)) {
+    throw new DomainError("La date de la dépense ne peut pas être dans le futur.");
+  }
 
   const paidFromRegister = input.paidFromRegister && input.paymentMethod === "CASH";
   let registerId: string | null = null;

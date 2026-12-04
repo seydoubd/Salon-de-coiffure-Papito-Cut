@@ -92,6 +92,13 @@
       "when": 1791019524733,
       "tag": "0012_bonus_offerts",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796268427688,
+      "tag": "0013_payer_plus_tard",
+      "breakpoints": true
     }
   ]
 }

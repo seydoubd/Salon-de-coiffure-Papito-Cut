@@ -1,3 +1,4 @@
+import { toYmd } from "@/lib/domain/dates";
 import { and, eq } from "drizzle-orm";
 import { can } from "@/lib/domain/permissions";
 import type { CreateTicketInput } from "@/lib/validators/queue";
@@ -41,7 +42,7 @@ export async function runOnce(
 export async function createSaleOnce(ctx: ServiceContext, opId: string, input: CreateSaleInput, at?: Date) {
   const r = await runOnce(ctx, opId, "sale", () => createSale(ctx, input, { at }));
   const [sale] = await ctx.db
-    .select({ id: sales.id, number: sales.number, total: sales.total })
+    .select({ id: sales.id, number: sales.number, total: sales.total, amountDue: sales.amountDue })
     .from(sales)
     .where(eq(sales.id, r.id));
   return { ...sale, duplicate: r.duplicate };
@@ -67,8 +68,10 @@ export async function applyOfflineOp(ctx: ServiceContext, raw: OfflineOp) {
       const p = op.payload as Parameters<typeof createExpenseWithStock>[1] & {
         stock?: Parameters<typeof createExpenseWithStock>[2];
       };
-      // Un caissier ne paie des dépenses que depuis la caisse.
-      const input = can(ctx.role, "expenses.view") ? p : { ...p, paidFromRegister: true };
+      // Un caissier paie depuis la caisse, sauf une dépense oubliée datée d'un jour passé.
+      const input = can(ctx.role, "expenses.view")
+        ? p
+        : { ...p, paidFromRegister: p.paidFromRegister !== false || p.date >= toYmd(at, ctx.timezone) };
       return runOnce(ctx, op.id, "expense", () => createExpenseWithStock(ctx, input, p.stock ?? null, null, { at }));
     }
     case "ticket":

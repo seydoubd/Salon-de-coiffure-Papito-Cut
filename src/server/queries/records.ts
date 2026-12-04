@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { DateRange } from "@/lib/domain/dates";
 import { db } from "@/server/db";
 import {
@@ -97,13 +97,32 @@ export type SaleFilters = {
   status?: SaleStatus;
   /** Lieu de la prestation : au salon ou à domicile. */
   place?: "salon" | "domicile";
+  /** Ventes « payer plus tard » pas encore soldées (toutes dates). */
+  unpaid?: boolean;
   q?: string;
   page?: number;
 };
 
+/** Ventes en attente de paiement : nombre et total restant dû. */
+export async function getUnpaidSummary(salonId: string, customerId?: string) {
+  const [row] = await db
+    .select({ count: count(), due: sql`coalesce(sum(${sales.amountDue}), 0)`.mapWith(Number) })
+    .from(sales)
+    .where(
+      and(
+        eq(sales.salonId, salonId),
+        ne(sales.status, "CANCELLED"),
+        gt(sales.amountDue, 0),
+        customerId ? eq(sales.customerId, customerId) : undefined,
+      ),
+    );
+  return row;
+}
+
 export async function listSales(salonId: string, f: SaleFilters) {
   const conds: (SQL | undefined)[] = [eq(sales.salonId, salonId)];
-  if (f.range) conds.push(gte(sales.createdAt, f.range.start), lt(sales.createdAt, f.range.end));
+  if (f.unpaid) conds.push(gt(sales.amountDue, 0), ne(sales.status, "CANCELLED"));
+  else if (f.range) conds.push(gte(sales.createdAt, f.range.start), lt(sales.createdAt, f.range.end));
   if (f.customerId) conds.push(eq(sales.customerId, f.customerId));
   if (f.status) conds.push(eq(sales.status, f.status));
   if (f.place) conds.push(eq(sales.atHome, f.place === "domicile"));
@@ -145,6 +164,7 @@ export async function listSales(salonId: string, f: SaleFilters) {
         customerName: sales.customerName,
         total: sales.total,
         refundedAmount: sales.refundedAmount,
+        amountDue: sales.amountDue,
         status: sales.status,
         atHome: sales.atHome,
       })

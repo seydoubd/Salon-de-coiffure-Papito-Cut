@@ -1,5 +1,16 @@
 "use client";
-import { ArrowLeft, Check, CloudOff, HandCoins, Printer, Receipt, ShoppingBag, Ticket, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  CloudOff,
+  HandCoins,
+  Hourglass,
+  Printer,
+  Receipt,
+  ShoppingBag,
+  Ticket,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -30,11 +41,11 @@ import { createSaleAction } from "@/server/actions/sales";
 import { Numpad } from "./numpad";
 import { toDiscountInput, type CartApi, type PosEmployee } from "./use-cart";
 
-type Step = "method" | "cash" | "mobile" | "mixed" | "done";
+type Step = "method" | "cash" | "mobile" | "mixed" | "later" | "done";
 /** `offline` : vente gardée sur l'appareil pendant une coupure, sans numéro tant qu'elle n'est pas envoyée. */
 type Done =
-  | { offline: false; id: string; number: number; total: number; methods: string; tip: number }
-  | { offline: true; total: number; methods: string; tip: number };
+  | { offline: false; id: string; number: number; total: number; methods: string; tip: number; amountDue: number }
+  | { offline: true; total: number; methods: string; tip: number; amountDue: number };
 /** Bonus laissé par le client pour un coiffeur, encaissé en plus du total. */
 type Tip = { amount: number; employeeId: string | null };
 
@@ -46,6 +57,7 @@ export function PaymentDialog({
   employees,
   currency,
   initialMethod,
+  startLater = false,
   onCompleted,
 }: {
   open: boolean;
@@ -55,6 +67,8 @@ export function PaymentDialog({
   currency: string;
   /** Moyen choisi dans le panier : le dialogue s'ouvre directement sur cette étape. */
   initialMethod: CheckoutMethod;
+  /** Ouvre directement « Payer plus tard ». */
+  startLater?: boolean;
   onCompleted: () => void;
 }) {
   const saleTotal = cart.totals.total;
@@ -68,6 +82,9 @@ export function PaymentDialog({
   const [reference, setReference] = useState("");
   const [split, setSplit] = useState<Record<PaymentMethod, number>>({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
   const [activeSplit, setActiveSplit] = useState<PaymentMethod>("CASH");
+  // Payer plus tard : acompte éventuel versé maintenant et son moyen de paiement.
+  const [advance, setAdvance] = useState(0);
+  const [advanceMethod, setAdvanceMethod] = useState<PaymentMethod>("CASH");
   const [done, setDone] = useState<Done | null>(null);
   const [summary, setSummary] = useState<{ customer: string; services: string; stylists: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -82,6 +99,7 @@ export function PaymentDialog({
     if (open) {
       // Séance entièrement couverte par un forfait : simple validation, pas de moyen de paiement.
       if (saleTotal === 0) setStep("method");
+      else if (startLater) setStep("later");
       else if (initialMethod === "MIXED") setStep("mixed");
       else {
         setMethod(initialMethod);
@@ -92,6 +110,8 @@ export function PaymentDialog({
       setReference("");
       setSplit({ CASH: 0, WAVE: 0, ORANGE_MONEY: 0, CARD: 0 });
       setActiveSplit("CASH");
+      setAdvance(0);
+      setAdvanceMethod("CASH");
       setDone(null);
       setOpId(newOpId());
     }
@@ -107,21 +127,27 @@ export function PaymentDialog({
     (coveredByCard ||
       (step === "cash" && received >= total) ||
       step === "mobile" ||
-      (step === "mixed" && remaining === 0 && splitSum > 0));
+      (step === "mixed" && remaining === 0 && splitSum > 0) ||
+      (step === "later" && !!cart.state.customer && advance < saleTotal));
 
   function submit() {
     if (!canValidate) return;
+    const payLater = step === "later" && !coveredByCard;
     const payments = coveredByCard
       ? []
-      : step === "cash"
-        ? [{ method: "CASH" as const, amount: total, amountReceived: received }]
-        : step === "mobile"
-          ? [{ method, amount: total, reference: reference || null }]
-          : PAYMENT_METHODS.filter((m) => split[m] > 0).map((m) => ({
-              method: m,
-              amount: split[m],
-              amountReceived: m === "CASH" ? split[m] : null,
-            }));
+      : payLater
+        ? advance > 0
+          ? [{ method: advanceMethod, amount: advance, amountReceived: advanceMethod === "CASH" ? advance : null }]
+          : []
+        : step === "cash"
+          ? [{ method: "CASH" as const, amount: total, amountReceived: received }]
+          : step === "mobile"
+            ? [{ method, amount: total, reference: reference || null }]
+            : PAYMENT_METHODS.filter((m) => split[m] > 0).map((m) => ({
+                method: m,
+                amount: split[m],
+                amountReceived: m === "CASH" ? split[m] : null,
+              }));
     const { state } = cart;
     const snapshot = {
       customer: state.customer ? fullName(state.customer) : "Client de passage",
@@ -164,14 +190,20 @@ export function PaymentDialog({
               },
       ),
       discount: toDiscountInput(state.discount),
-      tip: tipAmount > 0 ? { amount: tipAmount, employeeId: tip!.employeeId! } : null,
+      tip: !payLater && tipAmount > 0 ? { amount: tipAmount, employeeId: tip!.employeeId! } : null,
       payments,
+      payLater,
       note: null,
       approvalPin: state.approvalPin,
     };
+    const amountDue = payLater ? saleTotal - advance : 0;
     const methods = coveredByCard
       ? "Réglé par forfait prépayé"
-      : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + ");
+      : payLater
+        ? advance > 0
+          ? `Acompte ${formatNumber(advance)} (${PAYMENT_METHOD_LABELS[advanceMethod]}) — paiera le reste plus tard`
+          : "Paiera plus tard"
+        : payments.map((p) => PAYMENT_METHOD_LABELS[p.method]).join(" + ");
     const keepOffline = () => {
       offline.save({
         id: opId,
@@ -181,7 +213,7 @@ export function PaymentDialog({
         amount: total,
       });
       setSummary(snapshot);
-      setDone({ offline: true, total: saleTotal, methods, tip: tipAmount });
+      setDone({ offline: true, total: saleTotal, methods, tip: payLater ? 0 : tipAmount, amountDue });
       setStep("done");
       onCompleted();
     };
@@ -200,7 +232,13 @@ export function PaymentDialog({
         return;
       }
       setSummary(snapshot);
-      setDone({ offline: false, ...res.data, methods, tip: tipAmount });
+      setDone({
+        offline: false,
+        ...res.data,
+        amountDue: res.data.amountDue ?? amountDue,
+        methods,
+        tip: payLater ? 0 : tipAmount,
+      });
       setStep("done");
       onCompleted();
     });
@@ -236,18 +274,30 @@ export function PaymentDialog({
             <span
               className={cn(
                 "grid size-20 place-items-center rounded-full text-white shadow-lg",
-                done.offline ? "bg-warning shadow-warning/25" : "bg-success shadow-success/25",
+                done.offline || done.amountDue > 0 ? "bg-warning shadow-warning/25" : "bg-success shadow-success/25",
               )}
             >
-              {done.offline ? <CloudOff className="size-10" /> : <Check className="size-10" strokeWidth={3} />}
+              {done.offline ? (
+                <CloudOff className="size-10" />
+              ) : done.amountDue > 0 ? (
+                <Hourglass className="size-10" />
+              ) : (
+                <Check className="size-10" strokeWidth={3} />
+              )}
             </span>
             <DialogTitle
               className={cn(
                 "mt-5 text-sm font-bold tracking-[0.16em] uppercase",
-                done.offline ? "text-warning" : "text-success",
+                done.offline || done.amountDue > 0 ? "text-warning" : "text-success",
               )}
             >
-              {done.offline ? "Gardée hors ligne" : done.total === 0 ? "Séance enregistrée" : "Paiement enregistré"}
+              {done.offline
+                ? "Gardée hors ligne"
+                : done.amountDue > 0
+                  ? `En attente · reste ${formatNumber(done.amountDue)} ${currency}`
+                  : done.total === 0
+                    ? "Séance enregistrée"
+                    : "Paiement enregistré"}
             </DialogTitle>
             <DialogDescription className="sr-only">La vente est enregistrée.</DialogDescription>
             <div className="tabular mt-3 text-[44px] leading-none font-extrabold tracking-[-0.04em]">
@@ -312,9 +362,11 @@ export function PaymentDialog({
                 <DialogTitle>
                   {step === "method"
                     ? "Moyen de paiement"
-                    : step === "mixed"
-                      ? "Paiement mixte"
-                      : PAYMENT_METHOD_LABELS[step === "cash" ? "CASH" : method]}
+                    : step === "later"
+                      ? "Payer plus tard"
+                      : step === "mixed"
+                        ? "Paiement mixte"
+                        : PAYMENT_METHOD_LABELS[step === "cash" ? "CASH" : method]}
                 </DialogTitle>
               </div>
               <DialogDescription>
@@ -326,19 +378,21 @@ export function PaymentDialog({
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="flex flex-col gap-4 pb-5">
-              <TipControl
-                tip={tip}
-                onChange={(next) => {
-                  setTip(next);
-                  // En espèces, le montant reçu suit le nouveau total s'il n'avait pas été changé.
-                  const nextTotal = saleTotal + (next && next.employeeId ? next.amount : 0);
-                  if (step === "cash" && received === total) setReceived(nextTotal);
-                }}
-                employees={employees}
-                suggested={cart.state.lines.find((l) => l.kind === "SERVICE" && l.employeeId)?.employeeId ?? null}
-                currency={currency}
-                change={step === "cash" ? cashChange : 0}
-              />
+              {step !== "later" && (
+                <TipControl
+                  tip={tip}
+                  onChange={(next) => {
+                    setTip(next);
+                    // En espèces, le montant reçu suit le nouveau total s'il n'avait pas été changé.
+                    const nextTotal = saleTotal + (next && next.employeeId ? next.amount : 0);
+                    if (step === "cash" && received === total) setReceived(nextTotal);
+                  }}
+                  employees={employees}
+                  suggested={cart.state.lines.find((l) => l.kind === "SERVICE" && l.employeeId)?.employeeId ?? null}
+                  currency={currency}
+                  change={step === "cash" ? cashChange : 0}
+                />
+              )}
               {step === "method" && coveredByCard && (
                 <div className="rounded-asym-sm bg-brand-soft/60 flex flex-col items-center gap-4 p-6 text-center">
                   <Ticket className="text-brand size-10" />
@@ -385,6 +439,63 @@ export function PaymentDialog({
                   >
                     <PaymentMethodIcon method="MIXED" className="size-7" /> Paiement mixte
                   </button>
+                  <button
+                    onClick={() => {
+                      setAdvance(0);
+                      setStep("later");
+                    }}
+                    className="rounded-asym-sm border-warning/50 bg-warning-soft/40 hover:border-warning text-warning col-span-2 flex h-16 items-center justify-center gap-3 border-2 border-dashed text-base font-extrabold tracking-wide uppercase transition active:scale-[0.98]"
+                    data-testid="pay-LATER"
+                  >
+                    <Hourglass className="size-6" /> Payer plus tard
+                  </button>
+                </div>
+              )}
+
+              {step === "later" && (
+                <div className="grid gap-4 sm:grid-cols-[1fr_1.1fr]">
+                  <div className="flex flex-col gap-3">
+                    {!cart.state.customer && (
+                      <p className="bg-warning-soft text-warning rounded-[10px] p-3 text-sm font-semibold">
+                        Choisissez d&apos;abord le client dans le panier : il faut savoir qui doit payer.
+                      </p>
+                    )}
+                    <Amount label="Acompte versé maintenant" value={advance} currency={currency} highlight />
+                    <Amount
+                      label="Reste à payer plus tard"
+                      value={Math.max(0, saleTotal - advance)}
+                      currency={currency}
+                      testId="later-due"
+                    />
+                    {advance > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {PAYMENT_METHODS.map((m) => (
+                          <button
+                            key={m}
+                            onClick={() => setAdvanceMethod(m)}
+                            className={cn(
+                              "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition",
+                              advanceMethod === m
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-card",
+                            )}
+                          >
+                            <PaymentMethodIcon method={m} className="size-4" />
+                            {PAYMENT_METHOD_LABELS[m]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {advance >= saleTotal && (
+                      <p className="text-destructive text-sm font-semibold">
+                        L&apos;acompte couvre tout : encaissez normalement.
+                      </p>
+                    )}
+                    <p className="text-muted-foreground text-sm">
+                      Sans acompte, laissez 0. La vente reste « en attente » jusqu&apos;au paiement, dans Transactions.
+                    </p>
+                  </div>
+                  <Numpad value={advance} onChange={setAdvance} />
                 </div>
               )}
 
@@ -496,7 +607,13 @@ export function PaymentDialog({
                   data-testid="validate-payment"
                 >
                   <Check />
-                  {pending ? "Enregistrement…" : step === "cash" ? "Valider le paiement" : "Valider"}
+                  {pending
+                    ? "Enregistrement…"
+                    : step === "cash"
+                      ? "Valider le paiement"
+                      : step === "later"
+                        ? "Enregistrer · paiera plus tard"
+                        : "Valider"}
                 </Button>
               </DialogFooter>
             )}

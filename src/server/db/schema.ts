@@ -408,6 +408,8 @@ export const sales = pgTable(
     discountAmount: integer("discount_amount").notNull().default(0),
     total: integer("total").notNull(),
     refundedAmount: integer("refunded_amount").notNull().default(0),
+    /** Reste à payer par le client (vente « payer plus tard ») ; 0 = vente soldée. */
+    amountDue: integer("amount_due").notNull().default(0),
     /** Prestation à domicile : frais de déplacement inclus dans le total, hors commissions. */
     atHome: boolean("at_home").notNull().default(false),
     travelFee: integer("travel_fee").notNull().default(0),
