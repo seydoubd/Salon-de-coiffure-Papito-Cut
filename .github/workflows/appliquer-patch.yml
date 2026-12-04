@@ -1,0 +1,19 @@
+name: Appliquer le patch Papito
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Appliquer, nettoyer, envoyer
+        run: |
+          git config user.name "papito-bot"
+          git config user.email "papito-bot@users.noreply.github.com"
+          git apply --index papito-main-ameliorations.patch
+          git rm -rq papito-main-fichiers-modifies papito-main-ameliorations.patch
+          git commit -m "Payer plus tard : ventes à crédit, nettoyage des fichiers uploadés"
+          git push origin HEAD:main
