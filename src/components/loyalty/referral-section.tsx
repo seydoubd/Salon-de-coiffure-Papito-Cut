@@ -113,7 +113,7 @@ export function ReferralSection({
               <li key={x.id} className="flex items-center justify-between gap-3 py-1.5">
                 <span className="font-semibold">{fullName(x)}</span>
                 <span className="text-muted-foreground shrink-0">
-                  {x.cameAt ? `venu le ${formatDate(x.cameAt, "d MMM yyyy", tz)}` : "en attente de sa 1re visite"}
+                  {x.cameAt ? `venu le ${formatDate(x.cameAt, "d MMM yyyy", tz)}` : "pas encore de visite comptée"}
                 </span>
               </li>
             ))}

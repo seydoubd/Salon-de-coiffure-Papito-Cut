@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { customers, loyaltySignups } from "@/server/db/schema";
+import { customers, loyaltySignups, salons } from "@/server/db/schema";
 import { getPublicLoyaltyCard } from "@/server/queries/loyalty";
 import { joinLoyalty, updateLoyaltySettings } from "@/server/services/loyalty";
 import { createFixture, inTx, resetDatabase } from "./helpers";
@@ -141,5 +141,13 @@ describe("inscription par le lien de parrainage", () => {
       .returning();
     await joinWith("70 333 44 58", parti.referralCode, "Orphelin", "ip-p5");
     expect((await byFirstName("Orphelin")).referredById).toBeNull();
+  });
+
+  it("le code d'un client d'un autre salon est ignoré", async () => {
+    const [autreSalon] = await db.insert(salons).values({ name: "Autre salon public" }).returning();
+    const [ailleurs] = await db.insert(customers).values({ salonId: autreSalon.id, firstName: "Ailleurs" }).returning();
+    const r = await joinWith("70 333 44 59", ailleurs.referralCode, "Voisin", "ip-p6");
+    expect(r.status).toBe("created");
+    expect((await byFirstName("Voisin")).referredById).toBeNull();
   });
 });
