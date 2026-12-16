@@ -90,3 +90,66 @@ describe("réglages", () => {
     expect(after.settings.loyalty?.enabled).toBe(true);
   });
 });
+
+describe("tampons gagnés", () => {
+  it("une coupe payée donne un tampon", async () => {
+    const before = await balance();
+    await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+    expect(await balance()).toBe(before + 1);
+  });
+
+  it("un seul tampon par vente, même avec deux coupes", async () => {
+    const before = await balance();
+    await sell(
+      [
+        { serviceId: coupe.id, quantity: 2 },
+        { serviceId: degrade.id, quantity: 1 },
+      ],
+      11000,
+    );
+    expect(await balance()).toBe(before + 1);
+  });
+
+  it("une prestation sans tampon ne donne rien", async () => {
+    const before = await balance();
+    await sell([{ serviceId: f.services.brushing.id, quantity: 1 }], 5000);
+    expect(await balance()).toBe(before);
+  });
+
+  it("une vente sans client ne donne rien", async () => {
+    const res = await sell([{ serviceId: coupe.id, quantity: 1 }], 3000, { customerId: null });
+    const entries = await db.select().from(loyaltyEntries).where(eq(loyaltyEntries.saleId, res.id));
+    expect(entries).toHaveLength(0);
+  });
+
+  it("le geste offert ne donne pas de tampon", async () => {
+    const before = await balance();
+    await sell([{ serviceId: coupe.id, quantity: 1, offered: true }], 0, { approvalPin: "2468" });
+    expect(await balance()).toBe(before);
+  });
+
+  it("la séance de forfait ne donne pas de tampon", async () => {
+    const plan = await inTx(f.ownerCtx, (ctx) =>
+      saveCardPlan(ctx, {
+        name: "3 coupes",
+        price: 8000,
+        sessions: 3,
+        validityDays: null,
+        serviceIds: [coupe.id],
+        isActive: true,
+      }),
+    );
+    const before = await balance();
+    await sell([{ cardPlanId: plan.id, quantity: 1, employeeId: null }], 8000);
+    const [card] = await db.query.customerCards.findMany({ where: (c, { eq: e }) => e(c.planId, plan.id) });
+    await sell([{ serviceId: coupe.id, quantity: 1, customerCardId: card.id }], 0);
+    expect(await balance()).toBe(before);
+  });
+
+  it("une vente antérieure au lancement ne compte pas", async () => {
+    const before = await balance();
+    const yesterday = shiftYmd(toYmd(new Date(), tz), -1);
+    await sell([{ serviceId: coupe.id, quantity: 1 }], 3000, { saleDate: yesterday });
+    expect(await balance()).toBe(before);
+  });
+});

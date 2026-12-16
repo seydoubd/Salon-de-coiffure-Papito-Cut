@@ -38,6 +38,7 @@ import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
 import { requireApproval } from "./approval";
 import { completeTicketWithSale } from "./queue";
+import { syncSaleStamp } from "./loyalty";
 import { applySaleStock, restoreSaleStock } from "./stock";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
 import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
@@ -86,6 +87,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
           price: services.price,
           commissionRate: services.commissionRate,
           isActive: services.isActive,
+          grantsStamp: services.grantsStamp,
           categoryName: serviceCategories.name,
         })
         .from(services)
@@ -345,6 +347,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       ...common,
       serviceId: l.service!.id,
       customerCardId: l.card?.id ?? null,
+      grantsStamp: l.service!.grantsStamp,
       name: l.service!.name,
       categoryName: l.service!.categoryName,
       employeeId: employee?.id ?? null,
@@ -469,6 +472,8 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       })
       .where(eq(customers.id, input.customerId));
   }
+
+  await syncSaleStamp(ctx, sale.id);
 
   if (input.appointmentId) {
     await ctx.db
