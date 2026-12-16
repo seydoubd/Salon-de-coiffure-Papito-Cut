@@ -15,13 +15,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useServerAction } from "@/hooks/use-server-action";
+import { loyaltyEntryLabel } from "@/lib/domain/referral";
 import { formatDate } from "@/lib/format";
 import { adjustLoyaltyAction, regenerateLoyaltyLinkAction } from "@/server/actions/loyalty";
 import type { CustomerLoyalty } from "@/server/queries/loyalty";
 import { ReferralSection } from "./referral-section";
 import { StampGrid } from "./stamp-grid";
 import { whatsappHref } from "./whatsapp";
-import { loyaltyEntryLabel } from "@/lib/domain/referral";
 
 export function LoyaltyPanel({
   customerId,

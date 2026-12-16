@@ -122,8 +122,14 @@ export async function getPosLoyalty(salonId: string, customerId: string, role: R
   let referralPending = false;
   let canSetReferrer = false;
   if (c && config.enabled && config.referralEnabled) {
-    if (c.referredById) referralPending = !(await referralGranted(db, salonId, customerId));
-    else canSetReferrer = can(role, "customers.manage") && !(await hasPaidSale(db, salonId, customerId));
+    if (c.referredById) {
+      const [p] = await db
+        .select({ deletedAt: customers.deletedAt })
+        .from(customers)
+        .where(and(eq(customers.id, c.referredById), eq(customers.salonId, salonId)));
+      const granted = await referralGranted(db, salonId, customerId);
+      referralPending = !granted && !!p && !p.deletedAt;
+    } else canSetReferrer = can(role, "customers.manage") && !(await hasPaidSale(db, salonId, customerId));
   }
   return {
     enabled: config.enabled,

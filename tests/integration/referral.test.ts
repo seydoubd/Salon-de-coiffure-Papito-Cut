@@ -215,6 +215,29 @@ describe("tampons de parrainage", () => {
     }
   });
 
+  it("un parrain supprimé ne reçoit pas de nouveau tampon", async () => {
+    const parrain = await newCustomer("ParrainDel");
+    const filleul = await newCustomer("FilleulDel", parrain.id);
+    await db.update(customers).set({ deletedAt: new Date() }).where(eq(customers.id, parrain.id));
+    await sell(filleul.id);
+    expect(await balance(parrain.id)).toBe(0);
+    expect(await balance(filleul.id)).toBe(1);
+    expect(await referralNetBySale(filleul.id)).toEqual({});
+  });
+
+  it("choisir un parrain est refusé quand le parrainage est désactivé", async () => {
+    const parrain = await newCustomer("ParrainOff");
+    const filleul = await newCustomer("FilleulOff");
+    await settings(false);
+    try {
+      await expect(
+        inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: parrain.id })),
+      ).rejects.toThrow(/Le parrainage n'est pas activé/);
+    } finally {
+      await settings(true);
+    }
+  });
+
   it("pas de rattrapage : une visite faite parrainage coupé ne déclenche rien à la remise en route", async () => {
     const parrain = await newCustomer("ParrainR");
     const filleul = await newCustomer("FilleulR", parrain.id);
@@ -332,18 +355,20 @@ describe("choisir le parrain", () => {
     expect(await balance(filleul.id)).toBe(1);
   });
 
-  it("parrainage désactivé : changer le parrain déplace quand même le tampon déjà donné", async () => {
+  it("parrainage désactivé : changer le parrain est refusé, le tampon déjà donné reste", async () => {
     const a = await newCustomer("ParrainE");
     const b = await newCustomer("ParrainF");
     const filleul = await newCustomer("FilleulE", a.id);
     await sell(filleul.id);
     await settings(false);
     try {
-      await inTx(f.ownerCtx, (ctx) =>
-        setReferrer(ctx, { customerId: filleul.id, referrerId: b.id, note: "Erreur au comptoir" }),
-      );
-      expect(await balance(a.id)).toBe(0);
-      expect(await balance(b.id)).toBe(1);
+      await expect(
+        inTx(f.ownerCtx, (ctx) =>
+          setReferrer(ctx, { customerId: filleul.id, referrerId: b.id, note: "Erreur au comptoir" }),
+        ),
+      ).rejects.toThrow(/Le parrainage n'est pas activé/);
+      expect(await balance(a.id)).toBe(1);
+      expect(await balance(b.id)).toBe(0);
       expect(await balance(filleul.id)).toBe(2);
     } finally {
       await settings(true);

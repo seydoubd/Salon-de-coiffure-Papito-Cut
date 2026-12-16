@@ -36,12 +36,14 @@ export async function syncReferral(ctx: ServiceContext, filleulId: string) {
 
   // Parrain valide = client du même salon. Supprimé après coup, il garde le parrainage déjà donné.
   let parrainId: string | null = null;
+  let parrainDeleted = false;
   if (filleul.referredById) {
     const [p] = await ctx.db
-      .select({ id: customers.id })
+      .select({ id: customers.id, deletedAt: customers.deletedAt })
       .from(customers)
       .where(and(eq(customers.id, filleul.referredById), eq(customers.salonId, ctx.salonId)));
     parrainId = p?.id ?? null;
+    parrainDeleted = !!p?.deletedAt;
   }
   // Lignes de ce parrainage : celles du filleul côté FILLEUL, et celles de ses parrains (actuel ou anciens) côté PARRAIN.
   const held = await ctx.db
@@ -72,6 +74,8 @@ export async function syncReferral(ctx: ServiceContext, filleulId: string) {
 
   const config = await getLoyaltySettings(ctx.salonId, ctx.db);
   const alreadyGranted = held.some((h) => h.net > 0);
+  // Un parrain supprimé ne reçoit pas de nouveau tampon ; un parrainage déjà donné suit ses règles habituelles.
+  if (parrainDeleted && !alreadyGranted) parrainId = null;
   // Pas de rattrapage : seules les visites depuis la mise en route du parrainage comptent. Un parrainage déjà donné
   // garde sa vente (et suit la suivante si elle tombe) même si le parrainage a été coupé puis remis entre-temps.
   let since = referralSince(config);
@@ -147,6 +151,8 @@ async function referrerChain(x: Executor, salonId: string, startId: string): Pro
  */
 export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setReferrerSchema>) {
   const input = setReferrerSchema.parse(raw);
+  const config = await getLoyaltySettings(ctx.salonId, ctx.db);
+  if (!(config.enabled && config.referralEnabled)) throw new DomainError("Le parrainage n'est pas activé.");
   // Deux changements de parrain simultanés (A->B et B->A) se suivent : la vérification de boucle voit l'état à jour.
   await ctx.db.execute(sql`select pg_advisory_xact_lock(${LOCK_REFERRAL_SALON}, hashtext(${ctx.salonId}))`);
   const [c] = await ctx.db

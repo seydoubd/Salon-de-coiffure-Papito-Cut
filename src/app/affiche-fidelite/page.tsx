@@ -32,9 +32,7 @@ export default async function LoyaltyPosterPage({ searchParams }: PageProps<"/af
           label="QR d'inscription à la carte fidélité"
         />
         <p className="text-2xl font-bold">Scanne et récupère ta carte fidélité</p>
-        <p className="text-lg">
-          Chaque coupe = 1 tampon. {config.stampsForReward} tampons = ta coupe offerte.
-        </p>
+        <p className="text-lg">Chaque coupe = 1 tampon. {config.stampsForReward} tampons = ta coupe offerte.</p>
       </main>
     </div>
   );
