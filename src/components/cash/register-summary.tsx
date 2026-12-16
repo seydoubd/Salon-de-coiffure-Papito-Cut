@@ -8,7 +8,15 @@ import Link from "next/link";
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getRegisterDetail>>>;
 
-type Extras = { tips: number; tipsCount: number; giftsValue: number; giftsCount: number } | null;
+type Extras = {
+  tips: number;
+  tipsCount: number;
+  giftsValue: number;
+  giftsCount: number;
+  loyaltyValue: number;
+  loyaltyCommissions: number;
+  loyaltyCount: number;
+} | null;
 
 export function RegisterSummary({ detail, extras, currency }: { detail: Detail; extras?: Extras; currency: string }) {
   const t = detail.byType;
@@ -30,7 +38,7 @@ export function RegisterSummary({ detail, extras, currency }: { detail: Detail; 
           </div>
         ))}
       </div>
-      {extras && (extras.tips > 0 || extras.giftsCount > 0) && (
+      {extras && (extras.tips > 0 || extras.giftsCount > 0 || extras.loyaltyCount > 0) && (
         <div className="grid gap-3 sm:grid-cols-2" data-testid="register-extras">
           {extras.tips > 0 && (
             <div className="rounded-asym-sm border-border bg-card border p-4">
@@ -51,6 +59,22 @@ export function RegisterSummary({ detail, extras, currency }: { detail: Detail; 
               </div>
               <Money amount={extras.giftsValue} currency={currency} className="mt-1 block text-lg" />
               <div className="text-muted-foreground mt-1 text-xs">Valeur habituelle, encaissée à 0.</div>
+            </div>
+          )}
+          {extras.loyaltyCount > 0 && (
+            <div className="rounded-asym-sm border-border bg-card border p-4" data-testid="loyalty-cost">
+              <div className="text-muted-foreground text-xs font-semibold">
+                Coût de la fidélité ({extras.loyaltyCount} coupe{extras.loyaltyCount > 1 ? "s" : ""} offerte
+                {extras.loyaltyCount > 1 ? "s" : ""})
+              </div>
+              <Money
+                amount={extras.loyaltyValue + extras.loyaltyCommissions}
+                currency={currency}
+                className="mt-1 block text-lg"
+              />
+              <div className="text-muted-foreground mt-1 text-xs">
+                Remises {extras.loyaltyValue} + commissions des coiffeurs {extras.loyaltyCommissions}.
+              </div>
             </div>
           )}
         </div>

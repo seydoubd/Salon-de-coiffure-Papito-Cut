@@ -426,7 +426,7 @@ export async function getTipsAndGifts(
     "range" in where
       ? saleWindow(salonId, where.range)
       : and(eq(sales.salonId, salonId), ne(sales.status, "CANCELLED"), eq(sales.cashRegisterId, where.cashRegisterId));
-  const [[tips], [gifts]] = await Promise.all([
+  const [[tips], [gifts], [loyalty]] = await Promise.all([
     x
       .select({
         amount: sql`coalesce(sum(${sales.tipAmount}), 0)`.mapWith(n),
@@ -442,8 +442,25 @@ export async function getTipsAndGifts(
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
       .where(and(window, sql`${saleItems.offeredValue} > 0`)),
+    x
+      .select({
+        value: sql`coalesce(sum(${saleItems.loyaltyDiscount}), 0)`.mapWith(n),
+        commissions: sql`coalesce(sum(${saleItems.commissionAmount}), 0)`.mapWith(n),
+        count: sql`count(*)`.mapWith(n),
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(and(window, sql`${saleItems.loyaltyDiscount} > 0`)),
   ]);
-  return { tips: tips.amount, tipsCount: tips.count, giftsValue: gifts.value, giftsCount: gifts.count };
+  return {
+    tips: tips.amount,
+    tipsCount: tips.count,
+    giftsValue: gifts.value,
+    giftsCount: gifts.count,
+    loyaltyValue: loyalty.value,
+    loyaltyCommissions: loyalty.commissions,
+    loyaltyCount: loyalty.count,
+  };
 }
 
 /**

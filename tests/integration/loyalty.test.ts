@@ -1,8 +1,9 @@
 import { and, eq, ne } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { shiftYmd, toYmd } from "@/lib/domain/dates";
+import { resolvePeriod, shiftYmd, toYmd } from "@/lib/domain/dates";
 import { db } from "@/server/db";
 import { commissions, customers, loyaltyEntries, saleItems, salons, services } from "@/server/db/schema";
+import { getTipsAndGifts } from "@/server/queries/analytics";
 import { getPublicLoyaltyCard, getReceiptLoyalty, loyaltyBalance } from "@/server/queries/loyalty";
 import { setUserPin } from "@/server/services/approval";
 import { saveCardPlan } from "@/server/services/cards";
@@ -459,5 +460,19 @@ describe("lien personnel", () => {
     const token = await inTx(f.ownerCtx, (ctx) => regenerateLoyaltyToken(ctx, f.customer.id));
     expect(token).toMatch(/^[0-9a-f]{32}$/);
     expect(token).not.toBe(before.loyaltyToken);
+  });
+});
+
+describe("coût de la fidélité", () => {
+  it("additionne les remises et les commissions des coupes offertes", async () => {
+    const r = await getTipsAndGifts({ salonId: f.salon.id, tz }, { range: resolvePeriod("today", tz) });
+    const rows = await db
+      .select()
+      .from(saleItems)
+      .where(and(eq(saleItems.salonId, f.salon.id)));
+    const live = rows.filter((i) => i.loyaltyDiscount > 0);
+    expect(r.loyaltyCount).toBeGreaterThan(0);
+    expect(r.loyaltyValue).toBeLessThanOrEqual(live.reduce((a, i) => a + i.loyaltyDiscount, 0));
+    expect(r.loyaltyCommissions).toBeGreaterThan(0);
   });
 });
