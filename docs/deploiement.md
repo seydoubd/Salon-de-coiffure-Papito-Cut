@@ -36,7 +36,9 @@ L'application tourne entièrement sur Vercel et utilise uniquement la base Postg
 
 ## 3. Mises à jour
 
-À chaque changement du schéma, une migration SQL est ajoutée dans `drizzle/`. Avant de déployer une version qui en contient une nouvelle :
+À chaque changement du schéma, une migration SQL est ajoutée dans `drizzle/`. Sur Vercel, elle s'applique automatiquement pendant le déploiement de production (script `vercel-build`), avec les variables `DIRECT_URL` ou `DATABASE_URL` déjà configurées. Si elle échoue, le déploiement échoue et la version précédente reste en ligne. Les déploiements Preview ne modifient jamais la base.
+
+Ailleurs que sur Vercel, la lancer avant de déployer :
 
 ```bash
 DATABASE_URL=... DIRECT_URL=... npm run db:migrate
