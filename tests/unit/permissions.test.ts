@@ -29,6 +29,8 @@ describe("permissions", () => {
   });
   it("accès aux routes", () => {
     expect(canAccessPath("CASHIER", "/caisse")).toBe(true);
+    expect(canAccessPath("CASHIER", "/relances")).toBe(true);
+    expect(canAccessPath("STYLIST", "/relances")).toBe(false);
     expect(canAccessPath("CASHIER", "/comptabilite")).toBe(false);
     expect(canAccessPath("CASHIER", "/parametres/utilisateurs")).toBe(false);
     expect(canAccessPath("STYLIST", "/caisse")).toBe(false);
