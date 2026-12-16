@@ -169,7 +169,12 @@ export function applyNewPlan(lines: CartLine[], planId: string): CartLine[] {
   const plan = lines.find((l) => l.kind === "CARD" && l.cardPlanId === planId);
   if (!plan) return lines;
   const target = lines.find(
-    (l) => l.kind === "SERVICE" && !l.customerCardId && !l.newCardPlanId && planCovers(plan, l.serviceId),
+    (l) =>
+      l.kind === "SERVICE" &&
+      !l.customerCardId &&
+      !l.newCardPlanId &&
+      !l.loyaltyReward &&
+      planCovers(plan, l.serviceId),
   );
   if (!target) return lines;
   return syncNewCardLines(lines.map((l) => (l.key === target.key ? { ...l, newCardPlanId: planId, unitPrice: 0 } : l)));
