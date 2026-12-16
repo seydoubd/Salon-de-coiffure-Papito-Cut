@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeReceipt, encodeText, formatRow, wrap } from "@/lib/printing/escpos";
+import { formatNumber } from "@/lib/format";
 import { buildReceipt, normalizeReceiptWidth, type ReceiptInput } from "@/lib/printing/receipt";
 
 const input: ReceiptInput = {
@@ -79,5 +80,21 @@ describe("encodage ESC/POS", () => {
     expect(bytes.slice(-4)).toEqual([0x1d, 0x56, 66, 0]);
     expect(String.fromCharCode(...bytes)).toContain("Merci !");
     expect(String.fromCharCode(...bytes)).toContain("-".repeat(32) + "\n");
+  });
+
+  it("affiche la carte de fidélité et la remise de la coupe offerte", () => {
+    const r = buildReceipt({
+      ...input,
+      sale: {
+        ...input.sale,
+        items: [{ name: "Dégradé", quantity: 1, lineSubtotal: 2000, employeeName: null, loyaltyDiscount: 3000 }],
+        loyalty: { stamps: 8, target: 10, rewards: 0, url: "https://x/fidelite/abc" },
+      },
+    });
+    const texts = r.lines.filter((l) => l.kind === "text").map((l) => (l as { text: string }).text);
+    expect(texts).toContain(`  Coupe offerte fidélité (-${formatNumber(3000)})`);
+    expect(texts).toContain("CARTE FIDÉLITÉ");
+    expect(texts).toContain("8/10 tampons - plus que 2");
+    expect(r.lines).toContainEqual({ kind: "qr", data: "https://x/fidelite/abc" });
   });
 });
