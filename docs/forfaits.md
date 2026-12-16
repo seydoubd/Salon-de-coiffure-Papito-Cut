@@ -4,12 +4,12 @@ Un forfait est une avance : le client paie une fois un nombre de séances (par e
 
 ## Configuration
 
-Dans **Prestations → Forfaits prépayés** : nom, prix, nombre de séances, durée de validité (facultative) et prestations autorisées.
+Dans **Prestations → Forfaits prépayés** : nom, prix, nombre de séances, durée de validité (facultative) et prestations habituelles. Un forfait est valable sur toutes les prestations ; les prestations habituelles sont seulement décomptées en priorité.
 
 ## En caisse
 
 - **Vendre un forfait** : onglet « Forfaits » de la caisse, avec un client sélectionné. Le paiement est encaissé normalement et compte dans le chiffre d'affaires **le jour du paiement**.
-- **Utiliser une séance** : quand le client a un forfait actif, un bouton « Utiliser « nom du forfait » » apparaît sur chaque prestation autorisée du panier. La ligne passe à 0 FCFA ; si tout le panier est couvert, « Valider la séance » enregistre la visite sans paiement.
+- **Utiliser une séance** : quand le client a un forfait actif, chaque prestation ajoutée au panier est décomptée d'office, quelle qu'elle soit (une séance par prestation). Le caissier peut retirer le forfait d'une ligne pour la faire payer, ou le remettre avec le bouton « Utiliser « nom du forfait » ». La ligne passe à 0 FCFA ; si tout le panier est couvert, « Valider la séance » enregistre la visite sans paiement.
 
 ## Commissions
 

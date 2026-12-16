@@ -62,10 +62,10 @@ describe("cartes d'abonnement", () => {
     expect(() => assertRedeemable(card, { customerId: "c1", serviceId: "s1", sessions: 5 })).toThrow(/que 4 séance/);
   });
 
-  it("limite aux prestations incluses", () => {
+  it("accepte toutes les prestations, même hors de la liste du forfait", () => {
     const limited = { ...card, serviceIds: ["s1"] };
     expect(() => assertRedeemable(limited, { customerId: "c1", serviceId: "s1", sessions: 1 })).not.toThrow();
-    expect(() => assertRedeemable(limited, { customerId: "c1", serviceId: "s2", sessions: 1 })).toThrow(/pas incluse/);
+    expect(() => assertRedeemable(limited, { customerId: "c1", serviceId: "s2", sessions: 1 })).not.toThrow();
   });
 
   it("totalise les séances demandées par carte", () => {

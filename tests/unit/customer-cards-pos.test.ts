@@ -13,11 +13,31 @@ describe("Forfait en cours du client à la caisse", () => {
     expect(out[0].unitPrice).toBe(0);
   });
 
-  it("laisse au prix normal une prestation non couverte ou quand il ne reste plus de séance", () => {
+  it("sert d'abord la prestation habituelle du forfait, puis encaisse quand il ne reste plus de séance", () => {
     const lines = [serviceLine(barbe, "e1"), serviceLine(coupe, "e1"), serviceLine(coupe, "e1")];
     const out = applyCustomerCards(lines, [{ id: "card1", remainingSessions: 1, serviceIds: ["s-coupe"] }]);
     expect(out.map((l) => l.customerCardId)).toEqual([null, "card1", null]);
     expect(out.map((l) => l.unitPrice)).toEqual([2000, 0, 3000]);
+  });
+
+  it("décompte une séance quelle que soit la prestation", () => {
+    const out = applyCustomerCards(
+      [serviceLine(barbe, "e1")],
+      [{ id: "card1", remainingSessions: 3, serviceIds: ["s-coupe"] }],
+    );
+    expect(out[0].customerCardId).toBe("card1");
+    expect(out[0].unitPrice).toBe(0);
+  });
+
+  it("avec deux forfaits, prend celui dont c'est la prestation habituelle", () => {
+    const out = applyCustomerCards(
+      [serviceLine(barbe, "e1")],
+      [
+        { id: "coupes", remainingSessions: 3, serviceIds: ["s-coupe"] },
+        { id: "barbes", remainingSessions: 3, serviceIds: ["s-barbe"] },
+      ],
+    );
+    expect(out[0].customerCardId).toBe("barbes");
   });
 
   it("respecte le choix du caissier qui a retiré le forfait", () => {
