@@ -1,6 +1,7 @@
 import { PartyPopper } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LoyaltySettingsForm } from "@/components/loyalty/loyalty-settings-form";
 import { LogoUploader } from "@/components/settings/logo-uploader";
 import { SalonSettingsForm } from "@/components/settings/salon-settings-form";
 import { EditUserButton, NewUserButton, PinButton, ResetPasswordButton } from "@/components/settings/user-dialogs";
@@ -15,8 +16,10 @@ import { ROLE_LABELS } from "@/lib/domain/constants";
 import { can } from "@/lib/domain/permissions";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { appBaseUrl, loyaltyJoinUrl } from "@/server/app-url";
 import { requirePageAuth } from "@/server/auth/guard";
 import { param } from "@/server/period";
+import { getLoyaltySettings } from "@/server/queries/loyalty";
 import { CONTROL_ACTIONS, getSalonProfile, listAuditLogs, listEmployees, listUsers } from "@/server/queries/records";
 import { DEFAULT_OPENING_HOURS } from "@/server/services/settings";
 
@@ -24,6 +27,7 @@ export const metadata: Metadata = { title: "Paramètres" };
 
 const TABS = [
   { key: "salon", label: "Salon et ticket", permission: "settings.salon" },
+  { key: "fidelite", label: "Fidélité", permission: "settings.salon" },
   { key: "equipe", label: "Accès de l'équipe", permission: "settings.users" },
   { key: "journal", label: "Journal d'activité", permission: "audit.view" },
 ] as const;
@@ -89,6 +93,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/paramet
       </nav>
 
       {tab.key === "salon" && <SalonTab salonId={salon.id} />}
+      {tab.key === "fidelite" && <LoyaltyTab salonId={salon.id} salonName={salon.name} />}
       {tab.key === "equipe" && <TeamTab salonId={salon.id} currentUserId={user.id} />}
       {tab.key === "journal" && (
         <AuditTab
@@ -127,6 +132,11 @@ async function SalonTab({ salonId }: { salonId: string }) {
       </div>
     </div>
   );
+}
+
+async function LoyaltyTab({ salonId, salonName }: { salonId: string; salonName: string }) {
+  const [config, base] = await Promise.all([getLoyaltySettings(salonId), appBaseUrl()]);
+  return <LoyaltySettingsForm config={config} joinUrl={loyaltyJoinUrl(base, salonId)} salonName={salonName} />;
 }
 
 async function TeamTab({ salonId, currentUserId }: { salonId: string; currentUserId: string }) {
