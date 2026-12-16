@@ -118,12 +118,13 @@ export async function updateSalonSettings(
       currency: input.currency,
       timezone: input.timezone,
       openingHours: input.openingHours,
-      settings: {
+      // Fusion : les réglages gérés ailleurs (fidélité) sont conservés.
+      settings: sql`${salons.settings} || ${JSON.stringify({
         receiptFooter: input.receiptFooter,
         receiptWidth: input.receiptWidth,
         homeTravelFee: input.homeTravelFee,
         varianceNoteRequiredFor: input.varianceNoteRequiredFor,
-      },
+      })}::jsonb`,
       ...(logoFileId !== undefined ? { logoFileId } : {}),
     })
     .where(eq(salons.id, ctx.salonId));
