@@ -21,7 +21,8 @@ export const DEFAULT_LOYALTY: LoyaltyConfig = {
 };
 
 export function loyaltyConfig(raw: Partial<LoyaltyConfig> | null | undefined): LoyaltyConfig {
-  return { ...DEFAULT_LOYALTY, ...(raw ?? {}) };
+  const defined = Object.fromEntries(Object.entries(raw ?? {}).filter(([, v]) => v !== undefined && v !== null));
+  return { ...DEFAULT_LOYALTY, ...defined };
 }
 
 /** Ligne de vente vue par la fidélité. */
@@ -47,7 +48,10 @@ export function saleEarnsStamp(sale: {
   lines: StampLine[];
 }): boolean {
   if (!sale.hasCustomer || sale.cancelled || !sale.launchedAt) return false;
-  if (sale.at.getTime() < new Date(sale.launchedAt).getTime()) return false;
+  const launched = new Date(sale.launchedAt).getTime();
+  // Date de lancement illisible : on ne donne aucun tampon plutôt que d'en donner à tort.
+  if (Number.isNaN(launched)) return false;
+  if (sale.at.getTime() < launched) return false;
   // La visite où la coupe offerte est utilisée ne compte jamais.
   if (sale.lines.some((l) => l.reward)) return false;
   return sale.lines.some((l) => l.grantsStamp && !l.byCard && !l.offered && l.netPaid > 0);

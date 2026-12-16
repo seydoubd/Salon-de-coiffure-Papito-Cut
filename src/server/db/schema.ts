@@ -12,6 +12,7 @@ import { sql } from "drizzle-orm";
 import type { LoyaltyConfig } from "@/lib/domain/loyalty";
 import {
   bigint,
+  check,
   boolean,
   customType,
   date,
@@ -937,6 +938,19 @@ export const loyaltyEntries = pgTable(
   (t) => [
     index("loyalty_entries_customer_idx").on(t.salonId, t.customerId),
     index("loyalty_entries_sale_idx").on(t.saleId),
+    uniqueIndex("loyalty_entries_redeem_unique")
+      .on(t.saleId)
+      .where(sql`kind = 'REDEEM'`),
+    uniqueIndex("loyalty_entries_redeem_reversal_unique")
+      .on(t.saleId)
+      .where(sql`kind = 'REDEEM_REVERSAL'`),
+    check("loyalty_entries_delta_nonzero", sql`delta <> 0`),
+    check(
+      "loyalty_entries_delta_sign",
+      sql`(kind IN ('EARN', 'REDEEM_REVERSAL') AND delta > 0) OR (kind IN ('EARN_REVERSAL', 'REDEEM') AND delta < 0) OR kind = 'ADJUST'`,
+    ),
+    check("loyalty_entries_sale_required", sql`kind = 'ADJUST' OR sale_id IS NOT NULL`),
+    check("loyalty_entries_adjust_note", sql`kind <> 'ADJUST' OR note IS NOT NULL`),
   ],
 );
 

@@ -21,12 +21,19 @@ describe("loyaltyConfig", () => {
     expect(loyaltyConfig(undefined)).toEqual(DEFAULT_LOYALTY);
     expect(loyaltyConfig({ enabled: true })).toEqual({ ...DEFAULT_LOYALTY, enabled: true });
   });
+  it("une valeur explicitement undefined ou null ne remplace pas le défaut", () => {
+    expect(loyaltyConfig({ stampsForReward: undefined, rewardCap: null as unknown as number })).toEqual(
+      DEFAULT_LOYALTY,
+    );
+  });
 });
 
 describe("saleEarnsStamp", () => {
   it("une coupe payée donne un tampon", () => expect(sale([coupe])).toBe(true));
   it("une prestation sans tampon ne donne rien", () => expect(sale([soin])).toBe(false));
   it("coupe + soin : un tampon (la règle ne compte pas les lignes)", () => expect(sale([coupe, soin])).toBe(true));
+  it("date de lancement illisible : pas de tampon", () =>
+    expect(sale([coupe], { launchedAt: "n'importe quoi" })).toBe(false));
   it("pas de client : pas de tampon", () => expect(sale([coupe], { hasCustomer: false })).toBe(false));
   it("vente annulée : pas de tampon", () => expect(sale([coupe], { cancelled: true })).toBe(false));
   it("programme jamais lancé : pas de tampon", () => expect(sale([coupe], { launchedAt: null })).toBe(false));

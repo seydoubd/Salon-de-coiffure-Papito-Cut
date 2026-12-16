@@ -1,5 +1,5 @@
 {
-  "id": "2548562e-ff83-4b5a-9cc7-92e4d80086ff",
+  "id": "ff0f904f-efba-44d7-a59f-692cf7d3217b",
   "prevId": "886086ed-9dce-49d7-802b-d09f65bfbbbe",
   "version": "7",
   "dialect": "postgresql",
@@ -2634,6 +2634,38 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "loyalty_entries_redeem_unique": {
+          "name": "loyalty_entries_redeem_unique",
+          "columns": [
+            {
+              "expression": "sale_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "kind = 'REDEEM'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "loyalty_entries_redeem_reversal_unique": {
+          "name": "loyalty_entries_redeem_reversal_unique",
+          "columns": [
+            {
+              "expression": "sale_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "kind = 'REDEEM_REVERSAL'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2693,7 +2725,24 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "loyalty_entries_delta_nonzero": {
+          "name": "loyalty_entries_delta_nonzero",
+          "value": "delta <> 0"
+        },
+        "loyalty_entries_delta_sign": {
+          "name": "loyalty_entries_delta_sign",
+          "value": "(kind IN ('EARN', 'REDEEM_REVERSAL') AND delta > 0) OR (kind IN ('EARN_REVERSAL', 'REDEEM') AND delta < 0) OR kind = 'ADJUST'"
+        },
+        "loyalty_entries_sale_required": {
+          "name": "loyalty_entries_sale_required",
+          "value": "kind = 'ADJUST' OR sale_id IS NOT NULL"
+        },
+        "loyalty_entries_adjust_note": {
+          "name": "loyalty_entries_adjust_note",
+          "value": "kind <> 'ADJUST' OR note IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.loyalty_signups": {
