@@ -130,9 +130,6 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     if (!item.newCardPlanId) continue;
     const plan = planMap.get(item.newCardPlanId);
     if (!plan) throw new DomainError("Ajoutez le forfait au panier pour l'utiliser dans cette vente.");
-    if (plan.serviceIds.length && !plan.serviceIds.includes(item.serviceId!)) {
-      throw new DomainError(`Cette prestation n'est pas incluse dans le forfait « ${plan.name} ».`);
-    }
     newCardUsage.set(plan.id, (newCardUsage.get(plan.id) ?? 0) + item.quantity);
   }
   for (const [planId, used] of newCardUsage) {

@@ -74,19 +74,19 @@ describe("forfait acheté et utilisé dans la même vente", () => {
     expect(uses).toHaveLength(1);
   });
 
-  it("refuse une prestation non incluse dans le forfait", async () => {
-    await expect(
-      inTx(f.cashierCtx, (ctx) =>
-        createSale(ctx, {
-          customerId: f.customer.id,
-          items: [
-            { cardPlanId: planId, quantity: 1 },
-            { serviceId: f.services.soin.id, quantity: 1, employeeId: f.employees.awa.id, newCardPlanId: planId },
-          ],
-          payments: [{ method: "CASH", amount: 18000 }],
-        }),
-      ),
-    ).rejects.toThrow(/pas incluse/);
+  it("couvre aussi une prestation hors de la liste du forfait", async () => {
+    const sale = await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        customerId: f.customer.id,
+        items: [
+          { cardPlanId: planId, quantity: 1 },
+          { serviceId: f.services.soin.id, quantity: 1, employeeId: f.employees.awa.id, newCardPlanId: planId },
+        ],
+        payments: [{ method: "CASH", amount: 18000 }],
+      }),
+    );
+    expect(sale.total).toBe(18000);
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: sale.id, reason: "Erreur de saisie" }));
   });
 
   it("l'annulation de la vente annule la carte", async () => {

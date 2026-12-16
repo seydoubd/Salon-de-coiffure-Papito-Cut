@@ -110,9 +110,7 @@ function baseReducer(state: State, action: Action): State {
       // Forfait acheté dans ce panier et pas encore utilisé : il règle d'office la prestation.
       const plan = state.lines.find(
         (l) =>
-          l.kind === "CARD" &&
-          planCovers(l, line.serviceId) &&
-          !state.lines.some((x) => x.newCardPlanId === l.cardPlanId),
+          l.kind === "CARD" && planCovers(line.serviceId) && !state.lines.some((x) => x.newCardPlanId === l.cardPlanId),
       );
       const lines = [...state.lines, line];
       return { ...state, lines: plan ? applyNewPlan(lines, plan.cardPlanId!) : lines, lastAddedKey: line.key };

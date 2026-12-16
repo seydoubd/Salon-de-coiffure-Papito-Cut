@@ -105,10 +105,14 @@ export function newKey() {
   return `l${Date.now().toString(36)}${(seq++).toString(36)}`;
 }
 
-/** Le forfait (ligne CARD) couvre-t-il cette prestation ? */
-export function planCovers(plan: Pick<CartLine, "planServiceIds">, serviceId: string | null): boolean {
-  if (!serviceId) return false;
-  return !plan.planServiceIds?.length || plan.planServiceIds.includes(serviceId);
+/** Un forfait couvre toutes les prestations (pas les produits ni les forfaits). */
+export function planCovers(serviceId: string | null): boolean {
+  return !!serviceId;
+}
+
+/** Prestation « habituelle » du forfait : décomptée en priorité. */
+function isUsual(serviceIds: string[] | undefined, serviceId: string | null): boolean {
+  return !serviceIds?.length || (!!serviceId && serviceIds.includes(serviceId));
 }
 
 /**
@@ -140,42 +144,42 @@ export function applyCustomerCards(lines: CartLine[], cards: CardBalance[]): Car
   const left = new Map(cards.map((c) => [c.id, c.remainingSessions]));
   for (const l of lines)
     if (l.customerCardId) left.set(l.customerCardId, (left.get(l.customerCardId) ?? 0) - l.quantity);
-  let changed = false;
-  const next = lines.map((l) => {
-    if (
-      l.kind !== "SERVICE" ||
-      !l.serviceId ||
-      l.customerCardId ||
-      l.newCardPlanId ||
-      l.offered ||
-      l.loyaltyReward ||
-      (l.priceOverride ?? null) !== null ||
-      l.cardDeclined
-    )
-      return l;
-    const card = cards.find(
-      (c) => (c.serviceIds.length === 0 || c.serviceIds.includes(l.serviceId!)) && (left.get(c.id) ?? 0) >= l.quantity,
-    );
-    if (!card) return l;
-    left.set(card.id, (left.get(card.id) ?? 0) - l.quantity);
-    changed = true;
-    return { ...l, customerCardId: card.id, unitPrice: 0 };
-  });
-  return changed ? next : lines;
+  const assigned = new Map<string, string>();
+  // Deux passes : d'abord les prestations habituelles de chaque forfait, puis toutes les autres.
+  for (const usualOnly of [true, false]) {
+    for (const l of lines) {
+      if (
+        l.kind !== "SERVICE" ||
+        !l.serviceId ||
+        l.customerCardId ||
+        l.newCardPlanId ||
+        l.offered ||
+        l.loyaltyReward ||
+        (l.priceOverride ?? null) !== null ||
+        l.cardDeclined ||
+        assigned.has(l.key)
+      )
+        continue;
+      const card = cards.find(
+        (c) => (!usualOnly || isUsual(c.serviceIds, l.serviceId)) && (left.get(c.id) ?? 0) >= l.quantity,
+      );
+      if (!card) continue;
+      left.set(card.id, (left.get(card.id) ?? 0) - l.quantity);
+      assigned.set(l.key, card.id);
+    }
+  }
+  if (!assigned.size) return lines;
+  return lines.map((l) => (assigned.has(l.key) ? { ...l, customerCardId: assigned.get(l.key)!, unitPrice: 0 } : l));
 }
 
 /** Première séance comptée d'office : le forfait acheté règle une prestation couverte du panier. */
 export function applyNewPlan(lines: CartLine[], planId: string): CartLine[] {
   const plan = lines.find((l) => l.kind === "CARD" && l.cardPlanId === planId);
   if (!plan) return lines;
-  const target = lines.find(
-    (l) =>
-      l.kind === "SERVICE" &&
-      !l.customerCardId &&
-      !l.newCardPlanId &&
-      !l.loyaltyReward &&
-      planCovers(plan, l.serviceId),
+  const open = lines.filter(
+    (l) => l.kind === "SERVICE" && !l.customerCardId && !l.newCardPlanId && !l.loyaltyReward && planCovers(l.serviceId),
   );
+  const target = open.find((l) => isUsual(plan.planServiceIds, l.serviceId)) ?? open[0];
   if (!target) return lines;
   return syncNewCardLines(lines.map((l) => (l.key === target.key ? { ...l, newCardPlanId: planId, unitPrice: 0 } : l)));
 }

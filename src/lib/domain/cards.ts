@@ -3,6 +3,8 @@
  * La carte remise au client est gratuite : c'est le forfait qui est payé.
  *
  * Règles :
+ * - un forfait couvre toutes les prestations ; la liste enregistrée sur la formule indique seulement
+ *   celles décomptées en priorité ;
  * - le paiement du forfait est une vente normale : son prix entre dans le CA le jour de l'achat ;
  * - chaque séance utilisée apparaît comme une ligne de prestation à 0 FCFA rattachée à la carte ;
  * - la commission du coiffeur sur une séance est calculée sur la valeur de la séance
@@ -20,7 +22,7 @@ export type CardSnapshot = {
   remainingSessions: number;
   totalSessions: number;
   pricePaid: number;
-  /** Prestations autorisées ; vide = toutes. */
+  /** Prestations décomptées en priorité (le forfait couvre aussi les autres). */
   serviceIds: string[];
   expiresAt: Date | null;
 };
@@ -58,13 +60,8 @@ export function cardState(
   return "ACTIVE";
 }
 
-export function isServiceEligible(card: Pick<CardSnapshot, "serviceIds">, serviceId: string): boolean {
-  return card.serviceIds.length === 0 || card.serviceIds.includes(serviceId);
-}
-
 /**
- * Vérifie qu'une carte peut régler `sessions` séances de la prestation donnée
- * pour le client de la vente. Lève une CardError explicite sinon.
+ * Vérifie qu'une carte peut régler `sessions` séances pour le client de la vente. Lève une CardError explicite sinon.
  */
 export function assertRedeemable(
   card: CardSnapshot,
@@ -77,8 +74,6 @@ export function assertRedeemable(
   if (state === "CANCELLED") throw new CardError("Ce forfait a été annulé.");
   if (state === "EXPIRED") throw new CardError("Ce forfait a expiré.");
   if (state === "USED_UP") throw new CardError("Ce forfait n'a plus de séance disponible.");
-  if (!isServiceEligible(card, req.serviceId))
-    throw new CardError("Cette prestation n'est pas incluse dans le forfait.");
   if (req.sessions > card.remainingSessions) {
     throw new CardError(`Il ne reste que ${card.remainingSessions} séance(s) sur ce forfait.`);
   }
