@@ -18,13 +18,10 @@ import { useServerAction } from "@/hooks/use-server-action";
 import { formatDate } from "@/lib/format";
 import { adjustLoyaltyAction, regenerateLoyaltyLinkAction } from "@/server/actions/loyalty";
 import type { CustomerLoyalty } from "@/server/queries/loyalty";
+import { ReferralSection } from "./referral-section";
 import { StampGrid } from "./stamp-grid";
+import { whatsappHref } from "./whatsapp";
 import { loyaltyEntryLabel } from "@/lib/domain/referral";
-
-function whatsappHref(phone: string, text: string) {
-  const digits = phone.replace(/\D/g, "");
-  return `https://wa.me/${digits.length === 9 ? `221${digits}` : digits}?text=${encodeURIComponent(text)}`;
-}
 
 export function LoyaltyPanel({
   customerId,
@@ -34,6 +31,7 @@ export function LoyaltyPanel({
   baseUrl,
   data,
   canAdjust,
+  canManage,
   tz,
 }: {
   customerId: string;
@@ -43,6 +41,8 @@ export function LoyaltyPanel({
   baseUrl: string;
   data: CustomerLoyalty;
   canAdjust: boolean;
+  /** `customers.manage` : choisir le parrain avant la 1re visite. */
+  canManage: boolean;
   tz: string;
 }) {
   const { progress, config } = data;
@@ -92,14 +92,28 @@ export function LoyaltyPanel({
             </Button>
           )}
         </div>
+        {((config.enabled && config.referralEnabled) ||
+          data.referral.referrer ||
+          data.referral.filleuls.length > 0) && (
+          <ReferralSection
+            customerId={customerId}
+            firstName={firstName}
+            phone={phone}
+            salonName={salonName}
+            baseUrl={baseUrl}
+            referral={data.referral}
+            enabled={config.enabled && config.referralEnabled}
+            canManage={canManage}
+            canAdjust={canAdjust}
+            tz={tz}
+          />
+        )}
         {data.entries.length > 0 && (
           <ul className="divide-border divide-y text-sm" data-testid="loyalty-entries">
             {data.entries.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0">
-                  <span className="font-semibold">
-                    {loyaltyEntryLabel({ kind: e.kind, referralSide: null, otherFirstName: null })}
-                  </span>
+                  <span className="font-semibold">{loyaltyEntryLabel(e)}</span>
                   {e.saleNumber !== null && <span className="text-muted-foreground"> · vente n°{e.saleNumber}</span>}
                   {e.note && <span className="text-muted-foreground block truncate">{e.note}</span>}
                 </span>

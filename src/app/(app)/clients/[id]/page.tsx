@@ -131,6 +131,7 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
           baseUrl={base}
           data={loyalty}
           canAdjust={can(user.role, "loyalty.adjust")}
+          canManage={manage}
           tz={tz}
         />
       )}
