@@ -8,6 +8,8 @@ export type PosService = {
   price: number;
   durationMinutes: number;
   categoryId: string | null;
+  /** Donne un tampon de fidélité (et ouvre droit à la coupe offerte). */
+  grantsStamp: boolean;
 };
 /** Article vendu en boutique (produit de coiffure, boisson…), décompté du stock. */
 export type PosProduct = {
@@ -70,12 +72,16 @@ export type CartLine = {
   priceOverride?: number | null;
   /** Prestation ou produit offert au client : ligne à 0 (validé par le code PIN d'un responsable). */
   offered?: boolean;
+  /** Prestation à tampon : la coupe offerte de la fidélité peut s'y appliquer. */
+  grantsStamp?: boolean;
+  /** Coupe offerte par la fidélité (remise plafonnée, recalculée par le serveur). */
+  loyaltyReward?: boolean;
   quantity: number;
   employeeId: string | null;
 };
 
 export function serviceLine(
-  service: Pick<PosService, "id" | "name" | "price">,
+  service: Pick<PosService, "id" | "name" | "price"> & { grantsStamp?: boolean },
   employeeId: string | null,
   key = newKey(),
 ): CartLine {
@@ -85,6 +91,7 @@ export function serviceLine(
     serviceId: service.id,
     cardPlanId: null,
     customerCardId: null,
+    grantsStamp: service.grantsStamp ?? false,
     name: service.name,
     listPrice: service.price,
     unitPrice: service.price,

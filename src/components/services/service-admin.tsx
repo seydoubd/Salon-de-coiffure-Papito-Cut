@@ -49,6 +49,7 @@ export type AdminService = {
   commissionRate: number | null;
   description: string | null;
   isActive: boolean;
+  grantsStamp: boolean;
   soldCount: number;
 };
 export type AdminCategory = { id: string; name: string; color: string; sortOrder: number; isActive: boolean };
@@ -62,6 +63,7 @@ function toInput(s: AdminService): ServiceInput {
     commissionPercent: s.commissionRate === null ? null : s.commissionRate / 100,
     description: s.description ?? "",
     isActive: s.isActive,
+    grantsStamp: s.grantsStamp,
   };
 }
 

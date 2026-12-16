@@ -43,6 +43,7 @@ export async function getPosCatalog(salonId: string) {
         price: services.price,
         durationMinutes: services.durationMinutes,
         categoryId: services.categoryId,
+        grantsStamp: services.grantsStamp,
       })
       .from(services)
       .where(and(eq(services.salonId, salonId), eq(services.isActive, true), isNull(services.deletedAt)))
