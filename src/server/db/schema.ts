@@ -10,7 +10,9 @@
  */
 import { sql } from "drizzle-orm";
 import type { LoyaltyConfig } from "@/lib/domain/loyalty";
+import type { ReferralSide } from "@/lib/domain/referral";
 import {
+  type AnyPgColumn,
   bigint,
   check,
   boolean,
@@ -209,6 +211,12 @@ export const customers = pgTable(
     loyaltyToken: text("loyalty_token")
       .notNull()
       .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    /** Parrainage : le client qui l'a fait venir. */
+    referredById: uuid("referred_by_id").references((): AnyPgColumn => customers.id, { onDelete: "set null" }),
+    /** Code du lien de parrainage (unique dans le salon). */
+    referralCode: text("referral_code")
+      .notNull()
+      .default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
@@ -217,6 +225,8 @@ export const customers = pgTable(
     index("customers_salon_idx").on(t.salonId),
     index("customers_phone_idx").on(t.salonId, t.phone),
     uniqueIndex("customers_loyalty_token_unique").on(t.loyaltyToken),
+    uniqueIndex("customers_referral_code_unique").on(t.salonId, t.referralCode),
+    index("customers_referred_by_idx").on(t.salonId, t.referredById),
   ],
 );
 
@@ -916,6 +926,8 @@ export const loyaltyEntryKind = pgEnum("loyalty_entry_kind", [
   "REDEEM",
   "REDEEM_REVERSAL",
   "ADJUST",
+  "REFERRAL",
+  "REFERRAL_REVERSAL",
 ]);
 
 /** Carnet de fidélité : une ligne par mouvement, jamais modifiée ni supprimée. Solde = somme des delta. */
@@ -933,6 +945,10 @@ export const loyaltyEntries = pgTable(
     /** Motif d'un ajustement manuel. */
     note: text("note"),
     createdById: uuid("created_by_id").references(() => users.id),
+    /** Parrainage : l'autre personne (le filleul chez le parrain, le parrain chez le filleul). */
+    referralCustomerId: uuid("referral_customer_id").references(() => customers.id, { onDelete: "set null" }),
+    /** Parrainage : ligne du parrain ou du filleul. Nul pour les autres types. */
+    referralSide: text("referral_side").$type<ReferralSide>(),
     /** Date d'effet : celle de la vente pour un tampon gagné. */
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
@@ -947,12 +963,18 @@ export const loyaltyEntries = pgTable(
       .on(t.saleId)
       .where(sql`kind = 'REDEEM_REVERSAL'`),
     check("loyalty_entries_delta_nonzero", sql`delta <> 0`),
+    // `kind::text` : les valeurs REFERRAL* sont ajoutées dans la même transaction de migration,
+    // et PostgreSQL refuse d'y comparer l'enum à une valeur toute neuve.
     check(
       "loyalty_entries_delta_sign",
-      sql`(kind IN ('EARN', 'REDEEM_REVERSAL') AND delta > 0) OR (kind IN ('EARN_REVERSAL', 'REDEEM') AND delta < 0) OR kind = 'ADJUST'`,
+      sql`(kind::text IN ('EARN', 'REDEEM_REVERSAL', 'REFERRAL') AND delta > 0) OR (kind::text IN ('EARN_REVERSAL', 'REDEEM', 'REFERRAL_REVERSAL') AND delta < 0) OR kind::text = 'ADJUST'`,
     ),
     check("loyalty_entries_sale_required", sql`kind = 'ADJUST' OR sale_id IS NOT NULL`),
     check("loyalty_entries_adjust_note", sql`kind <> 'ADJUST' OR note IS NOT NULL`),
+    check(
+      "loyalty_entries_referral_side",
+      sql`(kind::text IN ('REFERRAL', 'REFERRAL_REVERSAL')) = (referral_side IS NOT NULL) AND (referral_side IS NULL OR referral_side IN ('PARRAIN', 'FILLEUL'))`,
+    ),
   ],
 );
 

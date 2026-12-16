@@ -19,14 +19,7 @@ import { formatDate } from "@/lib/format";
 import { adjustLoyaltyAction, regenerateLoyaltyLinkAction } from "@/server/actions/loyalty";
 import type { CustomerLoyalty } from "@/server/queries/loyalty";
 import { StampGrid } from "./stamp-grid";
-
-const KIND_LABELS = {
-  EARN: "Tampon gagné",
-  EARN_REVERSAL: "Tampon retiré",
-  REDEEM: "Coupe offerte utilisée",
-  REDEEM_REVERSAL: "Coupe offerte rendue",
-  ADJUST: "Ajustement",
-} as const;
+import { loyaltyEntryLabel } from "@/lib/domain/referral";
 
 function whatsappHref(phone: string, text: string) {
   const digits = phone.replace(/\D/g, "");
@@ -104,7 +97,9 @@ export function LoyaltyPanel({
             {data.entries.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0">
-                  <span className="font-semibold">{KIND_LABELS[e.kind]}</span>
+                  <span className="font-semibold">
+                    {loyaltyEntryLabel({ kind: e.kind, referralSide: null, otherFirstName: null })}
+                  </span>
                   {e.saleNumber !== null && <span className="text-muted-foreground"> · vente n°{e.saleNumber}</span>}
                   {e.note && <span className="text-muted-foreground block truncate">{e.note}</span>}
                 </span>
