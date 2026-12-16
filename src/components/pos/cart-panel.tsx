@@ -27,6 +27,7 @@ import { CustomerPicker } from "./customer-picker";
 import { useApproval } from "./approval";
 import { DiscountControl } from "./discount-control";
 import { PriceControl } from "./price-control";
+import { ReferrerQuickPick } from "./referrer-quick-pick";
 import type { CartApi, HomeDraft, PosEmployee } from "./use-cart";
 import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
 
@@ -157,13 +158,17 @@ export function CartPanel({
             <span className="min-w-0 flex-1 truncate font-semibold">
               {rewardAvailable
                 ? `Coupe offerte disponible${loyalty.rewards > 1 ? ` (${loyalty.rewards})` : ""}`
-                : "Fidélité"}
+                : loyalty.referralPending
+                  ? "1re visite : +1 tampon parrainage"
+                  : "Fidélité"}
             </span>
             <span className="tabular shrink-0 font-bold">
               {loyalty.stamps}/{loyalty.stampsForReward}
             </span>
           </div>
         )}
+        {/* Hors ligne, le parrain ne peut pas être enregistré : le lien est masqué. */}
+        {online && state.customer && loyalty?.canSetReferrer && <ReferrerQuickPick customerId={state.customer.id} />}
       </div>
 
       <div className="flex items-center justify-between px-4 pt-4 pb-1">
