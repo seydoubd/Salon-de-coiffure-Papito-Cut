@@ -1,11 +1,11 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { customers, loyaltyEntries, services } from "@/server/db/schema";
+import { auditLogs, customers, loyaltyEntries, salons, services } from "@/server/db/schema";
 import { loyaltyBalance } from "@/server/queries/loyalty";
 import { openRegister } from "@/server/services/cash";
 import { adjustLoyalty, updateLoyaltySettings } from "@/server/services/loyalty";
-import { syncReferral } from "@/server/services/referral";
+import { regenerateReferralCode, setReferrer, syncReferral } from "@/server/services/referral";
 import { cancelSale, correctSale, createSale, settleSaleDue } from "@/server/services/sales";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
@@ -231,5 +231,108 @@ describe("tampons de parrainage", () => {
     await Promise.all([1, 2, 3].map(() => inTx(f.ownerCtx, (ctx) => syncReferral(ctx, filleul.id))));
     expect(await balance(parrain.id)).toBe(1);
     expect(await balance(filleul.id)).toBe(2);
+  });
+});
+
+describe("choisir le parrain", () => {
+  it("au comptoir (caissier), tant que le client n'est pas venu", async () => {
+    const parrain = await newCustomer("ParrainA");
+    const filleul = await newCustomer("FilleulA");
+    await inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: parrain.id }));
+    const [row] = await db.select().from(customers).where(eq(customers.id, filleul.id));
+    expect(row.referredById).toBe(parrain.id);
+    await sell(filleul.id);
+    expect(await balance(parrain.id)).toBe(1);
+  });
+
+  it("refuse l'auto-parrainage", async () => {
+    const c = await newCustomer("SoloA");
+    await expect(inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: c.id, referrerId: c.id }))).rejects.toThrow(
+      /propre parrain/,
+    );
+  });
+
+  it("refuse une boucle dans la chaîne des parrains", async () => {
+    const a = await newCustomer("BoucleA");
+    const b = await newCustomer("BoucleB", a.id);
+    const c = await newCustomer("BoucleC", b.id);
+    await expect(inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: a.id, referrerId: c.id }))).rejects.toThrow(
+      /boucle/,
+    );
+  });
+
+  it("refuse un parrain supprimé ou d'un autre salon", async () => {
+    const filleul = await newCustomer("FilleulD");
+    const supprime = await newCustomer("Supprime");
+    await db.update(customers).set({ deletedAt: new Date() }).where(eq(customers.id, supprime.id));
+    await expect(
+      inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: supprime.id })),
+    ).rejects.toThrow(/Parrain introuvable/);
+    const [autreSalon] = await db.insert(salons).values({ name: "Autre salon" }).returning();
+    const [ailleurs] = await db.insert(customers).values({ salonId: autreSalon.id, firstName: "Ailleurs" }).returning();
+    await expect(
+      inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: ailleurs.id })),
+    ).rejects.toThrow(/Parrain introuvable/);
+  });
+
+  it("après la 1re visite : caissier refusé, motif obligatoire, tampons déplacés, journal", async () => {
+    const a = await newCustomer("ParrainB");
+    const b = await newCustomer("ParrainC");
+    const filleul = await newCustomer("FilleulB");
+    await inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: a.id }));
+    await sell(filleul.id);
+    expect(await balance(a.id)).toBe(1);
+
+    await expect(
+      inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: b.id, note: "Erreur" })),
+    ).rejects.toThrow(/propriétaire ou le gérant/);
+    await expect(
+      inTx(f.ownerCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: b.id })),
+    ).rejects.toThrow(/motif/);
+
+    await inTx(f.ownerCtx, (ctx) =>
+      setReferrer(ctx, { customerId: filleul.id, referrerId: b.id, note: "Erreur au comptoir" }),
+    );
+    expect(await balance(a.id)).toBe(0);
+    expect(await balance(b.id)).toBe(1);
+    expect(await balance(filleul.id)).toBe(2);
+    const [log] = await db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "loyalty.referrer"), eq(auditLogs.entityId, filleul.id)))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(1);
+    expect(log.metadata).toMatchObject({ from: "ParrainB", to: "ParrainC", note: "Erreur au comptoir" });
+
+    await inTx(f.ownerCtx, (ctx) =>
+      setReferrer(ctx, { customerId: filleul.id, referrerId: null, note: "Pas de parrain finalement" }),
+    );
+    expect(await balance(b.id)).toBe(0);
+    expect(await balance(filleul.id)).toBe(1);
+  });
+
+  it("parrainage désactivé : changer le parrain déplace quand même le tampon déjà donné", async () => {
+    const a = await newCustomer("ParrainE");
+    const b = await newCustomer("ParrainF");
+    const filleul = await newCustomer("FilleulE", a.id);
+    await sell(filleul.id);
+    await settings(false);
+    try {
+      await inTx(f.ownerCtx, (ctx) =>
+        setReferrer(ctx, { customerId: filleul.id, referrerId: b.id, note: "Erreur au comptoir" }),
+      );
+      expect(await balance(a.id)).toBe(0);
+      expect(await balance(b.id)).toBe(1);
+      expect(await balance(filleul.id)).toBe(2);
+    } finally {
+      await settings(true);
+    }
+  });
+
+  it("un nouveau code de parrainage remplace l'ancien", async () => {
+    const c = await newCustomer("CodeA");
+    const code = await inTx(f.ownerCtx, (ctx) => regenerateReferralCode(ctx, c.id));
+    expect(code).toMatch(/^[0-9a-f]{10}$/);
+    expect(code).not.toBe(c.referralCode);
   });
 });

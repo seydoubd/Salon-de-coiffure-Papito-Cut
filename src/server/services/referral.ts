@@ -1,8 +1,13 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
-import type { ReferralSide } from "@/lib/domain/referral";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import type { z } from "zod";
+import { can } from "@/lib/domain/permissions";
+import { referralLoop, type ReferralSide } from "@/lib/domain/referral";
+import { setReferrerSchema } from "@/lib/validators/loyalty";
+import type { Executor } from "@/server/db";
 import { customers, loyaltyEntries } from "@/server/db/schema";
 import { getLoyaltySettings, qualifyingSale } from "@/server/queries/loyalty";
-import type { ServiceContext } from "./context";
+import { audit } from "./audit";
+import { DomainError, type ServiceContext } from "./context";
 import { addEntry } from "./loyalty-ledger";
 
 type ReferralKey = { customerId: string; saleId: string | null; side: ReferralSide | null; otherId: string | null };
@@ -101,4 +106,88 @@ export async function syncReferral(ctx: ServiceContext, filleulId: string) {
       referralCustomerId: w.otherId,
     });
   }
+}
+
+/** Le parrain proposé, puis son parrain, et ainsi de suite (100 niveaux au plus). */
+async function referrerChain(x: Executor, salonId: string, startId: string): Promise<string[]> {
+  const rows = await x.execute<{ id: string }>(sql`
+    with recursive chain(id, depth) as (
+      select ${startId}::uuid, 0
+      union all
+      select c.referred_by_id, chain.depth + 1
+      from customers c join chain on c.id = chain.id
+      where c.salon_id = ${salonId} and c.referred_by_id is not null and chain.depth < 100
+    )
+    select id from chain`);
+  return Array.from(rows, (r) => r.id);
+}
+
+/**
+ * « Parrainé par » (choisir, changer ou retirer).
+ * Tant que le client n'a aucune vente qualifiante : toute personne avec `customers.manage` (contrôlé par l'action).
+ * Ensuite : propriétaire ou gérant (`loyalty.adjust`), motif obligatoire ; les tampons de parrainage suivent.
+ */
+export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setReferrerSchema>) {
+  const input = setReferrerSchema.parse(raw);
+  const [c] = await ctx.db
+    .select({ id: customers.id, firstName: customers.firstName, referredById: customers.referredById })
+    .from(customers)
+    .where(and(eq(customers.id, input.customerId), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)))
+    .for("update");
+  if (!c) throw new DomainError("Client introuvable.");
+  if ((c.referredById ?? null) === input.referrerId) return;
+
+  let referrerName: string | null = null;
+  if (input.referrerId) {
+    if (input.referrerId === c.id) throw new DomainError("Un client ne peut pas être son propre parrain.");
+    const [p] = await ctx.db
+      .select({ id: customers.id, firstName: customers.firstName })
+      .from(customers)
+      .where(and(eq(customers.id, input.referrerId), eq(customers.salonId, ctx.salonId), isNull(customers.deletedAt)));
+    if (!p) throw new DomainError("Parrain introuvable.");
+    if (referralLoop(c.id, await referrerChain(ctx.db, ctx.salonId, p.id))) {
+      throw new DomainError(
+        `${p.firstName} a déjà été parrainé, directement ou non, par ce client : boucle impossible.`,
+      );
+    }
+    referrerName = p.firstName;
+  }
+
+  const note = input.note?.trim() || null;
+  if (await qualifyingSale(ctx.db, ctx.salonId, c.id)) {
+    if (!can(ctx.role, "loyalty.adjust")) {
+      throw new DomainError("Ce client est déjà venu : seul le propriétaire ou le gérant peut changer son parrain.");
+    }
+    if (!note || note.length < 3) throw new DomainError("Indiquez le motif du changement.");
+  }
+
+  let previousName: string | null = null;
+  if (c.referredById) {
+    const [prev] = await ctx.db
+      .select({ firstName: customers.firstName })
+      .from(customers)
+      .where(eq(customers.id, c.referredById));
+    previousName = prev?.firstName ?? null;
+  }
+
+  await ctx.db.update(customers).set({ referredById: input.referrerId }).where(eq(customers.id, c.id));
+  await audit(ctx, "loyalty.referrer", "customer", c.id, {
+    customer: c.firstName,
+    from: previousName,
+    to: referrerName,
+    note,
+  });
+  await syncReferral(ctx, c.id);
+}
+
+/** Nouveau code de parrainage : l'ancien lien ne rattache plus personne. */
+export async function regenerateReferralCode(ctx: ServiceContext, customerId: string): Promise<string> {
+  const [row] = await ctx.db
+    .update(customers)
+    .set({ referralCode: sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)` })
+    .where(and(eq(customers.id, customerId), eq(customers.salonId, ctx.salonId)))
+    .returning({ code: customers.referralCode, firstName: customers.firstName });
+  if (!row) throw new DomainError("Client introuvable.");
+  await audit(ctx, "loyalty.referral_code", "customer", customerId, { customer: row.firstName });
+  return row.code;
 }

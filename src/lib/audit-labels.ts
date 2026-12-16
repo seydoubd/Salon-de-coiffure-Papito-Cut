@@ -17,6 +17,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   "loyalty.settings": "Réglages de la carte fidélité",
   "loyalty.adjust": "Ajustement de tampons",
   "loyalty.link": "Nouveau lien de carte fidélité",
+  "loyalty.referrer": "Parrain modifié",
+  "loyalty.referral_code": "Nouveau code de parrainage",
   "sale.loyalty_reward": "Coupe offerte (fidélité)",
   "pin.failed": "Code PIN faux",
   "pin.set": "Code PIN défini",
