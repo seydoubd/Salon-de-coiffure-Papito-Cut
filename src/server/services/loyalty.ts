@@ -12,6 +12,8 @@ import type { Executor } from "@/server/db";
 import { getLoyaltySettings, loyaltyBalance } from "@/server/queries/loyalty";
 import { customers, loyaltyEntries, loyaltySignups, saleItems, sales, salons } from "@/server/db/schema";
 import { audit } from "./audit";
+import { addEntry } from "./loyalty-ledger";
+import { syncReferral } from "./referral";
 import { DomainError, type ServiceContext } from "./context";
 
 export function getLoyaltyConfig(ctx: ServiceContext): Promise<LoyaltyConfig> {
@@ -37,31 +39,6 @@ export async function updateLoyaltySettings(ctx: ServiceContext, raw: LoyaltySet
     referralEnabled: loyalty.referralEnabled,
   });
   return loyalty;
-}
-
-type EntryKind = (typeof loyaltyEntries.$inferInsert)["kind"];
-
-async function addEntry(
-  ctx: ServiceContext,
-  v: {
-    customerId: string;
-    delta: number;
-    kind: EntryKind;
-    occurredAt: Date;
-    saleId?: string | null;
-    note?: string | null;
-  },
-) {
-  await ctx.db.insert(loyaltyEntries).values({
-    salonId: ctx.salonId,
-    customerId: v.customerId,
-    delta: v.delta,
-    kind: v.kind,
-    saleId: v.saleId ?? null,
-    note: v.note ?? null,
-    createdById: ctx.userId,
-    occurredAt: v.occurredAt,
-  });
 }
 
 /**
@@ -114,6 +91,12 @@ export async function syncSaleStamp(ctx: ServiceContext, saleId: string) {
   if (target && !alreadyHeld && (config.enabled || movesExisting)) {
     await addEntry(ctx, { customerId: target, delta: 1, kind: "EARN", saleId, occurredAt: sale.createdAt });
   }
+
+  // Parrainage : la vente qualifiante du client actuel, ou de l'ancien client d'une correction, a pu changer.
+  // Ordre stable des verrous : pas d'interblocage entre deux corrections croisées.
+  const touched = new Set(held.map((h) => h.customerId));
+  if (sale.customerId) touched.add(sale.customerId);
+  for (const customerId of [...touched].sort()) await syncReferral(ctx, customerId);
 }
 
 /** Utilise une coupe offerte. Le client est verrouillé : deux caisses ne peuvent pas dépenser les mêmes tampons. */

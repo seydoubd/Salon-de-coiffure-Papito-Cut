@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { loyaltyConfig, loyaltyProgress, type LoyaltyConfig } from "@/lib/domain/loyalty";
 import { db, type Executor } from "@/server/db";
 import { customers, loyaltyEntries, sales, salons, users } from "@/server/db/schema";
@@ -15,6 +15,33 @@ export async function loyaltyBalance(x: Executor, salonId: string, customerId: s
 export async function getLoyaltySettings(salonId: string, x: Executor = db): Promise<LoyaltyConfig> {
   const [row] = await x.select({ settings: salons.settings }).from(salons).where(eq(salons.id, salonId));
   return loyaltyConfig(row?.settings.loyalty);
+}
+
+/**
+ * Vente qualifiante du parrainage : la plus ancienne vente du client dont le tampon est actuellement acquis
+ * (EARN − EARN_REVERSAL > 0). Une vente annulée, remboursée ou réattribuée n'en est plus une.
+ */
+export async function qualifyingSale(
+  x: Executor,
+  salonId: string,
+  customerId: string,
+): Promise<{ id: string; createdAt: Date } | null> {
+  const [row] = await x
+    .select({ id: sales.id, createdAt: sales.createdAt })
+    .from(loyaltyEntries)
+    .innerJoin(sales, eq(sales.id, loyaltyEntries.saleId))
+    .where(
+      and(
+        eq(loyaltyEntries.salonId, salonId),
+        eq(loyaltyEntries.customerId, customerId),
+        inArray(loyaltyEntries.kind, ["EARN", "EARN_REVERSAL"]),
+      ),
+    )
+    .groupBy(sales.id, sales.createdAt)
+    .having(sql`sum(${loyaltyEntries.delta}) > 0`)
+    .orderBy(asc(sales.createdAt), asc(sales.id))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Ce que la caisse doit savoir du client sélectionné. */
