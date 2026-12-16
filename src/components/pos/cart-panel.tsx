@@ -1,11 +1,23 @@
 "use client";
-import { AlertCircle, CalendarDays, House, Minus, Package, Plus, ShoppingBag, Ticket, Trash2 } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import {
+  AlertCircle,
+  CalendarDays,
+  Gift,
+  House,
+  Minus,
+  Package,
+  Plus,
+  ShoppingBag,
+  Ticket,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { planCovers } from "./cart-model";
 import { useCustomerCards, type UsableCardDto } from "@/hooks/use-customer-cards";
+import { useCustomerLoyalty } from "@/hooks/use-customer-loyalty";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CheckoutMethod } from "@/lib/domain/constants";
 import { BACKDATE_MAX_DAYS, dayStart, shiftYmd, toYmd } from "@/lib/domain/dates";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -16,6 +28,15 @@ import { DiscountControl } from "./discount-control";
 import { PriceControl } from "./price-control";
 import type { CartApi, HomeDraft, PosEmployee } from "./use-cart";
 import { PaymentMethodIcon } from "@/components/shared/payment-method-icon";
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
 
 /** Panier de la caisse : client, lignes avec coiffeur, réduction, total, encaissement. */
 export function CartPanel({
@@ -54,6 +75,15 @@ export function CartPanel({
     apply();
   }
   const { data: cards = [] } = useCustomerCards(state.customer?.id);
+  const { data: loyalty } = useCustomerLoyalty(state.customer?.id);
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+  const rewardInCart = state.lines.some((l) => l.loyaltyReward);
+  // Hors ligne, la coupe offerte n'est pas proposée (la récompense doit être vérifiée en ligne).
+  const rewardAvailable = online && !!loyalty?.enabled && loyalty.rewards > 0;
 
   // Forfait en cours : la prestation couverte compte une séance au lieu d'être encaissée.
   useEffect(() => {
@@ -111,6 +141,25 @@ export function CartPanel({
             ))}
           </div>
         )}
+        {loyalty?.enabled && (
+          <div
+            className={cn(
+              "mt-2 flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm",
+              rewardAvailable ? "bg-brand text-white" : "bg-muted",
+            )}
+            data-testid="pos-loyalty"
+          >
+            <Gift className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-semibold">
+              {rewardAvailable
+                ? `Coupe offerte disponible${loyalty.rewards > 1 ? ` (${loyalty.rewards})` : ""}`
+                : "Fidélité"}
+            </span>
+            <span className="tabular shrink-0 font-bold">
+              {loyalty.stamps}/{loyalty.stampsForReward}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-between px-4 pt-4 pb-1">
@@ -146,6 +195,13 @@ export function CartPanel({
                 line.kind === "SERVICE"
                   ? state.lines.filter((p) => p.kind === "CARD" && planCovers(p, line.serviceId))
                   : [];
+              const canReward =
+                line.kind === "SERVICE" &&
+                !!line.grantsStamp &&
+                !line.customerCardId &&
+                !line.newCardPlanId &&
+                !!loyalty &&
+                (line.loyaltyReward || (rewardAvailable && !rewardInCart));
               return (
                 <li
                   key={line.key}
@@ -163,7 +219,13 @@ export function CartPanel({
                         {line.name}
                       </div>
                       <div className="tabular text-muted-foreground text-sm font-semibold">
-                        {line.customerCardId || line.newCardPlanId ? (
+                        {line.loyaltyReward ? (
+                          <>
+                            <span className="text-brand">Fidélité</span>{" "}
+                            <span className="line-through opacity-60">{formatNumber(line.listPrice)}</span>{" "}
+                            {formatNumber(line.unitPrice)} {currency}
+                          </>
+                        ) : line.customerCardId || line.newCardPlanId ? (
                           <>
                             <span className="text-brand">Forfait</span>{" "}
                             <span className="line-through opacity-60">{formatNumber(line.listPrice)}</span> 0 {currency}
@@ -235,8 +297,31 @@ export function CartPanel({
                       </Button>
                     </div>
                   </div>
-                  {(usable.length > 0 || usedCard || newPlans.length > 0) && (
+                  {(usable.length > 0 || usedCard || newPlans.length > 0 || canReward) && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
+                      {canReward && (
+                        <button
+                          onClick={() =>
+                            dispatch({
+                              type: "loyaltyReward",
+                              key: line.key,
+                              on: !line.loyaltyReward,
+                              cap: loyalty!.rewardCap,
+                            })
+                          }
+                          aria-pressed={!!line.loyaltyReward}
+                          className={cn(
+                            "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition active:scale-95",
+                            line.loyaltyReward
+                              ? "border-brand bg-brand text-white"
+                              : "border-brand/40 bg-brand-soft/50 text-accent-foreground hover:border-brand",
+                          )}
+                          data-testid="use-loyalty-reward"
+                        >
+                          <Gift className="size-3.5" />
+                          {line.loyaltyReward ? "Coupe offerte (fidélité)" : "Offrir avec la fidélité"}
+                        </button>
+                      )}
                       {newPlans.map((p) => {
                         const selected = line.newCardPlanId === p.cardPlanId;
                         return (

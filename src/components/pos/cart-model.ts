@@ -148,6 +148,7 @@ export function applyCustomerCards(lines: CartLine[], cards: CardBalance[]): Car
       l.customerCardId ||
       l.newCardPlanId ||
       l.offered ||
+      l.loyaltyReward ||
       (l.priceOverride ?? null) !== null ||
       l.cardDeclined
     )
@@ -172,4 +173,25 @@ export function applyNewPlan(lines: CartLine[], planId: string): CartLine[] {
   );
   if (!target) return lines;
   return syncNewCardLines(lines.map((l) => (l.key === target.key ? { ...l, newCardPlanId: planId, unitPrice: 0 } : l)));
+}
+
+/**
+ * Coupe offerte par la fidélité : une seule ligne du panier à la fois, prestation à tampon
+ * payante (ni forfait, ni offerte). La remise est plafonnée ; le serveur la recalcule.
+ */
+export function applyLoyaltyReward(lines: CartLine[], key: string, on: boolean, cap: number): CartLine[] {
+  return lines.map((l) => {
+    if (on && l.key === key && l.kind === "SERVICE" && l.grantsStamp && !l.customerCardId && !l.newCardPlanId) {
+      return {
+        ...l,
+        loyaltyReward: true,
+        offered: false,
+        priceOverride: null,
+        quantity: 1,
+        unitPrice: l.listPrice - Math.min(l.listPrice, cap),
+      };
+    }
+    if (l.loyaltyReward && (l.key === key || on)) return { ...l, loyaltyReward: false, unitPrice: l.listPrice };
+    return l;
+  });
 }

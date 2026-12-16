@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { loyaltyConfig, type LoyaltyConfig } from "@/lib/domain/loyalty";
+import { loyaltyConfig, loyaltyProgress, type LoyaltyConfig } from "@/lib/domain/loyalty";
 import { db, type Executor } from "@/server/db";
 import { loyaltyEntries, salons } from "@/server/db/schema";
 
@@ -15,4 +15,16 @@ export async function loyaltyBalance(x: Executor, salonId: string, customerId: s
 export async function getLoyaltySettings(salonId: string, x: Executor = db): Promise<LoyaltyConfig> {
   const [row] = await x.select({ settings: salons.settings }).from(salons).where(eq(salons.id, salonId));
   return loyaltyConfig(row?.settings.loyalty);
+}
+
+/** Ce que la caisse doit savoir du client sélectionné. */
+export async function getPosLoyalty(salonId: string, customerId: string) {
+  const config = await getLoyaltySettings(salonId);
+  const progress = loyaltyProgress(await loyaltyBalance(db, salonId, customerId), config.stampsForReward);
+  return {
+    enabled: config.enabled,
+    stampsForReward: config.stampsForReward,
+    rewardCap: config.rewardCap,
+    ...progress,
+  };
 }
