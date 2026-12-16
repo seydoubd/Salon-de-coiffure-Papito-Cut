@@ -210,3 +210,75 @@ describe("coupe offerte", () => {
     ).rejects.toThrow(/Une seule coupe offerte/);
   });
 });
+
+describe("corrections de ventes", () => {
+  it("annuler retire le tampon", async () => {
+    const before = await balance();
+    const res = await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+    expect(await balance()).toBe(before + 1);
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Erreur de saisie" }));
+    expect(await balance()).toBe(before);
+  });
+
+  it("annuler la vente de la coupe offerte rend la récompense", async () => {
+    const now = await balance();
+    await inTx(f.ownerCtx, (ctx) =>
+      adjustLoyalty(ctx, { customerId: f.customer.id, delta: 10 - now, note: "Préparation du test" }),
+    );
+    const res = await sell([{ serviceId: degrade.id, quantity: 1, loyaltyReward: true }], 2000);
+    expect(await balance()).toBe(0);
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Client parti" }));
+    expect(await balance()).toBe(10);
+    // Une seconde contrepassation est impossible : la vente est déjà annulée.
+    await expect(inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Encore" }))).rejects.toThrow();
+    expect(await balance()).toBe(10);
+  });
+
+  it("remboursement partiel : le tampon reste ; total : il part", async () => {
+    const before = await balance();
+    const res = await sell(
+      [
+        { serviceId: coupe.id, quantity: 1 },
+        { serviceId: f.services.brushing.id, quantity: 1 },
+      ],
+      8000,
+    );
+    expect(await balance()).toBe(before + 1);
+    await inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId: res.id, amount: 5000, method: "CASH", reason: "Geste" }));
+    expect(await balance()).toBe(before + 1);
+    await inTx(f.ownerCtx, (ctx) => refundSale(ctx, { saleId: res.id, amount: 3000, method: "CASH", reason: "Solde" }));
+    expect(await balance()).toBe(before);
+  });
+
+  it("changer le client d'une vente déplace le tampon", async () => {
+    const [other] = await db
+      .insert(customers)
+      .values({ salonId: f.salon.id, firstName: "Mehdi", phone: "70 000 00 01" })
+      .returning();
+    const before = await balance();
+    const res = await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+    await inTx(f.ownerCtx, (ctx) =>
+      correctSale(ctx, { saleId: res.id, customerId: other.id, reason: "Mauvais client" }),
+    );
+    expect(await balance()).toBe(before);
+    expect(await balance(other.id)).toBe(1);
+  });
+
+  it("le client d'une vente avec coupe offerte ne peut pas être changé", async () => {
+    const now = await balance();
+    // Le solde vaut déjà 10 après les cas précédents : un ajustement de 0 serait refusé.
+    if (now !== 10) {
+      await inTx(f.ownerCtx, (ctx) =>
+        adjustLoyalty(ctx, { customerId: f.customer.id, delta: 10 - now, note: "Préparation du test" }),
+      );
+    }
+    const res = await sell([{ serviceId: coupe.id, quantity: 1, loyaltyReward: true }], 0);
+    const [other] = await db
+      .select()
+      .from(customers)
+      .where(and(eq(customers.salonId, f.salon.id), eq(customers.firstName, "Mehdi")));
+    await expect(
+      inTx(f.ownerCtx, (ctx) => correctSale(ctx, { saleId: res.id, customerId: other.id, reason: "Test" })),
+    ).rejects.toThrow(/coupe offerte/);
+  });
+});

@@ -39,7 +39,7 @@ import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
 import { requireApproval } from "./approval";
 import { completeTicketWithSale } from "./queue";
-import { getLoyaltyConfig, redeemReward, syncSaleStamp } from "./loyalty";
+import { getLoyaltyConfig, redeemReward, reverseSaleReward, saleHasReward, syncSaleStamp } from "./loyalty";
 import { applySaleStock, restoreSaleStock } from "./stock";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
 import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
@@ -625,6 +625,8 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
 
   await reverseCommissions(ctx, sale.id);
   await reverseCardEffects(ctx, sale.id);
+  await reverseSaleReward(ctx, sale.id);
+  await syncSaleStamp(ctx, sale.id);
   await restoreSaleStock(ctx, sale.id);
 
   await ctx.db
@@ -798,6 +800,8 @@ export async function refundSale(ctx: ServiceContext, raw: z.input<typeof refund
     .update(sales)
     .set({ refundedAmount: refunded, status: refunded >= sale.total ? "REFUNDED" : "PARTIALLY_REFUNDED" })
     .where(eq(sales.id, sale.id));
+  // Le tampon ne part que si toutes les lignes qui le donnaient sont entièrement remboursées ; la coupe offerte reste utilisée.
+  await syncSaleStamp(ctx, sale.id);
 
   await audit(ctx, "sale.refund", "sale", sale.id, {
     number: sale.number,
@@ -829,6 +833,9 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
     if (withCard) {
       throw new DomainError("Cette vente comporte un forfait prépayé : le client ne peut pas être modifié.");
     }
+    if (await saleHasReward(ctx, sale.id)) {
+      throw new DomainError("Cette vente a utilisé une coupe offerte : le client ne peut pas être modifié.");
+    }
     let customerName: string | null = null;
     if (input.customerId) {
       const [c] = await ctx.db
@@ -846,6 +853,8 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
     }
     await ctx.db.update(sales).set({ customerId: input.customerId, customerName }).where(eq(sales.id, sale.id));
     changes.push({ field: "customer", from: sale.customerName, to: customerName });
+    // Le tampon suit le client de la vente.
+    await syncSaleStamp(ctx, sale.id);
   }
 
   if (input.items?.length) {
@@ -878,8 +887,10 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
         item.itemType === "PRODUCT"
           ? resolveProductCommissionRate(employee ?? null, product?.commissionRate ?? null)
           : resolveCommissionRate(employee ?? null, service?.commissionRate ?? null);
-      // Séance de carte : la base reste la valeur des séances ; sinon le montant net encaissé.
-      const net = item.customerCardId ? item.commissionBase : item.lineTotal - item.refundedAmount;
+      // Séance de carte ou coupe offerte par la fidélité : la base reste la valeur habituelle ;
+      // sinon le montant net encaissé.
+      const fixedBase = !!item.customerCardId || item.loyaltyDiscount > 0;
+      const net = fixedBase ? item.commissionBase : item.lineTotal - item.refundedAmount;
 
       await reverseCommissions(ctx, sale.id, [item.id]);
       await ctx.db
@@ -888,7 +899,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
           employeeId: employee?.id ?? null,
           employeeName: employee ? fullName(employee) : null,
           commissionRate: rate,
-          commissionAmount: computeCommission(item.customerCardId ? item.commissionBase : item.lineTotal, rate),
+          commissionAmount: computeCommission(fixedBase ? item.commissionBase : item.lineTotal, rate),
         })
         .where(eq(saleItems.id, item.id));
       if (employee && rate > 0 && net > 0) {
