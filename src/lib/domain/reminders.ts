@@ -50,9 +50,19 @@ export function chooseReminderMessage(
   return client.rewards > 0 ? settings.messageReward : settings.messageCard;
 }
 
-/** Remplace les variables `{nom}` en une seule passe ; une variable inconnue reste telle quelle. */
+const variableKey = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+/**
+ * Remplace les variables `{nom}` en une seule passe, sans tenir compte des majuscules ni des accents ;
+ * une variable inconnue reste telle quelle.
+ */
 export function fillReminder(template: string, vars: Record<string, string>): string {
-  return template.replace(/\{([^{}]+)\}/g, (match, name: string) => (Object.hasOwn(vars, name) ? vars[name] : match));
+  const known = new Map(Object.entries(vars).map(([name, value]) => [variableKey(name), value]));
+  return template.replace(/\{([^{}]+)\}/g, (match, name: string) => known.get(variableKey(name)) ?? match);
 }
 
 /** Jours calendaires écoulés depuis la dernière visite, dans le fuseau du salon. */

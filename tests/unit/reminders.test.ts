@@ -54,6 +54,12 @@ describe("message", () => {
     );
   });
 
+  it("reconnaît les variables sans tenir compte des majuscules ni des accents", () => {
+    expect(fillReminder("{Prénom} {prenom} {PRENOM} {PRÉNOM} {Lien} {Inconnu}", { prénom: "Awa", lien: "x" })).toBe(
+      "Awa Awa Awa Awa x {Inconnu}",
+    );
+  });
+
   it("une valeur contenant une variable n'est pas remplacée à son tour", () => {
     expect(fillReminder("{prénom}", { prénom: "{lien}", lien: "x" })).toBe("{lien}");
   });

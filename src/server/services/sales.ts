@@ -655,6 +655,26 @@ export async function settleSaleDue(ctx: ServiceContext, raw: z.input<typeof set
   return { amountDue };
 }
 
+/**
+ * La vente ne compte plus pour ce client (annulée ou réattribuée) : si sa dernière visite venait d'elle,
+ * elle revient à sa vente non annulée la plus récente (aucune : nulle). À appeler après la mise à jour de la vente.
+ * La comparaison se fait en base, pour garder la précision des horodatages.
+ */
+async function rewindLastVisit(ctx: ServiceContext, customerId: string, saleId: string) {
+  await ctx.db
+    .update(customers)
+    .set({
+      lastVisitAt: sql`(select max(s.created_at) from sales s where s.customer_id = ${customerId} and s.salon_id = ${ctx.salonId} and s.status <> 'CANCELLED')`,
+    })
+    .where(
+      and(
+        eq(customers.id, customerId),
+        eq(customers.salonId, ctx.salonId),
+        sql`${customers.lastVisitAt} = (select s.created_at from sales s where s.id = ${saleId})`,
+      ),
+    );
+}
+
 async function loadSaleForUpdate(ctx: ServiceContext, saleId: string) {
   const [sale] = await ctx.db
     .select()
@@ -702,6 +722,7 @@ export async function cancelSale(ctx: ServiceContext, raw: z.input<typeof cancel
       cancelReason: input.reason,
     })
     .where(eq(sales.id, sale.id));
+  if (sale.customerId) await rewindLastVisit(ctx, sale.customerId, sale.id);
 
   await reverseCommissions(ctx, sale.id);
   await reverseCardEffects(ctx, sale.id);
@@ -933,6 +954,7 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
         .where(eq(customers.id, c.id));
     }
     await ctx.db.update(sales).set({ customerId: input.customerId, customerName }).where(eq(sales.id, sale.id));
+    if (sale.customerId) await rewindLastVisit(ctx, sale.customerId, sale.id);
     changes.push({ field: "customer", from: sale.customerName, to: customerName });
     // Le tampon suit le client de la vente.
     await syncSaleStamp(ctx, sale.id);
