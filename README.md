@@ -22,6 +22,7 @@ Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jou
 | Clients (fiche, historique, forfaits)                                                                        | `/clients`                                         | ✅                  |
 | Coiffeurs (performances, commissions, paiement)                                                              | `/coiffeurs`                                       | ✅                  |
 | Carte de fidélité à tampons (caisse, reçu, fiche client, page client publique)                               | `/parametres?onglet=fidelite`, `/fidelite/[token]` | ✅                  |
+| Relances WhatsApp des clients absents                                                                        | `/relances`, `/parametres?onglet=relances`         | ✅                  |
 | Prestations, catégories, forfaits prépayés                                                                   | `/prestations`                                     | ✅                  |
 | Rendez-vous (jour par coiffeur, semaine, mobile)                                                             | `/rendez-vous`                                     | ✅                  |
 | Dépenses (justificatif photo)                                                                                | `/depenses`                                        | ✅                  |
@@ -115,3 +116,4 @@ Conventions :
 - [Déploiement Supabase + Vercel](docs/deploiement.md)
 - [Impression des tickets (Wi-Fi, USB, Bluetooth)](docs/impression.md)
 - [Forfaits prépayés](docs/forfaits.md)
+- [Relances des clients absents](docs/relances.md)

@@ -638,6 +638,16 @@ async function main() {
     }).catch(() => undefined);
   }
 
+  // Cliente absente, pour la page « À relancer » (ajoutée après l'historique : aucune vente ne la rajeunit).
+  await db.insert(customers).values({
+    salonId: salon.id,
+    firstName: "Astou",
+    lastName: "Fall",
+    phone: "76 208 44 19",
+    marketingConsent: true,
+    lastVisitAt: subDays(new Date(), 45),
+  });
+
   console.log(`\n✓ Données de démonstration créées : ${salesCount} ventes.`);
   console.log("\nComptes (mot de passe : demo1234)");
   console.log("  Propriétaire : proprietaire@salon.demo (code PIN 1234)");
