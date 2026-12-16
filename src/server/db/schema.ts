@@ -9,6 +9,7 @@
  * - Les données financières ne sont jamais supprimées : annulation / remboursement + audit.
  */
 import { sql } from "drizzle-orm";
+import type { LoyaltyConfig } from "@/lib/domain/loyalty";
 import {
   bigint,
   boolean,
@@ -100,6 +101,8 @@ export type SalonSettings = {
   receiptWidth?: 58 | 80;
   /** Frais de déplacement proposés pour une prestation à domicile (modifiables à chaque vente). */
   homeTravelFee?: number;
+  /** Carte de fidélité à tampons (absente = programme jamais configuré). */
+  loyalty?: LoyaltyConfig;
 };
 
 export const salons = pgTable("salons", {
@@ -201,11 +204,19 @@ export const customers = pgTable(
     /** Préparation fidélité / relances WhatsApp & SMS. */
     loyaltyPoints: integer("loyalty_points").notNull().default(0),
     marketingConsent: boolean("marketing_consent").notNull().default(false),
+    /** Jeton du lien personnel de la carte de fidélité (page publique). */
+    loyaltyToken: text("loyalty_token")
+      .notNull()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [index("customers_salon_idx").on(t.salonId), index("customers_phone_idx").on(t.salonId, t.phone)],
+  (t) => [
+    index("customers_salon_idx").on(t.salonId),
+    index("customers_phone_idx").on(t.salonId, t.phone),
+    uniqueIndex("customers_loyalty_token_unique").on(t.loyaltyToken),
+  ],
 );
 
 /* ─────────────────────────────── Prestations ─────────────────────────────── */
@@ -238,6 +249,8 @@ export const services = pgTable(
     durationMinutes: integer("duration_minutes").notNull().default(30),
     /** Commission spécifique à la prestation (points de base). Null = taux de l'employé. */
     commissionRate: integer("commission_rate"),
+    /** Une vente payée de cette prestation donne un tampon de fidélité. */
+    grantsStamp: boolean("grants_stamp").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
@@ -468,6 +481,10 @@ export const saleItems = pgTable(
     commissionAmount: integer("commission_amount").notNull().default(0),
     /** Prestation ou produit offert : ligne à 0, valeur habituelle gardée pour le suivi des gestes offerts. */
     offeredValue: integer("offered_value").notNull().default(0),
+    /** Prestation à tampon au moment de la vente (figé, comme le prix). */
+    grantsStamp: boolean("grants_stamp").notNull().default(false),
+    /** Coupe offerte par la fidélité : remise appliquée sur la ligne (hors remises manuelles). */
+    loyaltyDiscount: integer("loyalty_discount").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -887,3 +904,52 @@ export type StockMovementType = (typeof stockMovementType.enumValues)[number];
 export type Supplier = typeof suppliers.$inferSelect;
 export type EmployeeAdvance = typeof employeeAdvances.$inferSelect;
 export type EmployeePayout = typeof employeePayouts.$inferSelect;
+
+/* ─────────────────────────────── Fidélité ─────────────────────────────── */
+
+export const loyaltyEntryKind = pgEnum("loyalty_entry_kind", [
+  "EARN",
+  "EARN_REVERSAL",
+  "REDEEM",
+  "REDEEM_REVERSAL",
+  "ADJUST",
+]);
+
+/** Carnet de fidélité : une ligne par mouvement, jamais modifiée ni supprimée. Solde = somme des delta. */
+export const loyaltyEntries = pgTable(
+  "loyalty_entries",
+  {
+    id: id(),
+    salonId: salonRef(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    delta: integer("delta").notNull(),
+    kind: loyaltyEntryKind("kind").notNull(),
+    saleId: uuid("sale_id").references(() => sales.id),
+    /** Motif d'un ajustement manuel. */
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id),
+    /** Date d'effet : celle de la vente pour un tampon gagné. */
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("loyalty_entries_customer_idx").on(t.salonId, t.customerId),
+    index("loyalty_entries_sale_idx").on(t.saleId),
+  ],
+);
+
+/** Inscriptions via le QR du comptoir : sert à limiter les abus (adresse IP hachée, jamais en clair). */
+export const loyaltySignups = pgTable(
+  "loyalty_signups",
+  {
+    id: id(),
+    salonId: salonRef(),
+    ipHash: text("ip_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("loyalty_signups_ip_idx").on(t.ipHash, t.createdAt)],
+);
+
+export type LoyaltyEntry = typeof loyaltyEntries.$inferSelect;
