@@ -38,6 +38,7 @@ const KEY_LABELS: Record<string, string> = {
   tipFor: "bonus pour",
   tips: "bonus des clients",
   permanent: "effacée définitivement",
+  delayDays: "délai (jours)",
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {

@@ -10,6 +10,7 @@
  */
 import { sql } from "drizzle-orm";
 import type { LoyaltyConfig } from "@/lib/domain/loyalty";
+import type { ReminderSettings } from "@/lib/domain/reminders";
 import type { ReferralSide } from "@/lib/domain/referral";
 import {
   type AnyPgColumn,
@@ -106,6 +107,8 @@ export type SalonSettings = {
   homeTravelFee?: number;
   /** Carte de fidélité à tampons (absente = programme jamais configuré). */
   loyalty?: LoyaltyConfig;
+  /** Relances des clients absents (absent = valeurs par défaut). */
+  reminders?: ReminderSettings;
 };
 
 export const salons = pgTable("salons", {
@@ -204,6 +207,8 @@ export const customers = pgTable(
     birthDate: date("birth_date"),
     notes: text("notes"),
     lastVisitAt: timestamp("last_visit_at", { withTimezone: true }),
+    /** Dernière relance WhatsApp d'un client absent. */
+    lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
     /** Préparation fidélité / relances WhatsApp & SMS. */
     loyaltyPoints: integer("loyalty_points").notNull().default(0),
     marketingConsent: boolean("marketing_consent").notNull().default(false),

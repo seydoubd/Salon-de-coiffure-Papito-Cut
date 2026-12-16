@@ -15,6 +15,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "sale.price_override": "Prix modifié en caisse",
   "sale.gift": "Offert au client",
   "loyalty.settings": "Réglages de la carte fidélité",
+  "reminders.settings": "Réglages des relances",
   "loyalty.adjust": "Ajustement de tampons",
   "loyalty.link": "Nouveau lien de carte fidélité",
   "loyalty.referrer": "Parrain modifié",
