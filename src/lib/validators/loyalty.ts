@@ -8,7 +8,7 @@ export const loyaltySettingsSchema = z.object({
     .int()
     .min(2, { error: "2 tampons minimum" })
     .max(50, { error: "50 tampons maximum" }),
-  rewardCap: z.coerce.number().int().min(0).max(1_000_000),
+  rewardCap: z.coerce.number().int().min(1, { error: "Le plafond doit être d'au moins 1 FCFA" }).max(1_000_000),
 });
 export type LoyaltySettingsInput = z.input<typeof loyaltySettingsSchema>;
 

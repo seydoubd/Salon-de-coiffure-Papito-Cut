@@ -68,6 +68,12 @@ describe("réglages", () => {
     expect(s2.settings.loyalty?.launchedAt).toBe(launchedAt);
   });
 
+  it("refuse un plafond de coupe offerte à 0", async () => {
+    await expect(
+      inTx(f.ownerCtx, (ctx) => updateLoyaltySettings(ctx, { enabled: true, stampsForReward: 10, rewardCap: 0 })),
+    ).rejects.toThrow(/au moins 1 FCFA/);
+  });
+
   it("enregistrer les paramètres du salon ne perd pas la fidélité", async () => {
     const [before] = await db.select().from(salons).where(eq(salons.id, f.salon.id));
     await inTx(f.ownerCtx, (ctx) =>
