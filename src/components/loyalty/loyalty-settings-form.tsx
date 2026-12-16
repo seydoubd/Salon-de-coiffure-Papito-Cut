@@ -22,6 +22,7 @@ export function LoyaltySettingsForm({
   salonName: string;
 }) {
   const [enabled, setEnabled] = useState(config.enabled);
+  const [referralEnabled, setReferralEnabled] = useState(config.referralEnabled);
   const [stamps, setStamps] = useState(String(config.stampsForReward));
   const [cap, setCap] = useState(String(config.rewardCap));
   const { pending, run } = useServerAction();
@@ -38,7 +39,13 @@ export function LoyaltySettingsForm({
             onSubmit={(e) => {
               e.preventDefault();
               run(
-                () => saveLoyaltySettingsAction({ enabled, stampsForReward: Number(stamps), rewardCap: Number(cap) }),
+                () =>
+                  saveLoyaltySettingsAction({
+                    enabled,
+                    referralEnabled,
+                    stampsForReward: Number(stamps),
+                    rewardCap: Number(cap),
+                  }),
                 { success: "Réglages enregistrés" },
               );
             }}
@@ -53,6 +60,20 @@ export function LoyaltySettingsForm({
                 </span>
               </span>
               <Switch checked={enabled} onCheckedChange={setEnabled} data-testid="loyalty-enabled" />
+            </label>
+            <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
+              <span>
+                <span className="block text-sm font-semibold">Parrainage activé</span>
+                <span className="text-muted-foreground block text-sm">
+                  Quand un ami venu avec le lien d&apos;un client paie sa 1re coupe, chacun gagne un tampon.
+                </span>
+              </span>
+              <Switch
+                checked={referralEnabled}
+                onCheckedChange={setReferralEnabled}
+                disabled={!enabled}
+                data-testid="referral-enabled"
+              />
             </label>
             <Field label="Tampons pour une coupe offerte" htmlFor="l-stamps">
               <Input
