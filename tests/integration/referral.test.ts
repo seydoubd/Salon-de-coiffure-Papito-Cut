@@ -209,6 +209,21 @@ describe("tampons de parrainage", () => {
     }
   });
 
+  it("pas de rattrapage : une visite faite parrainage coupé ne déclenche rien à la remise en route", async () => {
+    const parrain = await newCustomer("ParrainR");
+    const filleul = await newCustomer("FilleulR", parrain.id);
+    await settings(false);
+    await sell(filleul.id);
+    expect(await balance(filleul.id)).toBe(1);
+    await new Promise((r) => setTimeout(r, 20));
+    await settings(true);
+    expect(await balance(parrain.id)).toBe(0);
+    const suivante = await sell(filleul.id); // l'ancienne visite ne compte pas
+    expect(await balance(parrain.id)).toBe(1);
+    expect(await referralNetBySale(parrain.id)).toEqual({ [suivante.id]: 1 });
+    expect(await balance(filleul.id)).toBe(3);
+  });
+
   it("programme désactivé : aucun tampon de parrainage", async () => {
     const parrain = await newCustomer("Parrain6b");
     const filleul = await newCustomer("Filleul6b", parrain.id);
@@ -327,6 +342,37 @@ describe("choisir le parrain", () => {
     } finally {
       await settings(true);
     }
+  });
+
+  it("une vente payée sans tampon suffit pour réserver le changement au propriétaire ou au gérant", async () => {
+    const a = await newCustomer("ParrainG");
+    const b = await newCustomer("ParrainH");
+    const filleul = await newCustomer("FilleulG");
+    await settings(true, false);
+    try {
+      await sell(filleul.id); // programme coupé : aucun tampon
+    } finally {
+      await settings(true);
+    }
+    expect(await balance(filleul.id)).toBe(0);
+    await expect(
+      inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: a.id })),
+    ).rejects.toThrow(/propriétaire ou le gérant/);
+    await inTx(f.ownerCtx, (ctx) =>
+      setReferrer(ctx, { customerId: filleul.id, referrerId: b.id, note: "Il était déjà venu" }),
+    );
+    const [row] = await db.select().from(customers).where(eq(customers.id, filleul.id));
+    expect(row.referredById).toBe(b.id);
+  });
+
+  it("des changements croisés A->B et B->A ne créent pas de boucle", async () => {
+    const a = await newCustomer("CroiseA");
+    const b = await newCustomer("CroiseB");
+    const res = await Promise.allSettled([
+      inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: a.id, referrerId: b.id })),
+      inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: b.id, referrerId: a.id })),
+    ]);
+    expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   });
 
   it("un nouveau code de parrainage remplace l'ancien", async () => {

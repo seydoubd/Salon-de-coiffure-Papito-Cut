@@ -13,6 +13,8 @@ export type LoyaltyConfig = {
   launchedAt: string | null;
   /** Parrainage : +1 tampon au parrain et au filleul à la 1re visite payée du filleul. */
   referralEnabled: boolean;
+  /** Date ISO de la dernière mise en route du parrainage : les visites antérieures ne le déclenchent pas. */
+  referralEnabledAt: string | null;
 };
 
 export const DEFAULT_LOYALTY: LoyaltyConfig = {
@@ -21,11 +23,23 @@ export const DEFAULT_LOYALTY: LoyaltyConfig = {
   rewardCap: 3000,
   launchedAt: null,
   referralEnabled: true,
+  referralEnabledAt: null,
 };
 
 export function loyaltyConfig(raw: Partial<LoyaltyConfig> | null | undefined): LoyaltyConfig {
   const defined = Object.fromEntries(Object.entries(raw ?? {}).filter(([, v]) => v !== undefined && v !== null));
-  return { ...DEFAULT_LOYALTY, ...defined };
+  const cfg = { ...DEFAULT_LOYALTY, ...defined };
+  // Date illisible : on la traite comme absente (repli sur la date de lancement).
+  if (cfg.referralEnabledAt && Number.isNaN(new Date(cfg.referralEnabledAt).getTime())) cfg.referralEnabledAt = null;
+  return cfg;
+}
+
+/** Les visites avant cette date ne déclenchent pas le parrainage (mise en route du parrainage, sinon lancement). */
+export function referralSince(config: Pick<LoyaltyConfig, "referralEnabledAt" | "launchedAt">): Date | null {
+  const iso = config.referralEnabledAt ?? config.launchedAt;
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /** Ligne de vente vue par la fidélité. */

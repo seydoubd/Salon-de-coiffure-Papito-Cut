@@ -24,9 +24,15 @@ export function getLoyaltyConfig(ctx: ServiceContext): Promise<LoyaltyConfig> {
 export async function updateLoyaltySettings(ctx: ServiceContext, raw: LoyaltySettingsInput) {
   const input = loyaltySettingsSchema.parse(raw);
   const current = await getLoyaltyConfig(ctx);
+  const now = new Date().toISOString();
+  const launchedAt = current.launchedAt ?? (input.enabled ? now : null);
+  // Date de mise en route du parrainage : à chaque passage de « désactivé » à « activé », et au premier lancement.
+  const turnsOn =
+    input.referralEnabled && (!current.referralEnabled || (current.launchedAt === null && launchedAt !== null));
   const loyalty: LoyaltyConfig = loyaltyConfig({
     ...input,
-    launchedAt: current.launchedAt ?? (input.enabled ? new Date().toISOString() : null),
+    launchedAt,
+    referralEnabledAt: turnsOn ? now : current.referralEnabledAt,
   });
   await ctx.db
     .update(salons)

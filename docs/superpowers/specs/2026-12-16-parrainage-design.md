@@ -14,6 +14,8 @@ Un client fait venir un ami : quand l'ami (le filleul) paie sa première visite,
 - **Récompense** : 1 tampon au parrain, 1 tampon au filleul, une seule fois par filleul, rattachés à la vente qualifiante.
 - **Annulation et remboursement** : si la vente qualifiante perd son tampon (annulation, remboursement total des lignes à tampon, changement de client), les deux tampons de parrainage sont retirés, puis le parrainage se reporte sur la plus ancienne autre vente du filleul qui donne encore son tampon, s'il y en a une ; sinon il attendra la prochaine.
 - **Pas de limite** au nombre de filleuls par parrain.
+- **Pas de rattrapage** : une visite faite avant la mise en route du parrainage (activation du programme, ou remise en route après désactivation) ne déclenche jamais de tampon de parrainage ; seule une visite payée postérieure le fait. Un parrainage déjà donné, lui, n'est pas retiré.
+- **« Déjà venu »** : le client est considéré comme déjà venu dès qu'il a une vente payée non annulée (quelle qu'en soit la date ou le contenu, même sans tampon) ; changer son parrain demande alors le propriétaire ou le gérant et un motif.
 - **Programme désactivé ou parrainage désactivé** : aucun nouveau tampon de parrainage ; ceux déjà donnés restent (même règle que les tampons : un tampon déjà donné peut suivre une correction, jamais être créé).
 - **« Parrainé par » au comptoir** :
   - Se choisit sur la fiche client ou à la caisse, par toute personne ayant `customers.manage`, tant que le client n'a aucune vente qualifiante.

@@ -1,14 +1,19 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { can } from "@/lib/domain/permissions";
+import { referralSince } from "@/lib/domain/loyalty";
 import { referralLoop, type ReferralSide } from "@/lib/domain/referral";
 import { setReferrerSchema } from "@/lib/validators/loyalty";
 import type { Executor } from "@/server/db";
-import { customers, loyaltyEntries } from "@/server/db/schema";
+import { customers, loyaltyEntries, sales } from "@/server/db/schema";
 import { getLoyaltySettings, qualifyingSale } from "@/server/queries/loyalty";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
 import { addEntry } from "./loyalty-ledger";
+
+/** Espaces de verrous consultatifs (premier argument de pg_advisory_xact_lock), distincts des autres usages. */
+const LOCK_REFERRAL_SYNC = 4242;
+const LOCK_REFERRAL_SALON = 4243;
 
 type ReferralKey = { customerId: string; saleId: string | null; side: ReferralSide | null; otherId: string | null };
 const keyOf = (k: ReferralKey) => `${k.customerId}|${k.saleId}|${k.side}|${k.otherId}`;
@@ -21,7 +26,7 @@ const keyOf = (k: ReferralKey) => `${k.customerId}|${k.saleId}|${k.side}|${k.oth
  */
 export async function syncReferral(ctx: ServiceContext, filleulId: string) {
   // Deux recalculs simultanés du même filleul ne donnent pas deux fois les tampons.
-  await ctx.db.execute(sql`select pg_advisory_xact_lock(hashtext(${"referral:" + filleulId}))`);
+  await ctx.db.execute(sql`select pg_advisory_xact_lock(${LOCK_REFERRAL_SYNC}, hashtext(${filleulId}))`);
 
   const [filleul] = await ctx.db
     .select({ id: customers.id, referredById: customers.referredById })
@@ -38,15 +43,6 @@ export async function syncReferral(ctx: ServiceContext, filleulId: string) {
       .where(and(eq(customers.id, filleul.referredById), eq(customers.salonId, ctx.salonId)));
     parrainId = p?.id ?? null;
   }
-  const sale = parrainId ? await qualifyingSale(ctx.db, ctx.salonId, filleulId) : null;
-  const wanted: ReferralKey[] =
-    parrainId && sale
-      ? [
-          { customerId: parrainId, saleId: sale.id, side: "PARRAIN", otherId: filleulId },
-          { customerId: filleulId, saleId: sale.id, side: "FILLEUL", otherId: parrainId },
-        ]
-      : [];
-
   // Lignes de ce parrainage : celles du filleul côté FILLEUL, et celles de ses parrains (actuel ou anciens) côté PARRAIN.
   const held = await ctx.db
     .select({
@@ -74,6 +70,30 @@ export async function syncReferral(ctx: ServiceContext, filleulId: string) {
       loyaltyEntries.referralCustomerId,
     );
 
+  const config = await getLoyaltySettings(ctx.salonId, ctx.db);
+  const alreadyGranted = held.some((h) => h.net > 0);
+  // Pas de rattrapage : seules les visites depuis la mise en route du parrainage comptent. Un parrainage déjà donné
+  // garde sa vente (et suit la suivante si elle tombe) même si le parrainage a été coupé puis remis entre-temps.
+  let since = referralSince(config);
+  if (alreadyGranted) {
+    const grantedSaleIds = held.filter((h) => h.net > 0 && h.saleId).map((h) => h.saleId as string);
+    const [oldest] = grantedSaleIds.length
+      ? await ctx.db
+          .select({ at: sql<Date>`min(${sales.createdAt})` })
+          .from(sales)
+          .where(inArray(sales.id, grantedSaleIds))
+      : [];
+    if (oldest?.at) since = new Date(oldest.at);
+  }
+  const sale = parrainId ? await qualifyingSale(ctx.db, ctx.salonId, filleulId, since) : null;
+  const wanted: ReferralKey[] =
+    parrainId && sale
+      ? [
+          { customerId: parrainId, saleId: sale.id, side: "PARRAIN", otherId: filleulId },
+          { customerId: filleulId, saleId: sale.id, side: "FILLEUL", otherId: parrainId },
+        ]
+      : [];
+
   const now = new Date();
   const wantedKeys = new Set(wanted.map(keyOf));
   for (const h of held) {
@@ -91,8 +111,6 @@ export async function syncReferral(ctx: ServiceContext, filleulId: string) {
   }
 
   if (!sale || wanted.length === 0) return;
-  const config = await getLoyaltySettings(ctx.salonId, ctx.db);
-  const alreadyGranted = held.some((h) => h.net > 0);
   if (!(config.enabled && config.referralEnabled) && !alreadyGranted) return;
   for (const w of wanted) {
     if (held.some((h) => h.net > 0 && keyOf(h) === keyOf(w))) continue;
@@ -129,6 +147,8 @@ async function referrerChain(x: Executor, salonId: string, startId: string): Pro
  */
 export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setReferrerSchema>) {
   const input = setReferrerSchema.parse(raw);
+  // Deux changements de parrain simultanés (A->B et B->A) se suivent : la vérification de boucle voit l'état à jour.
+  await ctx.db.execute(sql`select pg_advisory_xact_lock(${LOCK_REFERRAL_SALON}, hashtext(${ctx.salonId}))`);
   const [c] = await ctx.db
     .select({ id: customers.id, firstName: customers.firstName, referredById: customers.referredById })
     .from(customers)
@@ -154,7 +174,20 @@ export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setRe
   }
 
   const note = input.note?.trim() || null;
-  if (await qualifyingSale(ctx.db, ctx.salonId, c.id)) {
+  // « Déjà venu » = une vente payée non annulée, quelle qu'en soit la date ou le contenu.
+  const [paid] = await ctx.db
+    .select({ id: sales.id })
+    .from(sales)
+    .where(
+      and(
+        eq(sales.salonId, ctx.salonId),
+        eq(sales.customerId, c.id),
+        ne(sales.status, "CANCELLED"),
+        eq(sales.amountDue, 0),
+      ),
+    )
+    .limit(1);
+  if (paid) {
     if (!can(ctx.role, "loyalty.adjust")) {
       throw new DomainError("Ce client est déjà venu : seul le propriétaire ou le gérant peut changer son parrain.");
     }
@@ -166,7 +199,7 @@ export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setRe
     const [prev] = await ctx.db
       .select({ firstName: customers.firstName })
       .from(customers)
-      .where(eq(customers.id, c.referredById));
+      .where(and(eq(customers.id, c.referredById), eq(customers.salonId, ctx.salonId)));
     previousName = prev?.firstName ?? null;
   }
 
@@ -182,12 +215,28 @@ export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setRe
 
 /** Nouveau code de parrainage : l'ancien lien ne rattache plus personne. */
 export async function regenerateReferralCode(ctx: ServiceContext, customerId: string): Promise<string> {
-  const [row] = await ctx.db
-    .update(customers)
-    .set({ referralCode: sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)` })
-    .where(and(eq(customers.id, customerId), eq(customers.salonId, ctx.salonId)))
-    .returning({ code: customers.referralCode, firstName: customers.firstName });
-  if (!row) throw new DomainError("Client introuvable.");
-  await audit(ctx, "loyalty.referral_code", "customer", customerId, { customer: row.firstName });
-  return row.code;
+  // Deux essais au plus : un code déjà pris dans le salon (violation d'unicité) est retiré au sort une fois.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      // Point de sauvegarde : l'échec d'un essai n'abîme pas la transaction en cours.
+      const [row] = await ctx.db.transaction((tx) =>
+        tx
+          .update(customers)
+          .set({ referralCode: sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)` })
+          .where(and(eq(customers.id, customerId), eq(customers.salonId, ctx.salonId)))
+          .returning({ code: customers.referralCode, firstName: customers.firstName }),
+      );
+      if (!row) throw new DomainError("Client introuvable.");
+      await audit(ctx, "loyalty.referral_code", "customer", customerId, { customer: row.firstName });
+      return row.code;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+    }
+  }
+  throw new DomainError("Impossible de générer un nouveau code pour le moment, réessayez.");
+}
+
+function isUniqueViolation(e: unknown): boolean {
+  const code = (e as { code?: string; cause?: { code?: string } } | null) ?? {};
+  return code.code === "23505" || code.cause?.code === "23505";
 }

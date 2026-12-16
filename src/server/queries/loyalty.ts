@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { loyaltyConfig, loyaltyProgress, type LoyaltyConfig } from "@/lib/domain/loyalty";
 import { db, type Executor } from "@/server/db";
 import { customers, loyaltyEntries, sales, salons, users } from "@/server/db/schema";
@@ -25,6 +25,8 @@ export async function qualifyingSale(
   x: Executor,
   salonId: string,
   customerId: string,
+  /** Les ventes antérieures à cette date ne comptent pas (mise en route du parrainage). */
+  since?: Date | null,
 ): Promise<{ id: string; createdAt: Date } | null> {
   const [row] = await x
     .select({ id: sales.id, createdAt: sales.createdAt })
@@ -35,6 +37,7 @@ export async function qualifyingSale(
         eq(loyaltyEntries.salonId, salonId),
         eq(loyaltyEntries.customerId, customerId),
         inArray(loyaltyEntries.kind, ["EARN", "EARN_REVERSAL"]),
+        since ? gte(sales.createdAt, since) : undefined,
       ),
     )
     .groupBy(sales.id, sales.createdAt)
