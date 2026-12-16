@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { can } from "@/lib/domain/permissions";
 import { referralSince } from "@/lib/domain/loyalty";
@@ -6,7 +6,7 @@ import { referralLoop, type ReferralSide } from "@/lib/domain/referral";
 import { setReferrerSchema } from "@/lib/validators/loyalty";
 import type { Executor } from "@/server/db";
 import { customers, loyaltyEntries, sales } from "@/server/db/schema";
-import { getLoyaltySettings, qualifyingSale } from "@/server/queries/loyalty";
+import { getLoyaltySettings, hasPaidSale, qualifyingSale } from "@/server/queries/loyalty";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
 import { addEntry } from "./loyalty-ledger";
@@ -175,18 +175,7 @@ export async function setReferrer(ctx: ServiceContext, raw: z.input<typeof setRe
 
   const note = input.note?.trim() || null;
   // « Déjà venu » = une vente payée non annulée, quelle qu'en soit la date ou le contenu.
-  const [paid] = await ctx.db
-    .select({ id: sales.id })
-    .from(sales)
-    .where(
-      and(
-        eq(sales.salonId, ctx.salonId),
-        eq(sales.customerId, c.id),
-        ne(sales.status, "CANCELLED"),
-        eq(sales.amountDue, 0),
-      ),
-    )
-    .limit(1);
+  const paid = await hasPaidSale(ctx.db, ctx.salonId, c.id);
   if (paid) {
     if (!can(ctx.role, "loyalty.adjust")) {
       throw new DomainError("Ce client est déjà venu : seul le propriétaire ou le gérant peut changer son parrain.");

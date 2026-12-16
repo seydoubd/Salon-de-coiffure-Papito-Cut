@@ -2,7 +2,13 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { auditLogs, customers, loyaltyEntries, salons, services } from "@/server/db/schema";
-import { loyaltyBalance } from "@/server/queries/loyalty";
+import {
+  getCustomerLoyalty,
+  getPosLoyalty,
+  getPublicLoyaltyCard,
+  getReferrerFirstName,
+  loyaltyBalance,
+} from "@/server/queries/loyalty";
 import { openRegister } from "@/server/services/cash";
 import { adjustLoyalty, updateLoyaltySettings } from "@/server/services/loyalty";
 import { regenerateReferralCode, setReferrer, syncReferral } from "@/server/services/referral";
@@ -380,5 +386,93 @@ describe("choisir le parrain", () => {
     const code = await inTx(f.ownerCtx, (ctx) => regenerateReferralCode(ctx, c.id));
     expect(code).toMatch(/^[0-9a-f]{10}$/);
     expect(code).not.toBe(c.referralCode);
+  });
+});
+
+describe("lectures", () => {
+  it("caisse : « Parrainé par ? » pour un client jamais venu, puis « 1re visite » jusqu'à la vente", async () => {
+    const parrain = await newCustomer("ParrainL");
+    const filleul = await newCustomer("FilleulL");
+    let pos = await getPosLoyalty(f.salon.id, filleul.id, "CASHIER");
+    expect(pos).toMatchObject({ canSetReferrer: true, referralPending: false });
+    expect((await getPosLoyalty(f.salon.id, filleul.id, "STYLIST")).canSetReferrer).toBe(false);
+
+    await inTx(f.cashierCtx, (ctx) => setReferrer(ctx, { customerId: filleul.id, referrerId: parrain.id }));
+    pos = await getPosLoyalty(f.salon.id, filleul.id, "CASHIER");
+    expect(pos).toMatchObject({ canSetReferrer: false, referralPending: true });
+
+    await sell(filleul.id);
+    pos = await getPosLoyalty(f.salon.id, filleul.id, "CASHIER");
+    expect(pos).toMatchObject({ canSetReferrer: false, referralPending: false });
+
+    const venu = await newCustomer("VenuL");
+    await sell(venu.id);
+    expect((await getPosLoyalty(f.salon.id, venu.id, "CASHIER")).canSetReferrer).toBe(false);
+  });
+
+  it("caisse : un client déjà venu (vente payée sans tampon) ne peut plus se voir choisir de parrain", async () => {
+    const [soin] = await db
+      .insert(services)
+      .values({ salonId: f.salon.id, name: "Soin sans tampon", price: 2000, durationMinutes: 20, grantsStamp: false })
+      .returning();
+    const venu = await newCustomer("VenuSansTampon");
+    await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        customerId: venu.id,
+        items: [{ serviceId: soin.id, quantity: 1, employeeId: f.employees.awa.id }],
+        payments: [{ method: "CASH", amount: 2000 }],
+      }),
+    );
+    expect((await getPosLoyalty(f.salon.id, venu.id, "CASHIER")).canSetReferrer).toBe(false);
+  });
+
+  it("carte publique : nombre d'amis venus, jamais de nom", async () => {
+    const parrain = await newCustomer("ParrainM");
+    const venu = await newCustomer("VenuM", parrain.id);
+    await newCustomer("AttenteM", parrain.id);
+    await sell(venu.id);
+    const card = await getPublicLoyaltyCard(parrain.loyaltyToken);
+    expect(card?.referral).toEqual({ salonId: f.salon.id, code: parrain.referralCode, count: 1 });
+    expect(JSON.stringify(card)).not.toContain("VenuM");
+    expect(JSON.stringify(card)).not.toContain("AttenteM");
+
+    await settings(false);
+    try {
+      expect((await getPublicLoyaltyCard(parrain.loyaltyToken))?.referral).toBeNull();
+    } finally {
+      await settings(true);
+    }
+  });
+
+  it("fiche client : parrain, filleuls avec statut, libellés du carnet", async () => {
+    const parrain = await newCustomer("ParrainN");
+    const venu = await newCustomer("VenuN", parrain.id);
+    await newCustomer("AttenteN", parrain.id);
+    await sell(venu.id);
+
+    const p = await getCustomerLoyalty(f.salon.id, parrain.id);
+    const byName = Object.fromEntries(p!.referral.filleuls.map((x) => [x.firstName, x]));
+    expect(byName.VenuN.cameAt).toBeInstanceOf(Date);
+    expect(byName.AttenteN.cameAt).toBeNull();
+    expect(p!.referral.code).toBe(parrain.referralCode);
+    expect(p!.entries.find((e) => e.kind === "REFERRAL")).toMatchObject({
+      referralSide: "PARRAIN",
+      otherFirstName: "VenuN",
+    });
+
+    const v = await getCustomerLoyalty(f.salon.id, venu.id);
+    expect(v!.referral.referrer?.firstName).toBe("ParrainN");
+    expect(v!.referral.qualified).toBe(true);
+    expect(v!.entries.find((e) => e.kind === "REFERRAL")).toMatchObject({
+      referralSide: "FILLEUL",
+      otherFirstName: "ParrainN",
+    });
+  });
+
+  it("page d'inscription : prénom du parrain seulement pour un code valide", async () => {
+    const parrain = await newCustomer("ParrainO");
+    expect(await getReferrerFirstName(f.salon.id, parrain.referralCode)).toBe("ParrainO");
+    expect(await getReferrerFirstName(f.salon.id, "0000000000")).toBeNull();
+    expect(await getReferrerFirstName(f.salon.id, "n'importe")).toBeNull();
   });
 });

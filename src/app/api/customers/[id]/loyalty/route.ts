@@ -8,7 +8,7 @@ export async function GET(_request: NextRequest, { params }: RouteContext<"/api/
     const auth = await requireAuth("pos.use");
     const { id } = await params;
     if (!/^[0-9a-f-]{36}$/.test(id)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
-    const loyalty = await getPosLoyalty(auth.salon.id, id);
+    const loyalty = await getPosLoyalty(auth.salon.id, id, auth.user.role);
     return NextResponse.json({ loyalty }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     if (err instanceof AuthError) {

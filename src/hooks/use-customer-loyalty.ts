@@ -9,6 +9,8 @@ export type PosLoyaltyDto = {
   rewards: number;
   stamps: number;
   toNext: number;
+  referralPending: boolean;
+  canSetReferrer: boolean;
 };
 
 /** Carte de fidélité du client sélectionné en caisse. */
