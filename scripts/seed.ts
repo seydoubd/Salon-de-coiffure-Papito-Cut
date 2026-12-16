@@ -638,15 +638,14 @@ async function main() {
     }).catch(() => undefined);
   }
 
-  // Cliente absente, pour la page « À relancer » (ajoutée après l'historique : aucune vente ne la rajeunit).
-  await db.insert(customers).values({
-    salonId: salon.id,
-    firstName: "Astou",
-    lastName: "Fall",
-    phone: "76 208 44 19",
-    marketingConsent: true,
-    lastVisitAt: subDays(new Date(), 45),
-  });
+  // Clientes absentes, pour la page « À relancer » (ajoutées après l'historique : aucune vente ne les rajeunit).
+  // Deux fiches : le test de bout en bout en relance une par format d'écran.
+  await db.insert(customers).values(
+    [
+      { firstName: "Astou", lastName: "Fall", phone: "76 208 44 19" },
+      { firstName: "Yacine", lastName: "Thiam", phone: "76 208 44 20" },
+    ].map((c) => ({ ...c, salonId: salon.id, marketingConsent: true, lastVisitAt: subDays(new Date(), 45) })),
+  );
 
   console.log(`\n✓ Données de démonstration créées : ${salesCount} ventes.`);
   console.log("\nComptes (mot de passe : demo1234)");
