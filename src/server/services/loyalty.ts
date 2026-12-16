@@ -100,7 +100,9 @@ export async function syncSaleStamp(ctx: ServiceContext, saleId: string) {
     }
   }
   const alreadyHeld = held.some((h) => h.customerId === target && h.net > 0);
-  if (target && !alreadyHeld && config.enabled) {
+  // Programme désactivé : pas de nouveau tampon, mais celui déjà donné par la vente suit son client.
+  const movesExisting = held.some((h) => h.net > 0);
+  if (target && !alreadyHeld && (config.enabled || movesExisting)) {
     await addEntry(ctx, { customerId: target, delta: 1, kind: "EARN", saleId, occurredAt: sale.createdAt });
   }
 }

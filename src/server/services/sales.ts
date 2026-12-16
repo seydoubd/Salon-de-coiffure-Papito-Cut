@@ -234,6 +234,9 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       throw new DomainError(`« ${service!.name} » ne donne pas droit à la coupe offerte.`);
     }
     const loyaltyDiscount = reward ? rewardDiscount(listPrice, loyalty.rewardCap) : 0;
+    if (reward && loyaltyDiscount === 0) {
+      throw new DomainError("Cette prestation ne peut pas être offerte avec la fidélité.");
+    }
     // Offert : ligne à 0, la valeur habituelle est gardée. Validé plus bas par un responsable.
     const offered = !!item.offered && !reward && !plan && !card && !newPlan && listPrice > 0;
     // Prix modifié en caisse : prestation ou produit seulement, validé plus bas par un responsable.
@@ -887,10 +890,15 @@ export async function correctSale(ctx: ServiceContext, raw: z.input<typeof corre
         item.itemType === "PRODUCT"
           ? resolveProductCommissionRate(employee ?? null, product?.commissionRate ?? null)
           : resolveCommissionRate(employee ?? null, service?.commissionRate ?? null);
-      // Séance de carte ou coupe offerte par la fidélité : la base reste la valeur habituelle ;
-      // sinon le montant net encaissé.
+      // Séance de carte : la base reste la valeur des séances. Coupe offerte par la fidélité : la valeur
+      // habituelle moins ce qui a été remboursé (la commission reprise au remboursement ne revient pas).
+      // Sinon le montant net encaissé.
       const fixedBase = !!item.customerCardId || item.loyaltyDiscount > 0;
-      const net = fixedBase ? item.commissionBase : item.lineTotal - item.refundedAmount;
+      const net = item.customerCardId
+        ? item.commissionBase
+        : item.loyaltyDiscount > 0
+          ? Math.max(0, item.commissionBase - item.refundedAmount)
+          : item.lineTotal - item.refundedAmount;
 
       await reverseCommissions(ctx, sale.id, [item.id]);
       await ctx.db

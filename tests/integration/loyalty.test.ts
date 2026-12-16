@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { shiftYmd, toYmd } from "@/lib/domain/dates";
 import { db } from "@/server/db";
@@ -9,6 +9,7 @@ import { saveCardPlan } from "@/server/services/cards";
 import { openRegister } from "@/server/services/cash";
 import { adjustLoyalty, updateLoyaltySettings } from "@/server/services/loyalty";
 import { updateSalonSettings } from "@/server/services/settings";
+import { createSaleOnce } from "@/server/services/offline";
 import { cancelSale, correctSale, createSale, refundSale } from "@/server/services/sales";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
@@ -19,6 +20,15 @@ let degrade: typeof services.$inferSelect; // 5 000, donne un tampon
 const tz = "Africa/Dakar";
 
 const balance = (customerId = f.customer.id) => loyaltyBalance(db, f.salon.id, customerId);
+
+async function setBalance(target: number) {
+  const now = await balance();
+  if (now !== target) {
+    await inTx(f.ownerCtx, (ctx) =>
+      adjustLoyalty(ctx, { customerId: f.customer.id, delta: target - now, note: "Préparation du test" }),
+    );
+  }
+}
 
 type Item = Parameters<typeof createSale>[1]["items"][number];
 function sell(
@@ -161,18 +171,12 @@ describe("tampons gagnés", () => {
 });
 
 describe("coupe offerte", () => {
-  async function setBalance(target: number) {
-    const now = await balance();
-    if (now !== target) {
-      await inTx(f.ownerCtx, (ctx) =>
-        adjustLoyalty(ctx, { customerId: f.customer.id, delta: target - now, note: "Préparation du test" }),
-      );
-    }
-  }
-
   it("refuse sans coupe offerte disponible", async () => {
     await setBalance(9);
-    await expect(sell([{ serviceId: coupe.id, quantity: 1, loyaltyReward: true }], 0)).rejects.toThrow(/coupe offerte/);
+    await expect(sell([{ serviceId: coupe.id, quantity: 1, loyaltyReward: true }], 0)).rejects.toThrow(
+      /pas encore de coupe offerte/,
+    );
+    expect(await balance()).toBe(9);
   });
 
   it("coupe à 5 000 : le client paie 2 000, commission sur 5 000, pas de tampon", async () => {
@@ -286,5 +290,144 @@ describe("corrections de ventes", () => {
     await expect(
       inTx(f.ownerCtx, (ctx) => correctSale(ctx, { saleId: res.id, customerId: other.id, reason: "Test" })),
     ).rejects.toThrow(/coupe offerte/);
+  });
+});
+
+describe("revue du carnet", () => {
+  const enable = (enabled: boolean) =>
+    inTx(f.ownerCtx, (ctx) => updateLoyaltySettings(ctx, { enabled, stampsForReward: 10, rewardCap: 3000 }));
+
+  it("changer le coiffeur d'une coupe offerte remboursée ne rend pas la commission reprise", async () => {
+    await setBalance(10);
+    const res = await sell([{ serviceId: degrade.id, quantity: 1, loyaltyReward: true }], 2000);
+    await inTx(f.ownerCtx, (ctx) =>
+      refundSale(ctx, { saleId: res.id, amount: 2000, method: "CASH", reason: "Rembourse" }),
+    );
+    const [item] = await db.select().from(saleItems).where(eq(saleItems.saleId, res.id));
+    await inTx(f.ownerCtx, (ctx) =>
+      correctSale(ctx, {
+        saleId: res.id,
+        items: [{ saleItemId: item.id, employeeId: f.employees.fatou.id }],
+        reason: "Mauvais coiffeur",
+      }),
+    );
+    const live = await db
+      .select()
+      .from(commissions)
+      .where(and(eq(commissions.saleItemId, item.id), ne(commissions.status, "CANCELLED")));
+    // 5 000 de valeur habituelle moins les 2 000 remboursés : base 3 000 au taux de Fatou (10 %).
+    expect(live).toHaveLength(1);
+    expect(live[0].employeeId).toBe(f.employees.fatou.id);
+    expect(live[0].baseAmount).toBe(3000);
+    expect(live[0].amount).toBe(300);
+  });
+
+  it("rembourser la vente de la coupe offerte ne rend pas la récompense", async () => {
+    await setBalance(10);
+    const res = await sell([{ serviceId: degrade.id, quantity: 1, loyaltyReward: true }], 2000);
+    expect(await balance()).toBe(0);
+    await inTx(f.ownerCtx, (ctx) =>
+      refundSale(ctx, { saleId: res.id, amount: 2000, method: "CASH", reason: "Rembourse" }),
+    );
+    expect(await balance()).toBe(0);
+  });
+
+  it("refuse une coupe offerte dont la remise serait nulle", async () => {
+    const [gratuite] = await db
+      .insert(services)
+      .values({ salonId: f.salon.id, name: "Retouche", price: 0, durationMinutes: 10, grantsStamp: true })
+      .returning();
+    await setBalance(10);
+    await expect(sell([{ serviceId: gratuite.id, quantity: 1, loyaltyReward: true }], 0)).rejects.toThrow(
+      /ne peut pas être offerte avec la fidélité/,
+    );
+    expect(await balance()).toBe(10);
+  });
+
+  it("refuse une coupe offerte avec un prix modifié", async () => {
+    await setBalance(10);
+    await expect(sell([{ serviceId: coupe.id, quantity: 1, loyaltyReward: true, unitPrice: 1000 }], 0)).rejects.toThrow(
+      /coupe offerte/,
+    );
+    expect(await balance()).toBe(10);
+  });
+
+  it("une réduction sur la vente garde la commission de la coupe offerte au prix normal", async () => {
+    await setBalance(10);
+    const res = await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        customerId: f.customer.id,
+        items: [{ serviceId: degrade.id, quantity: 1, employeeId: f.employees.awa.id, loyaltyReward: true }],
+        discount: { type: "AMOUNT", value: 500 },
+        payments: [{ method: "CASH", amount: 1500 }],
+        approvalPin: "2468",
+      }),
+    );
+    expect(res.total).toBe(1500);
+    const [item] = await db.select().from(saleItems).where(eq(saleItems.saleId, res.id));
+    expect(item.loyaltyDiscount).toBe(3000);
+    expect(item.commissionBase).toBe(5000);
+    expect(item.commissionAmount).toBe(1000);
+  });
+
+  it("retirer le client d'une vente retire le tampon", async () => {
+    const before = await balance();
+    const res = await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+    expect(await balance()).toBe(before + 1);
+    await inTx(f.ownerCtx, (ctx) => correctSale(ctx, { saleId: res.id, customerId: null, reason: "Client inconnu" }));
+    expect(await balance()).toBe(before);
+  });
+
+  it("aucun tampon tant que le programme est désactivé", async () => {
+    await enable(false);
+    try {
+      const before = await balance();
+      await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+      expect(await balance()).toBe(before);
+    } finally {
+      await enable(true);
+    }
+  });
+
+  it("programme désactivé : corriger le client déplace quand même le tampon déjà donné", async () => {
+    const [other] = await db
+      .insert(customers)
+      .values({ salonId: f.salon.id, firstName: "Ibrahima", phone: "70 000 00 02" })
+      .returning();
+    const before = await balance();
+    const res = await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+    expect(await balance()).toBe(before + 1);
+    await enable(false);
+    try {
+      await inTx(f.ownerCtx, (ctx) =>
+        correctSale(ctx, { saleId: res.id, customerId: other.id, reason: "Mauvais client" }),
+      );
+      expect(await balance()).toBe(before);
+      expect(await balance(other.id)).toBe(1);
+    } finally {
+      await enable(true);
+    }
+    const [s] = await db.select({ settings: salons.settings }).from(salons).where(eq(salons.id, f.salon.id));
+    expect(s.settings.loyalty?.enabled).toBe(true);
+  });
+
+  it("une vente hors ligne rejouée n'utilise qu'une seule coupe offerte", async () => {
+    await setBalance(20);
+    const opId = crypto.randomUUID();
+    const input = {
+      customerId: f.customer.id,
+      items: [{ serviceId: coupe.id, quantity: 1, employeeId: f.employees.awa.id, loyaltyReward: true }],
+      payments: [],
+    };
+    const first = await inTx(f.cashierCtx, (ctx) => createSaleOnce(ctx, opId, input));
+    const again = await inTx(f.cashierCtx, (ctx) => createSaleOnce(ctx, opId, input));
+    expect(again.duplicate).toBe(true);
+    expect(again.id).toBe(first.id);
+    const redeems = await db
+      .select()
+      .from(loyaltyEntries)
+      .where(and(eq(loyaltyEntries.saleId, first.id), eq(loyaltyEntries.kind, "REDEEM")));
+    expect(redeems).toHaveLength(1);
+    expect(await balance()).toBe(10);
   });
 });
