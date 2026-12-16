@@ -12,6 +12,8 @@ export async function joinLoyaltyAction(input: {
   phone: string;
   consent: boolean;
   website?: string;
+  /** Code du parrain lu dans le lien (`?parrain=`). */
+  referralCode?: string;
 }) {
   try {
     const h = await headers();

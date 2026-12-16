@@ -257,6 +257,23 @@ export async function joinLoyalty(
     .limit(1);
   if (existing) return { status: "existing" };
 
+  // Lien de parrainage : un code inconnu ou d'un client supprimé ne rattache simplement à personne.
+  let referredById: string | null = null;
+  if (input.referralCode) {
+    const [referrer] = await x
+      .select({ id: customers.id })
+      .from(customers)
+      .where(
+        and(
+          eq(customers.salonId, input.salonId),
+          eq(customers.referralCode, input.referralCode),
+          isNull(customers.deletedAt),
+        ),
+      )
+      .limit(1);
+    referredById = referrer?.id ?? null;
+  }
+
   const [created] = await x
     .insert(customers)
     .values({
@@ -264,6 +281,7 @@ export async function joinLoyalty(
       firstName: input.firstName,
       phone: formatPhone(key),
       marketingConsent: input.consent,
+      referredById,
     })
     .returning({ token: customers.loyaltyToken });
   return { status: "created", token: created.token };

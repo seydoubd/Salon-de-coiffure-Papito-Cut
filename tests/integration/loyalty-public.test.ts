@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { customers, loyaltySignups } from "@/server/db/schema";
@@ -93,5 +93,53 @@ describe("inscription par le QR du comptoir", () => {
   it("un jeton inconnu ou mal formé ne renvoie rien", async () => {
     expect(await getPublicLoyaltyCard("nope")).toBeNull();
     expect(await getPublicLoyaltyCard("0".repeat(32))).toBeNull();
+  });
+});
+
+describe("inscription par le lien de parrainage", () => {
+  const joinWith = (phone: string, referralCode: string | undefined, firstName: string, ipHash: string) =>
+    db.transaction((tx) =>
+      joinLoyalty(tx, { salonId: f.salon.id, firstName, phone, consent: false, ipHash, referralCode }),
+    );
+  const byFirstName = async (firstName: string) =>
+    (
+      await db
+        .select()
+        .from(customers)
+        .where(and(eq(customers.salonId, f.salon.id), eq(customers.firstName, firstName)))
+    )[0];
+
+  beforeAll(async () => {
+    // Les tests précédents ont atteint le plafond d'inscriptions du salon.
+    await db.delete(loyaltySignups).where(eq(loyaltySignups.salonId, f.salon.id));
+  });
+
+  it("un nouveau numéro est rattaché au parrain", async () => {
+    const r = await joinWith("70 333 44 55", f.customer.referralCode, "Ousmane", "ip-p1");
+    expect(r.status).toBe("created");
+    expect((await byFirstName("Ousmane")).referredById).toBe(f.customer.id);
+  });
+
+  it("un numéro connu n'est pas rattaché", async () => {
+    // Mehdi s'est inscrit plus haut avec ce numéro.
+    const r = await joinWith("70 111 22 33", f.customer.referralCode, "Mehdi", "ip-p2");
+    expect(r.status).toBe("existing");
+    expect((await byFirstName("Mehdi")).referredById).toBeNull();
+  });
+
+  it("un code inconnu ou illisible est ignoré, sans bloquer l'inscription", async () => {
+    expect((await joinWith("70 333 44 56", "0123456789", "Inconnu", "ip-p3")).status).toBe("created");
+    expect((await joinWith("70 333 44 57", "pas un code !", "Illisible", "ip-p4")).status).toBe("created");
+    expect((await byFirstName("Inconnu")).referredById).toBeNull();
+    expect((await byFirstName("Illisible")).referredById).toBeNull();
+  });
+
+  it("le code d'un client supprimé est ignoré", async () => {
+    const [parti] = await db
+      .insert(customers)
+      .values({ salonId: f.salon.id, firstName: "Parti", deletedAt: new Date() })
+      .returning();
+    await joinWith("70 333 44 58", parti.referralCode, "Orphelin", "ip-p5");
+    expect((await byFirstName("Orphelin")).referredById).toBeNull();
   });
 });
