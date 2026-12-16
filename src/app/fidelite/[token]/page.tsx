@@ -1,6 +1,7 @@
 import { Gift, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { KeepCardButton } from "@/components/loyalty/keep-card-button";
 import { StampGrid } from "@/components/loyalty/stamp-grid";
 import { Button } from "@/components/ui/button";
 import { referralCountLabel, referralJoinPath, referralShareHref } from "@/lib/domain/referral";
@@ -8,7 +9,16 @@ import { formatDate } from "@/lib/format";
 import { appBaseUrl } from "@/server/app-url";
 import { getPublicLoyaltyCard } from "@/server/queries/loyalty";
 
-export const metadata: Metadata = { title: "Ma carte fidélité", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: PageProps<"/fidelite/[token]">): Promise<Metadata> {
+  const { token } = await params;
+  const card = await getPublicLoyaltyCard(token);
+  return {
+    title: "Ma carte fidélité",
+    robots: { index: false, follow: false },
+    manifest: `/fidelite/${token}/manifest.webmanifest`,
+    appleWebApp: { capable: true, title: card?.salon.name ?? "Ma carte", statusBarStyle: "default" },
+  };
+}
 
 /** Carte de fidélité vue par le client : page publique en lecture seule, ouverte via son lien ou le QR du reçu. */
 export default async function LoyaltyCardPage({ params }: PageProps<"/fidelite/[token]">) {
@@ -43,6 +53,7 @@ export default async function LoyaltyCardPage({ params }: PageProps<"/fidelite/[
             <p className="text-muted-foreground mt-4 text-center text-sm">Le programme est en pause pour le moment.</p>
           )}
         </section>
+        <KeepCardButton />
         {card.referral && referralLink && (
           <section className="rounded-asym bg-card border p-6" data-testid="public-referral">
             <div className="kicker-muted mb-2">Parrainage</div>
@@ -72,10 +83,6 @@ export default async function LoyaltyCardPage({ params }: PageProps<"/fidelite/[
             </ul>
           </section>
         )}
-        <p className="text-muted-foreground text-center text-xs">
-          Astuce : ajoutez cette page à l&apos;écran d&apos;accueil de votre téléphone (menu Partager, puis « Sur
-          l&apos;écran d&apos;accueil ») pour l&apos;ouvrir comme une application.
-        </p>
       </div>
     </main>
   );
