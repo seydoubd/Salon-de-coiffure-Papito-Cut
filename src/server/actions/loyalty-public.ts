@@ -15,7 +15,8 @@ export async function joinLoyaltyAction(input: {
 }) {
   try {
     const h = await headers();
-    const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "inconnue";
+    // Sur Vercel, ces en-têtes sont posés par la plateforme (non falsifiables par le client).
+    const ip = h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0]?.trim() || "inconnue";
     const ipHash = createHash("sha256").update(ip).digest("hex");
     const data = await db.transaction((tx) => joinLoyalty(tx, { ...input, ipHash }));
     return { ok: true as const, data };

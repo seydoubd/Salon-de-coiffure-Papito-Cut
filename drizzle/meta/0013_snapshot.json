@@ -1,5 +1,5 @@
 {
-  "id": "ff0f904f-efba-44d7-a59f-692cf7d3217b",
+  "id": "3caa0e22-0045-4f19-a90a-60886e73b93c",
   "prevId": "886086ed-9dce-49d7-802b-d09f65bfbbbe",
   "version": "7",
   "dialect": "postgresql",
@@ -2782,6 +2782,27 @@
           "columns": [
             {
               "expression": "ip_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "loyalty_signups_salon_idx": {
+          "name": "loyalty_signups_salon_idx",
+          "columns": [
+            {
+              "expression": "salon_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

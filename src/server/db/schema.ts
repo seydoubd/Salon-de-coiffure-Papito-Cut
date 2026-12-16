@@ -963,7 +963,10 @@ export const loyaltySignups = pgTable(
     ipHash: text("ip_hash").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("loyalty_signups_ip_idx").on(t.ipHash, t.createdAt)],
+  (t) => [
+    index("loyalty_signups_ip_idx").on(t.ipHash, t.createdAt),
+    index("loyalty_signups_salon_idx").on(t.salonId, t.createdAt),
+  ],
 );
 
 export type LoyaltyEntry = typeof loyaltyEntries.$inferSelect;

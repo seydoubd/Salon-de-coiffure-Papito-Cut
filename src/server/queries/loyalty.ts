@@ -37,7 +37,7 @@ export async function getReceiptLoyalty(salonId: string, customerId: string | nu
   const [c] = await db
     .select({ token: customers.loyaltyToken })
     .from(customers)
-    .where(and(eq(customers.id, customerId), eq(customers.salonId, salonId)));
+    .where(and(eq(customers.id, customerId), eq(customers.salonId, salonId), isNull(customers.deletedAt)));
   if (!c) return null;
   const p = loyaltyProgress(await loyaltyBalance(db, salonId, customerId), config.stampsForReward);
   return { stamps: p.stamps, target: config.stampsForReward, rewards: p.rewards, token: c.token };
@@ -97,10 +97,17 @@ export async function getPublicLoyaltyCard(token: string) {
     .where(and(eq(customers.loyaltyToken, token), isNull(customers.deletedAt)));
   if (!row) return null;
   const config = await getLoyaltySettings(row.salonId);
+  // Une visite compte si son tampon n'a pas été retiré (vente annulée, remboursée ou corrigée).
   const visits = await db
     .select({ at: loyaltyEntries.occurredAt })
     .from(loyaltyEntries)
-    .where(and(eq(loyaltyEntries.customerId, row.id), eq(loyaltyEntries.kind, "EARN")))
+    .where(
+      and(
+        eq(loyaltyEntries.customerId, row.id),
+        eq(loyaltyEntries.kind, "EARN"),
+        sql`(select coalesce(sum(r.delta), 0) from loyalty_entries r where r.sale_id = ${loyaltyEntries.saleId} and r.customer_id = ${loyaltyEntries.customerId} and r.kind in ('EARN', 'EARN_REVERSAL')) > 0`,
+      ),
+    )
     .orderBy(desc(loyaltyEntries.occurredAt))
     .limit(5);
   return {

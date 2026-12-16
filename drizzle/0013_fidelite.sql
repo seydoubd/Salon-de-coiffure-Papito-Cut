@@ -37,4 +37,5 @@ CREATE INDEX "loyalty_entries_sale_idx" ON "loyalty_entries" USING btree ("sale_
 CREATE UNIQUE INDEX "loyalty_entries_redeem_unique" ON "loyalty_entries" USING btree ("sale_id") WHERE kind = 'REDEEM';--> statement-breakpoint
 CREATE UNIQUE INDEX "loyalty_entries_redeem_reversal_unique" ON "loyalty_entries" USING btree ("sale_id") WHERE kind = 'REDEEM_REVERSAL';--> statement-breakpoint
 CREATE INDEX "loyalty_signups_ip_idx" ON "loyalty_signups" USING btree ("ip_hash","created_at");--> statement-breakpoint
+CREATE INDEX "loyalty_signups_salon_idx" ON "loyalty_signups" USING btree ("salon_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "customers_loyalty_token_unique" ON "customers" USING btree ("loyalty_token");

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { loyaltyConfig, phoneKey, saleEarnsStamp, type LoyaltyConfig } from "@/lib/domain/loyalty";
 import type { z } from "zod";
 import {
@@ -188,8 +188,14 @@ export async function regenerateLoyaltyToken(ctx: ServiceContext, customerId: st
   return row.token;
 }
 
-const SIGNUP_WINDOW_MS = 10 * 60 * 1000;
-const SIGNUP_MAX = 5;
+/** Par appareil : 5 inscriptions par tranche de 10 minutes. */
+const SIGNUP_DEVICE_WINDOW_MS = 10 * 60 * 1000;
+const SIGNUP_DEVICE_MAX = 5;
+/** Par salon : 30 inscriptions par heure, tous appareils confondus. */
+const SIGNUP_SALON_WINDOW_MS = 60 * 60 * 1000;
+const SIGNUP_SALON_MAX = 30;
+/** Les traces d'inscription plus vieilles que cela sont effacées. */
+const SIGNUP_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Inscription publique (QR du comptoir). Un numéro déjà connu ne donne jamais accès à la carte :
@@ -205,21 +211,43 @@ export async function joinLoyalty(
   const key = phoneKey(input.phone);
   if (!key) throw new DomainError("Numéro de téléphone invalide.");
 
+  // Verrou par appareil : deux inscriptions simultanées ne contournent pas le plafond.
+  await x.execute(sql`select pg_advisory_xact_lock(hashtext(${raw.ipHash}))`);
+
   const [salon] = await x.select({ settings: salons.settings }).from(salons).where(eq(salons.id, input.salonId));
   if (!salon || !loyaltyConfig(salon.settings.loyalty).enabled) {
     throw new DomainError("Ce salon n'a pas de carte de fidélité active.");
   }
 
-  const [recent] = await x
+  const now = Date.now();
+  // Purge opportuniste des traces anciennes.
+  await x.delete(loyaltySignups).where(lt(loyaltySignups.createdAt, new Date(now - SIGNUP_RETENTION_MS)));
+
+  const [device] = await x
     .select({ n: sql`count(*)`.mapWith(Number) })
     .from(loyaltySignups)
     .where(
-      and(eq(loyaltySignups.ipHash, raw.ipHash), gt(loyaltySignups.createdAt, new Date(Date.now() - SIGNUP_WINDOW_MS))),
+      and(eq(loyaltySignups.ipHash, raw.ipHash), gt(loyaltySignups.createdAt, new Date(now - SIGNUP_DEVICE_WINDOW_MS))),
     );
-  if ((recent?.n ?? 0) >= SIGNUP_MAX) {
+  if ((device?.n ?? 0) >= SIGNUP_DEVICE_MAX) {
     throw new DomainError("Trop d'inscriptions depuis cet appareil. Réessayez dans quelques minutes.");
   }
+  const [bySalon] = await x
+    .select({ n: sql`count(*)`.mapWith(Number) })
+    .from(loyaltySignups)
+    .where(
+      and(
+        eq(loyaltySignups.salonId, input.salonId),
+        gt(loyaltySignups.createdAt, new Date(now - SIGNUP_SALON_WINDOW_MS)),
+      ),
+    );
+  if ((bySalon?.n ?? 0) >= SIGNUP_SALON_MAX) {
+    throw new DomainError("Trop d'inscriptions en ce moment. Demandez votre carte au comptoir.");
+  }
   await x.insert(loyaltySignups).values({ salonId: input.salonId, ipHash: raw.ipHash });
+
+  // Verrou par numéro : deux inscriptions simultanées ne créent pas deux fois la même fiche.
+  await x.execute(sql`select pg_advisory_xact_lock(hashtext(${input.salonId + ":" + key}))`);
 
   const [existing] = await x
     .select({ id: customers.id })

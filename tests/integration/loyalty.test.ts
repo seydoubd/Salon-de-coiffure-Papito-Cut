@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { shiftYmd, toYmd } from "@/lib/domain/dates";
 import { db } from "@/server/db";
 import { commissions, customers, loyaltyEntries, saleItems, salons, services } from "@/server/db/schema";
-import { loyaltyBalance } from "@/server/queries/loyalty";
+import { getPublicLoyaltyCard, getReceiptLoyalty, loyaltyBalance } from "@/server/queries/loyalty";
 import { setUserPin } from "@/server/services/approval";
 import { saveCardPlan } from "@/server/services/cards";
 import { openRegister } from "@/server/services/cash";
@@ -228,6 +228,26 @@ describe("corrections de ventes", () => {
     expect(await balance()).toBe(before + 1);
     await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Erreur de saisie" }));
     expect(await balance()).toBe(before);
+  });
+
+  it("une vente annulée n'apparaît plus dans les dernières visites de la carte publique", async () => {
+    const [c] = await db
+      .select({ token: customers.loyaltyToken })
+      .from(customers)
+      .where(eq(customers.id, f.customer.id));
+    const count = async () => (await getPublicLoyaltyCard(c.token))!.visits.length;
+    const before = await count();
+    const res = await sell([{ serviceId: coupe.id, quantity: 1 }], 3000);
+    expect(await count()).toBe(Math.min(before + 1, 5));
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Erreur de saisie" }));
+    expect(await count()).toBe(before);
+  });
+
+  it("le reçu ignore un client supprimé", async () => {
+    expect(await getReceiptLoyalty(f.salon.id, f.customer.id)).not.toBeNull();
+    await db.update(customers).set({ deletedAt: new Date() }).where(eq(customers.id, f.customer.id));
+    expect(await getReceiptLoyalty(f.salon.id, f.customer.id)).toBeNull();
+    await db.update(customers).set({ deletedAt: null }).where(eq(customers.id, f.customer.id));
   });
 
   it("annuler la vente de la coupe offerte rend la récompense", async () => {

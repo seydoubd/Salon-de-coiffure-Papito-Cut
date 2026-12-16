@@ -72,7 +72,7 @@ export type ReceiptInput = {
       offeredValue?: number;
       loyaltyDiscount?: number;
     }>;
-    /** Carte de fidélité du client après cette vente. */
+    /** Carte de fidélité du client : solde actuel au moment de l'impression. */
     loyalty?: { stamps: number; target: number; rewards: number; url: string } | null;
     /** Forfaits vendus ou utilisés : solde et lien de suivi du client. */
     cards?: Array<{ name: string; remainingSessions: number; totalSessions: number; url: string }>;

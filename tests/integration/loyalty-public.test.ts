@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { customers } from "@/server/db/schema";
+import { customers, loyaltySignups } from "@/server/db/schema";
 import { getPublicLoyaltyCard } from "@/server/queries/loyalty";
 import { joinLoyalty, updateLoyaltySettings } from "@/server/services/loyalty";
 import { createFixture, inTx, resetDatabase } from "./helpers";
@@ -59,6 +59,35 @@ describe("inscription par le QR du comptoir", () => {
     expect(r.status).toBe("existing");
     const bots = await db.select().from(customers).where(eq(customers.firstName, "Bot"));
     expect(bots).toHaveLength(0);
+  });
+
+  it("deux inscriptions simultanées du même numéro ne créent qu'une fiche", async () => {
+    const rs = await Promise.all([join("73 555 44 33", "ip-e", "Ali"), join("73 555 44 33", "ip-f", "Ali")]);
+    expect(rs.map((r) => r.status).sort()).toEqual(["created", "existing"]);
+    const rows = await db.select().from(customers).where(eq(customers.firstName, "Ali"));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("purge les traces de plus d'un jour", async () => {
+    await db
+      .insert(loyaltySignups)
+      .values({ salonId: f.salon.id, ipHash: "vieux", createdAt: new Date(Date.now() - 2 * 86400000) });
+    await join("72 100 20 30", "ip-g", "Zoe");
+    const old = await db.select().from(loyaltySignups).where(eq(loyaltySignups.ipHash, "vieux"));
+    expect(old).toHaveLength(0);
+  });
+
+  it("limite les inscriptions par salon, tous appareils confondus", async () => {
+    const [{ n }] = await db
+      .select({ n: sql`count(*)`.mapWith(Number) })
+      .from(loyaltySignups)
+      .where(eq(loyaltySignups.salonId, f.salon.id));
+    if (n < 30) {
+      await db
+        .insert(loyaltySignups)
+        .values(Array.from({ length: 30 - n }, (_, k) => ({ salonId: f.salon.id, ipHash: `fill-${k}` })));
+    }
+    await expect(join("74 000 00 00", "ip-new")).rejects.toThrow(/Trop d'inscriptions en ce moment/);
   });
 
   it("un jeton inconnu ou mal formé ne renvoie rien", async () => {
