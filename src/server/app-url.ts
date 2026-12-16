@@ -13,3 +13,13 @@ export async function appBaseUrl(): Promise<string> {
 export function cardUrl(base: string, token: string): string {
   return `${base}/carte/${token}`;
 }
+
+/** Lien personnel de la carte de fidélité d'un client. */
+export function loyaltyUrl(base: string, token: string): string {
+  return `${base}/fidelite/${token}`;
+}
+
+/** Lien du QR du comptoir (inscription à la carte de fidélité). */
+export function loyaltyJoinUrl(base: string, salonId: string): string {
+  return `${base}/fidelite/rejoindre/${salonId}`;
+}

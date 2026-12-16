@@ -7,7 +7,7 @@ import { loyaltyBalance } from "@/server/queries/loyalty";
 import { setUserPin } from "@/server/services/approval";
 import { saveCardPlan } from "@/server/services/cards";
 import { openRegister } from "@/server/services/cash";
-import { adjustLoyalty, updateLoyaltySettings } from "@/server/services/loyalty";
+import { adjustLoyalty, regenerateLoyaltyToken, updateLoyaltySettings } from "@/server/services/loyalty";
 import { updateSalonSettings } from "@/server/services/settings";
 import { createSaleOnce } from "@/server/services/offline";
 import { cancelSale, correctSale, createSale, refundSale } from "@/server/services/sales";
@@ -429,5 +429,15 @@ describe("revue du carnet", () => {
       .where(and(eq(loyaltyEntries.saleId, first.id), eq(loyaltyEntries.kind, "REDEEM")));
     expect(redeems).toHaveLength(1);
     expect(await balance()).toBe(10);
+  });
+});
+
+describe("lien personnel", () => {
+  it("chaque client a un jeton ; le régénérer invalide l'ancien", async () => {
+    const [before] = await db.select().from(customers).where(eq(customers.id, f.customer.id));
+    expect(before.loyaltyToken).toMatch(/^[0-9a-f]{32}$/);
+    const token = await inTx(f.ownerCtx, (ctx) => regenerateLoyaltyToken(ctx, f.customer.id));
+    expect(token).toMatch(/^[0-9a-f]{32}$/);
+    expect(token).not.toBe(before.loyaltyToken);
   });
 });

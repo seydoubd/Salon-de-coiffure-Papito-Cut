@@ -168,3 +168,15 @@ export async function adjustLoyalty(ctx: ServiceContext, raw: z.input<typeof adj
   });
   await audit(ctx, "loyalty.adjust", "customer", c.id, { customer: c.firstName, delta: input.delta, note: input.note });
 }
+
+/** Nouveau lien de carte : l'ancien cesse de fonctionner. */
+export async function regenerateLoyaltyToken(ctx: ServiceContext, customerId: string): Promise<string> {
+  const [row] = await ctx.db
+    .update(customers)
+    .set({ loyaltyToken: sql`replace(gen_random_uuid()::text, '-', '')` })
+    .where(and(eq(customers.id, customerId), eq(customers.salonId, ctx.salonId)))
+    .returning({ token: customers.loyaltyToken, firstName: customers.firstName });
+  if (!row) throw new DomainError("Client introuvable.");
+  await audit(ctx, "loyalty.link", "customer", customerId, { customer: row.firstName });
+  return row.token;
+}

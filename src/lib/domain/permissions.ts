@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   "queue.manage",
   "customers.view",
   "customers.manage",
+  "loyalty.adjust",
   "employees.view",
   "employees.manage",
   "employees.compensation",
