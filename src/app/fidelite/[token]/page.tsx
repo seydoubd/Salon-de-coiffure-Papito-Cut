@@ -1,8 +1,11 @@
-import { Gift } from "lucide-react";
+import { Gift, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { StampGrid } from "@/components/loyalty/stamp-grid";
+import { Button } from "@/components/ui/button";
+import { referralCountLabel, referralJoinPath, referralShareHref } from "@/lib/domain/referral";
 import { formatDate } from "@/lib/format";
+import { appBaseUrl } from "@/server/app-url";
 import { getPublicLoyaltyCard } from "@/server/queries/loyalty";
 
 export const metadata: Metadata = { title: "Ma carte fidélité", robots: { index: false, follow: false } };
@@ -13,6 +16,9 @@ export default async function LoyaltyCardPage({ params }: PageProps<"/fidelite/[
   const card = await getPublicLoyaltyCard(token);
   if (!card) notFound();
   const { progress } = card;
+  const referralLink = card.referral
+    ? `${await appBaseUrl()}${referralJoinPath(card.referral.salonId, card.referral.code)}`
+    : null;
 
   return (
     <main className="bg-muted min-h-dvh px-4 py-8">
@@ -37,6 +43,25 @@ export default async function LoyaltyCardPage({ params }: PageProps<"/fidelite/[
             <p className="text-muted-foreground mt-4 text-center text-sm">Le programme est en pause pour le moment.</p>
           )}
         </section>
+        {card.referral && referralLink && (
+          <section className="rounded-asym bg-card border p-6" data-testid="public-referral">
+            <div className="kicker-muted mb-2">Parrainage</div>
+            <p className="text-sm">Fais venir un ami : à sa première coupe, vous gagnez chacun un tampon.</p>
+            <Button asChild variant="brand" className="mt-4 w-full">
+              <a
+                href={referralShareHref(card.salon.name, referralLink)}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="referral-share"
+              >
+                <MessageCircle /> Parraine un ami
+              </a>
+            </Button>
+            <p className="mt-3 text-center text-sm font-semibold" data-testid="referral-count">
+              {referralCountLabel(card.referral.count)}
+            </p>
+          </section>
+        )}
         {card.visits.length > 0 && (
           <section className="rounded-asym bg-card border p-6">
             <div className="kicker-muted mb-2">Dernières visites</div>

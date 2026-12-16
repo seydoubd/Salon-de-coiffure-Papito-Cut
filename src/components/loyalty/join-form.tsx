@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { joinLoyaltyAction } from "@/server/actions/loyalty-public";
 
-export function JoinLoyaltyForm({ salonId }: { salonId: string }) {
+export function JoinLoyaltyForm({ salonId, referralCode }: { salonId: string; referralCode?: string }) {
   const router = useRouter();
   const [firstName, setFirstName] = useState("");
   const [phone, setPhone] = useState("");
@@ -31,7 +31,7 @@ export function JoinLoyaltyForm({ salonId }: { salonId: string }) {
         e.preventDefault();
         setError(undefined);
         start(async () => {
-          const r = await joinLoyaltyAction({ salonId, firstName, phone, consent, website });
+          const r = await joinLoyaltyAction({ salonId, firstName, phone, consent, website, referralCode });
           if (!r.ok) return setError(r.error);
           if (r.data.status === "existing") return setExisting(true);
           router.push(`/fidelite/${r.data.token}`);
