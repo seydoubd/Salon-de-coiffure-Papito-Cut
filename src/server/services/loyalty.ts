@@ -34,6 +34,7 @@ export async function updateLoyaltySettings(ctx: ServiceContext, raw: LoyaltySet
     enabled: loyalty.enabled,
     stampsForReward: loyalty.stampsForReward,
     rewardCap: loyalty.rewardCap,
+    referralEnabled: loyalty.referralEnabled,
   });
   return loyalty;
 }
@@ -120,7 +121,9 @@ export async function redeemReward(
   ctx: ServiceContext,
   v: { customerId: string; saleId: string; at: Date; stampsForReward: number },
 ) {
-  await ctx.db.select({ id: customers.id }).from(customers)
+  await ctx.db
+    .select({ id: customers.id })
+    .from(customers)
     .where(and(eq(customers.id, v.customerId), eq(customers.salonId, ctx.salonId)))
     .for("update");
   const balance = await loyaltyBalance(ctx.db, ctx.salonId, v.customerId);

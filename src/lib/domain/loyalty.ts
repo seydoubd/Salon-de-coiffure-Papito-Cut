@@ -11,6 +11,8 @@ export type LoyaltyConfig = {
   rewardCap: number;
   /** Date ISO de la première activation : seules les ventes postérieures comptent. */
   launchedAt: string | null;
+  /** Parrainage : +1 tampon au parrain et au filleul à la 1re visite payée du filleul. */
+  referralEnabled: boolean;
 };
 
 export const DEFAULT_LOYALTY: LoyaltyConfig = {
@@ -18,6 +20,7 @@ export const DEFAULT_LOYALTY: LoyaltyConfig = {
   stampsForReward: 10,
   rewardCap: 3000,
   launchedAt: null,
+  referralEnabled: true,
 };
 
 export function loyaltyConfig(raw: Partial<LoyaltyConfig> | null | undefined): LoyaltyConfig {
