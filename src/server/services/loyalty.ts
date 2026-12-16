@@ -1,10 +1,11 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { loyaltyConfig, saleEarnsStamp, type LoyaltyConfig } from "@/lib/domain/loyalty";
-import { loyaltySettingsSchema, type LoyaltySettingsInput } from "@/lib/validators/loyalty";
-import { getLoyaltySettings } from "@/server/queries/loyalty";
-import { loyaltyEntries, saleItems, sales, salons } from "@/server/db/schema";
+import type { z } from "zod";
+import { adjustLoyaltySchema, loyaltySettingsSchema, type LoyaltySettingsInput } from "@/lib/validators/loyalty";
+import { getLoyaltySettings, loyaltyBalance } from "@/server/queries/loyalty";
+import { customers, loyaltyEntries, saleItems, sales, salons } from "@/server/db/schema";
 import { audit } from "./audit";
-import type { ServiceContext } from "./context";
+import { DomainError, type ServiceContext } from "./context";
 
 export function getLoyaltyConfig(ctx: ServiceContext): Promise<LoyaltyConfig> {
   return getLoyaltySettings(ctx.salonId, ctx.db);
@@ -102,4 +103,66 @@ export async function syncSaleStamp(ctx: ServiceContext, saleId: string) {
   if (target && !alreadyHeld && config.enabled) {
     await addEntry(ctx, { customerId: target, delta: 1, kind: "EARN", saleId, occurredAt: sale.createdAt });
   }
+}
+
+/** Utilise une coupe offerte. Le client est verrouillé : deux caisses ne peuvent pas dépenser les mêmes tampons. */
+export async function redeemReward(
+  ctx: ServiceContext,
+  v: { customerId: string; saleId: string; at: Date; stampsForReward: number },
+) {
+  await ctx.db.select({ id: customers.id }).from(customers).where(eq(customers.id, v.customerId)).for("update");
+  const balance = await loyaltyBalance(ctx.db, ctx.salonId, v.customerId);
+  if (balance < v.stampsForReward) throw new DomainError("Ce client n'a pas encore de coupe offerte.");
+  await addEntry(ctx, {
+    customerId: v.customerId,
+    delta: -v.stampsForReward,
+    kind: "REDEEM",
+    saleId: v.saleId,
+    occurredAt: v.at,
+  });
+}
+
+/** Annulation d'une vente qui portait la coupe offerte : la récompense est rendue (une seule fois). */
+export async function reverseSaleReward(ctx: ServiceContext, saleId: string) {
+  const rows = await ctx.db
+    .select()
+    .from(loyaltyEntries)
+    .where(and(eq(loyaltyEntries.saleId, saleId), inArray(loyaltyEntries.kind, ["REDEEM", "REDEEM_REVERSAL"])));
+  const redeem = rows.find((r) => r.kind === "REDEEM");
+  if (!redeem || rows.some((r) => r.kind === "REDEEM_REVERSAL")) return;
+  await addEntry(ctx, {
+    customerId: redeem.customerId,
+    delta: -redeem.delta,
+    kind: "REDEEM_REVERSAL",
+    saleId,
+    occurredAt: new Date(),
+  });
+}
+
+/** La vente a-t-elle utilisé une coupe offerte ? */
+export async function saleHasReward(ctx: ServiceContext, saleId: string): Promise<boolean> {
+  const [row] = await ctx.db
+    .select({ id: loyaltyEntries.id })
+    .from(loyaltyEntries)
+    .where(and(eq(loyaltyEntries.saleId, saleId), eq(loyaltyEntries.kind, "REDEEM")))
+    .limit(1);
+  return !!row;
+}
+
+/** Ajustement manuel (propriétaire ou gérant), motif obligatoire, tracé dans le journal. */
+export async function adjustLoyalty(ctx: ServiceContext, raw: z.input<typeof adjustLoyaltySchema>) {
+  const input = adjustLoyaltySchema.parse(raw);
+  const [c] = await ctx.db
+    .select({ id: customers.id, firstName: customers.firstName })
+    .from(customers)
+    .where(and(eq(customers.id, input.customerId), eq(customers.salonId, ctx.salonId)));
+  if (!c) throw new DomainError("Client introuvable.");
+  await addEntry(ctx, {
+    customerId: c.id,
+    delta: input.delta,
+    kind: "ADJUST",
+    note: input.note,
+    occurredAt: new Date(),
+  });
+  await audit(ctx, "loyalty.adjust", "customer", c.id, { customer: c.firstName, delta: input.delta, note: input.note });
 }

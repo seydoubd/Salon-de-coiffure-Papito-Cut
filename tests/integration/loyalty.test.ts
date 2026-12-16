@@ -153,3 +153,60 @@ describe("tampons gagnés", () => {
     expect(await balance()).toBe(before);
   });
 });
+
+describe("coupe offerte", () => {
+  async function setBalance(target: number) {
+    const now = await balance();
+    if (now !== target) {
+      await inTx(f.ownerCtx, (ctx) =>
+        adjustLoyalty(ctx, { customerId: f.customer.id, delta: target - now, note: "Préparation du test" }),
+      );
+    }
+  }
+
+  it("refuse sans coupe offerte disponible", async () => {
+    await setBalance(9);
+    await expect(sell([{ serviceId: coupe.id, quantity: 1, loyaltyReward: true }], 0)).rejects.toThrow(/coupe offerte/);
+  });
+
+  it("coupe à 5 000 : le client paie 2 000, commission sur 5 000, pas de tampon", async () => {
+    await setBalance(10);
+    const res = await sell([{ serviceId: degrade.id, quantity: 1, loyaltyReward: true }], 2000);
+    expect(res.total).toBe(2000);
+    const [item] = await db.select().from(saleItems).where(eq(saleItems.saleId, res.id));
+    expect(item.loyaltyDiscount).toBe(3000);
+    expect(item.lineTotal).toBe(2000);
+    expect(item.commissionBase).toBe(5000);
+    expect(item.commissionAmount).toBe(1000); // 20 % d'Awa
+    const [com] = await db.select().from(commissions).where(eq(commissions.saleItemId, item.id));
+    expect(com.amount).toBe(1000);
+    expect(await balance()).toBe(0); // −10, et la visite récompense ne donne rien
+  });
+
+  it("coupe à 3 000 : entièrement offerte, sans paiement", async () => {
+    await setBalance(10);
+    const res = await sell([{ serviceId: coupe.id, quantity: 1, loyaltyReward: true }], 0);
+    expect(res.total).toBe(0);
+    expect(await balance()).toBe(0);
+  });
+
+  it("refuse sur une prestation sans tampon", async () => {
+    await setBalance(10);
+    await expect(sell([{ serviceId: f.services.brushing.id, quantity: 1, loyaltyReward: true }], 2000)).rejects.toThrow(
+      /coupe offerte/,
+    );
+  });
+
+  it("une seule coupe offerte par vente", async () => {
+    await setBalance(20);
+    await expect(
+      sell(
+        [
+          { serviceId: coupe.id, quantity: 1, loyaltyReward: true },
+          { serviceId: degrade.id, quantity: 1, loyaltyReward: true },
+        ],
+        2000,
+      ),
+    ).rejects.toThrow(/Une seule coupe offerte/);
+  });
+});

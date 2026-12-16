@@ -14,6 +14,7 @@ import { supplierSharePer } from "@/lib/domain/consignment";
 import { computeCommission, resolveCommissionRate, resolveProductCommissionRate } from "@/lib/domain/commissions";
 import { allocateProportionally, applyRate } from "@/lib/domain/money";
 import { cashPortion, settlePayments } from "@/lib/domain/payments";
+import { rewardDiscount } from "@/lib/domain/loyalty";
 import { formatSaleNumber, fullName } from "@/lib/format";
 import {
   appointments,
@@ -38,7 +39,7 @@ import { audit } from "./audit";
 import { getOpenRegisterRow } from "./cash";
 import { requireApproval } from "./approval";
 import { completeTicketWithSale } from "./queue";
-import { syncSaleStamp } from "./loyalty";
+import { getLoyaltyConfig, redeemReward, syncSaleStamp } from "./loyalty";
 import { applySaleStock, restoreSaleStock } from "./stock";
 import { DomainError, type EffectiveAt, type ServiceContext } from "./context";
 import { cancelSaleSchema, correctSaleSchema, createSaleSchema, refundSaleSchema } from "@/lib/validators/sales";
@@ -213,6 +214,12 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     customerName = fullName(c);
   }
 
+  const loyalty = await getLoyaltyConfig(ctx);
+  const rewardCount = input.items.filter((i) => i.loyaltyReward).length;
+  if (rewardCount > 1) throw new DomainError("Une seule coupe offerte par vente.");
+  if (rewardCount && !input.customerId) throw new DomainError("Choisissez le client pour utiliser sa coupe offerte.");
+  if (rewardCount && !loyalty.enabled) throw new DomainError("La carte de fidélité est désactivée.");
+
   const lines = input.items.map((item) => {
     const service = item.serviceId ? serviceMap.get(item.serviceId)! : null;
     const plan = item.cardPlanId ? planMap.get(item.cardPlanId)! : null;
@@ -221,15 +228,34 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
     const product = item.productId ? productMap.get(item.productId)! : null;
     // Une prestation réglée par carte est facturée 0 : la carte a été payée à l'achat.
     const listPrice = plan ? plan.price : product ? product.salePrice! : card || newPlan ? 0 : service!.price;
+    // Coupe offerte par la fidélité : remise plafonnée, sur une prestation à tampon uniquement.
+    const reward = !!item.loyaltyReward && !!service && !card && !newPlan;
+    if (reward && !service!.grantsStamp) {
+      throw new DomainError(`« ${service!.name} » ne donne pas droit à la coupe offerte.`);
+    }
+    const loyaltyDiscount = reward ? rewardDiscount(listPrice, loyalty.rewardCap) : 0;
     // Offert : ligne à 0, la valeur habituelle est gardée. Validé plus bas par un responsable.
-    const offered = !!item.offered && !plan && !card && !newPlan && listPrice > 0;
+    const offered = !!item.offered && !reward && !plan && !card && !newPlan && listPrice > 0;
     // Prix modifié en caisse : prestation ou produit seulement, validé plus bas par un responsable.
     const override =
-      !offered && item.unitPrice !== undefined && !plan && !card && !newPlan && item.unitPrice !== listPrice
+      !offered && !reward && item.unitPrice !== undefined && !plan && !card && !newPlan && item.unitPrice !== listPrice
         ? item.unitPrice
         : null;
-    const unitPrice = offered ? 0 : (override ?? listPrice);
-    return { ...item, service, plan, card, newPlan, product, listPrice, override, offered, unitPrice };
+    const unitPrice = offered ? 0 : reward ? listPrice - loyaltyDiscount : (override ?? listPrice);
+    return {
+      ...item,
+      service,
+      plan,
+      card,
+      newPlan,
+      product,
+      listPrice,
+      override,
+      offered,
+      reward,
+      loyaltyDiscount,
+      unitPrice,
+    };
   });
   const totals = computeCart(
     lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
@@ -335,12 +361,13 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       };
     }
     const rate = resolveCommissionRate(employee, l.service!.commissionRate);
-    // Le coiffeur touche sa commission sur la valeur habituelle d'une prestation offerte, comme pour une séance de forfait.
+    // Le coiffeur touche sa commission sur la valeur habituelle d'une prestation offerte (geste ou coupe offerte
+    // par la fidélité), comme pour une séance de forfait.
     const base = l.card
       ? sessionValue(l.card.pricePaid, l.card.totalSessions) * l.quantity
       : l.newPlan
         ? newPlanSessionValue.get(l.newPlan.id)! * l.quantity
-        : l.offered
+        : l.offered || l.reward
           ? l.listPrice * l.quantity
           : t.lineTotal;
     return {
@@ -348,6 +375,7 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       serviceId: l.service!.id,
       customerCardId: l.card?.id ?? null,
       grantsStamp: l.service!.grantsStamp,
+      loyaltyDiscount: l.loyaltyDiscount,
       name: l.service!.name,
       categoryName: l.service!.categoryName,
       employeeId: employee?.id ?? null,
@@ -473,6 +501,23 @@ export async function createSale(ctx: ServiceContext, raw: CreateSaleInput, opts
       .where(eq(customers.id, input.customerId));
   }
 
+  const rewardLine = lines.find((l) => l.reward);
+  if (rewardLine) {
+    await redeemReward(ctx, {
+      customerId: input.customerId!,
+      saleId: sale.id,
+      at,
+      stampsForReward: loyalty.stampsForReward,
+    });
+    await audit(
+      ctx,
+      "sale.loyalty_reward",
+      "sale",
+      sale.id,
+      { number, service: rewardLine.service!.name, amount: rewardLine.loyaltyDiscount },
+      at,
+    );
+  }
   await syncSaleStamp(ctx, sale.id);
 
   if (input.appointmentId) {
