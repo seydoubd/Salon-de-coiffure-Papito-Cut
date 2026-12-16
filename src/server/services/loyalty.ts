@@ -1,9 +1,16 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { loyaltyConfig, saleEarnsStamp, type LoyaltyConfig } from "@/lib/domain/loyalty";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { loyaltyConfig, phoneKey, saleEarnsStamp, type LoyaltyConfig } from "@/lib/domain/loyalty";
 import type { z } from "zod";
-import { adjustLoyaltySchema, loyaltySettingsSchema, type LoyaltySettingsInput } from "@/lib/validators/loyalty";
+import {
+  adjustLoyaltySchema,
+  joinLoyaltySchema,
+  loyaltySettingsSchema,
+  type LoyaltySettingsInput,
+} from "@/lib/validators/loyalty";
+import { formatPhone } from "@/lib/format";
+import type { Executor } from "@/server/db";
 import { getLoyaltySettings, loyaltyBalance } from "@/server/queries/loyalty";
-import { customers, loyaltyEntries, saleItems, sales, salons } from "@/server/db/schema";
+import { customers, loyaltyEntries, loyaltySignups, saleItems, sales, salons } from "@/server/db/schema";
 import { audit } from "./audit";
 import { DomainError, type ServiceContext } from "./context";
 
@@ -179,4 +186,62 @@ export async function regenerateLoyaltyToken(ctx: ServiceContext, customerId: st
   if (!row) throw new DomainError("Client introuvable.");
   await audit(ctx, "loyalty.link", "customer", customerId, { customer: row.firstName });
   return row.token;
+}
+
+const SIGNUP_WINDOW_MS = 10 * 60 * 1000;
+const SIGNUP_MAX = 5;
+
+/**
+ * Inscription publique (QR du comptoir). Un numéro déjà connu ne donne jamais accès à la carte :
+ * le client la demande au comptoir. Pas de contexte utilisateur : appelée par une action publique.
+ */
+export async function joinLoyalty(
+  x: Executor,
+  raw: z.input<typeof joinLoyaltySchema> & { ipHash: string },
+): Promise<{ status: "created"; token: string } | { status: "existing" }> {
+  const input = joinLoyaltySchema.parse(raw);
+  // Robot : on fait comme si de rien n'était.
+  if (input.website) return { status: "existing" };
+  const key = phoneKey(input.phone);
+  if (!key) throw new DomainError("Numéro de téléphone invalide.");
+
+  const [salon] = await x.select({ settings: salons.settings }).from(salons).where(eq(salons.id, input.salonId));
+  if (!salon || !loyaltyConfig(salon.settings.loyalty).enabled) {
+    throw new DomainError("Ce salon n'a pas de carte de fidélité active.");
+  }
+
+  const [recent] = await x
+    .select({ n: sql`count(*)`.mapWith(Number) })
+    .from(loyaltySignups)
+    .where(
+      and(eq(loyaltySignups.ipHash, raw.ipHash), gt(loyaltySignups.createdAt, new Date(Date.now() - SIGNUP_WINDOW_MS))),
+    );
+  if ((recent?.n ?? 0) >= SIGNUP_MAX) {
+    throw new DomainError("Trop d'inscriptions depuis cet appareil. Réessayez dans quelques minutes.");
+  }
+  await x.insert(loyaltySignups).values({ salonId: input.salonId, ipHash: raw.ipHash });
+
+  const [existing] = await x
+    .select({ id: customers.id })
+    .from(customers)
+    .where(
+      and(
+        eq(customers.salonId, input.salonId),
+        isNull(customers.deletedAt),
+        sql`regexp_replace(coalesce(${customers.phone}, ''), '\\D', '', 'g') in (${key}, ${"221" + key}, ${"00221" + key})`,
+      ),
+    )
+    .limit(1);
+  if (existing) return { status: "existing" };
+
+  const [created] = await x
+    .insert(customers)
+    .values({
+      salonId: input.salonId,
+      firstName: input.firstName,
+      phone: formatPhone(key),
+      marketingConsent: input.consent,
+    })
+    .returning({ token: customers.loyaltyToken });
+  return { status: "created", token: created.token };
 }
