@@ -1,7 +1,12 @@
 import { ArrowLeft, Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CancelSaleButton, CorrectSaleButton, RefundSaleButton } from "@/components/sales/sale-actions";
+import {
+  CancelSaleButton,
+  CorrectSaleButton,
+  RefundSaleButton,
+  SettleDueButton,
+} from "@/components/sales/sale-actions";
 import { Money } from "@/components/shared/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,7 +38,8 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
   const currency = salon.currency;
   const catalog = can(user.role, "sales.correct") ? await getPosCatalog(salon.id) : null;
   const active = sale.status !== "CANCELLED";
-  const refundable = sale.total - sale.refundedAmount;
+  const due = active ? sale.amountDue : 0;
+  const refundable = sale.total - sale.amountDue - sale.refundedAmount;
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -52,10 +58,28 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
             {formatDate(sale.createdAt, "EEEE d MMMM yyyy 'à' HH:mm", tz)} · encaissée par {sale.cashierName}
           </p>
         </div>
-        <Badge variant={statusVariant[sale.status]} className="self-start px-3 py-1 text-sm sm:self-auto">
-          {SALE_STATUS_LABELS[sale.status]}
-        </Badge>
+        {due > 0 ? (
+          <Badge variant="warning" className="self-start px-3 py-1 text-sm sm:self-auto">
+            En attente de paiement
+          </Badge>
+        ) : (
+          <Badge variant={statusVariant[sale.status]} className="self-start px-3 py-1 text-sm sm:self-auto">
+            {SALE_STATUS_LABELS[sale.status]}
+          </Badge>
+        )}
       </div>
+
+      {due > 0 && (
+        <div className="bg-warning-soft text-warning flex flex-col gap-3 rounded-[10px] px-4 py-3 text-[15px] sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            <b>
+              Reste à payer : {formatNumber(due)} {currency}
+            </b>{" "}
+            — le client paiera plus tard.
+          </span>
+          {can(user.role, "pos.use") && <SettleDueButton saleId={sale.id} due={due} currency={currency} />}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
@@ -178,7 +202,7 @@ export default async function SaleDetailPage({ params }: PageProps<"/ventes/[id]
               </div>
             )}
             <div className="flex items-baseline justify-between">
-              <span className="kicker-muted">Total encaissé</span>
+              <span className="kicker-muted">{due > 0 ? "Total" : "Total encaissé"}</span>
               <Money amount={sale.total} currency={currency} className="text-2xl" />
             </div>
             {sale.tipAmount > 0 && (

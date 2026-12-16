@@ -46,6 +46,12 @@ type State = {
   saleDate: string | null;
 };
 
+/** Panier conservé sur l'appareil entre deux pages (sans le code PIN). */
+export type SavedCart = Pick<
+  State,
+  "lines" | "customer" | "discount" | "appointmentId" | "queueTicketId" | "home" | "saleDate"
+>;
+
 type Action =
   | { type: "add"; service: PosService; employeeId?: string | null }
   | { type: "addPlan"; plan: PosCardPlan }

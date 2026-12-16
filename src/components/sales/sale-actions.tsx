@@ -1,5 +1,5 @@
 "use client";
-import { Ban, PencilLine, Undo2 } from "lucide-react";
+import { Ban, HandCoins, PencilLine, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useServerAction } from "@/hooks/use-server-action";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/domain/constants";
 import { formatNumber } from "@/lib/format";
-import { cancelSaleAction, correctSaleAction, refundSaleAction } from "@/server/actions/sales";
+import { cancelSaleAction, correctSaleAction, refundSaleAction, settleSaleDueAction } from "@/server/actions/sales";
 
 export function CancelSaleButton({
   saleId,
@@ -266,5 +266,96 @@ function PinField({ value, onChange }: { value: string; onChange: (v: string) =>
         data-testid="sale-pin"
       />
     </Field>
+  );
+}
+
+/** Encaisse tout ou partie du reste à payer d'une vente « payer plus tard ». */
+export function SettleDueButton({ saleId, due, currency }: { saleId: string; due: number; currency: string }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(String(due));
+  const [method, setMethod] = useState<PaymentMethod>("CASH");
+  const [reference, setReference] = useState("");
+  const { pending, run } = useServerAction();
+  const value = Number(amount) || 0;
+  return (
+    <>
+      <Button
+        variant="brand"
+        onClick={() => {
+          setAmount(String(due));
+          setOpen(true);
+        }}
+      >
+        <HandCoins /> Encaisser le reste
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Encaisser le reste</DialogTitle>
+            <DialogDescription>
+              Reste à payer : {formatNumber(due)} {currency}. La vente passe en « Payée » quand tout est réglé.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-4">
+            <Field
+              label={`Montant reçu (${currency})`}
+              htmlFor="settle-amount"
+              error={value > due ? "Montant supérieur au reste à payer" : undefined}
+            >
+              <Input
+                id="settle-amount"
+                inputMode="numeric"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+                className="text-lg font-bold"
+              />
+            </Field>
+            <Field label="Payé par">
+              <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAYMENT_METHODS.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {PAYMENT_METHOD_LABELS[m]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            {method !== "CASH" && method !== "CARD" && (
+              <Field label="Référence de transaction (facultatif)" htmlFor="settle-ref">
+                <Input id="settle-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
+              </Field>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="success"
+              disabled={pending || value <= 0 || value > due}
+              onClick={() =>
+                run(
+                  () =>
+                    settleSaleDueAction({
+                      saleId,
+                      method,
+                      amount: value,
+                      amountReceived: method === "CASH" ? value : null,
+                      reference: reference || null,
+                    }),
+                  {
+                    success: value === due ? "Vente soldée" : "Paiement enregistré",
+                    onSuccess: () => setOpen(false),
+                  },
+                )
+              }
+            >
+              Encaisser {formatNumber(value)} {currency}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

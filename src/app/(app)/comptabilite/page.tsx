@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, History, Info, Landmark, Package, Store, TicketCheck } from "lucide-react";
+import { FileSpreadsheet, FileText, History, Info, Landmark, Package, Store, TicketCheck, Vault } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
@@ -36,6 +36,8 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
   const p = periodFromParams(sp, tz, "month");
   const scope = { salonId: salon.id, tz };
   const evolution = lastMonths(12, tz);
+  // Depuis le début : tous les encaissements et toutes les dépenses, tous mois confondus.
+  const allTime = { start: new Date("2000-01-01T00:00:00Z"), end: new Date("2100-01-01T00:00:00Z") };
 
   const [
     income,
@@ -48,6 +50,8 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     cards,
     productSales,
     supplierBalances,
+    allIn,
+    allOut,
   ] = await Promise.all([
     getIncomeBreakdown(scope, p.range),
     getIncomeBreakdown(scope, p.previous),
@@ -59,6 +63,8 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     getCardsReport(salon.id, p.range),
     getProductSales(scope, p.range),
     listSupplierBalances(salon.id),
+    getPaymentsByMethod(scope, allTime),
+    getExpensesByMethod(scope, allTime),
   ]);
   const consignmentDue = supplierBalances.reduce((a, s) => a + Math.max(0, s.balance), 0);
   const consigned = groupProductSales(productSales.lines.filter((r) => r.consignment));
@@ -70,6 +76,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
   const treasury = buildTreasury(
     payIn,
     payOut.map((r) => ({ method: r.method, amount: r.amount })),
+  );
+  const remaining = buildTreasury(
+    allIn,
+    allOut.map((r) => ({ method: r.method, amount: r.amount })),
   );
   const months = mergeMonthly(evolution.months, monthly.revenue, monthly.expenses).map((m) => {
     const date = new Date(`${m.month}-15T12:00:00Z`);
@@ -103,6 +113,50 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
           </Button>
         }
       />
+
+      <Card data-testid="cash-remaining">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Vault className="text-faint size-[18px]" /> Reste en caisse
+          </CardTitle>
+          <CardDescription>
+            Depuis le début, tous mois confondus : total encaissé moins toutes les dépenses.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <div className="kicker-muted">Total encaissé</div>
+              <Money amount={remaining.inflow} currency={currency} className="mt-1.5 block text-xl font-extrabold" />
+            </div>
+            <div>
+              <div className="kicker-muted">Total des dépenses</div>
+              <Money amount={remaining.outflow} currency={currency} className="mt-1.5 block text-xl font-extrabold" />
+            </div>
+            <div>
+              <div className="kicker-muted">Reste</div>
+              <Money
+                amount={remaining.balance}
+                currency={currency}
+                className={cn("mt-1.5 block text-2xl font-extrabold", remaining.balance < 0 && "text-destructive")}
+              />
+            </div>
+          </div>
+          {remaining.rows.length > 1 && (
+            <div className="border-border flex flex-wrap gap-x-6 gap-y-1 border-t pt-3 text-sm">
+              {remaining.rows.map((r) => (
+                <span key={r.method} className="text-muted-foreground">
+                  {EXPENSE_PAYMENT_METHOD_LABELS[r.method]} :{" "}
+                  <span className={cn("tabular text-foreground font-bold", r.balance < 0 && "text-destructive")}>
+                    {formatNumber(r.balance)} {currency}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <PeriodFilter value={p.period} from={p.from} to={p.to} />
 
       <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">

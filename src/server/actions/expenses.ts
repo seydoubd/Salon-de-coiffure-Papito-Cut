@@ -1,4 +1,5 @@
 "use server";
+import { toYmd } from "@/lib/domain/dates";
 import { can } from "@/lib/domain/permissions";
 import { ATTACHMENT_MAX_BYTES } from "@/lib/validators/expenses";
 import { DomainError } from "@/server/services/context";
@@ -25,8 +26,11 @@ export async function createExpenseAction(form: FormData) {
           date: String(form.get("date") ?? ""),
           description: (form.get("description") as string) || null,
           paymentMethod: String(form.get("paymentMethod")) as "CASH",
-          // Un caissier ne paie des dépenses que depuis la caisse.
-          paidFromRegister: can(ctx.role, "expenses.view") ? form.get("paidFromRegister") === "true" : true,
+          // Un caissier paie les dépenses du jour depuis la caisse ; une dépense oubliée (date passée)
+          // est enregistrée à sa date sans toucher au tiroir.
+          paidFromRegister: can(ctx.role, "expenses.view")
+            ? form.get("paidFromRegister") === "true"
+            : String(form.get("date") ?? "") >= toYmd(new Date(), ctx.timezone),
         },
         stockProductId ? { productId: String(stockProductId), quantity: Number(form.get("stockQuantity")) } : null,
         attachment,

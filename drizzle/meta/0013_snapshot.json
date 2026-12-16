@@ -1,5 +1,5 @@
 {
-  "id": "3caa0e22-0045-4f19-a90a-60886e73b93c",
+  "id": "d1715898-3af8-43d8-ab00-e756de16c83e",
   "prevId": "886086ed-9dce-49d7-802b-d09f65bfbbbe",
   "version": "7",
   "dialect": "postgresql",
@@ -1552,13 +1552,6 @@
           "notNull": true,
           "default": false
         },
-        "loyalty_token": {
-          "name": "loyalty_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "replace(gen_random_uuid()::text, '-', '')"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1613,21 +1606,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customers_loyalty_token_unique": {
-          "name": "customers_loyalty_token_unique",
-          "columns": [
-            {
-              "expression": "loyalty_token",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2521,317 +2499,6 @@
             "id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.loyalty_entries": {
-      "name": "loyalty_entries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "salon_id": {
-          "name": "salon_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "delta": {
-          "name": "delta",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "loyalty_entry_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sale_id": {
-          "name": "sale_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_id": {
-          "name": "created_by_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "loyalty_entries_customer_idx": {
-          "name": "loyalty_entries_customer_idx",
-          "columns": [
-            {
-              "expression": "salon_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "loyalty_entries_sale_idx": {
-          "name": "loyalty_entries_sale_idx",
-          "columns": [
-            {
-              "expression": "sale_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "loyalty_entries_redeem_unique": {
-          "name": "loyalty_entries_redeem_unique",
-          "columns": [
-            {
-              "expression": "sale_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'REDEEM'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "loyalty_entries_redeem_reversal_unique": {
-          "name": "loyalty_entries_redeem_reversal_unique",
-          "columns": [
-            {
-              "expression": "sale_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'REDEEM_REVERSAL'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "loyalty_entries_salon_id_salons_id_fk": {
-          "name": "loyalty_entries_salon_id_salons_id_fk",
-          "tableFrom": "loyalty_entries",
-          "tableTo": "salons",
-          "columnsFrom": [
-            "salon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "loyalty_entries_customer_id_customers_id_fk": {
-          "name": "loyalty_entries_customer_id_customers_id_fk",
-          "tableFrom": "loyalty_entries",
-          "tableTo": "customers",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "loyalty_entries_sale_id_sales_id_fk": {
-          "name": "loyalty_entries_sale_id_sales_id_fk",
-          "tableFrom": "loyalty_entries",
-          "tableTo": "sales",
-          "columnsFrom": [
-            "sale_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "loyalty_entries_created_by_id_users_id_fk": {
-          "name": "loyalty_entries_created_by_id_users_id_fk",
-          "tableFrom": "loyalty_entries",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "loyalty_entries_delta_nonzero": {
-          "name": "loyalty_entries_delta_nonzero",
-          "value": "delta <> 0"
-        },
-        "loyalty_entries_delta_sign": {
-          "name": "loyalty_entries_delta_sign",
-          "value": "(kind IN ('EARN', 'REDEEM_REVERSAL') AND delta > 0) OR (kind IN ('EARN_REVERSAL', 'REDEEM') AND delta < 0) OR kind = 'ADJUST'"
-        },
-        "loyalty_entries_sale_required": {
-          "name": "loyalty_entries_sale_required",
-          "value": "kind = 'ADJUST' OR sale_id IS NOT NULL"
-        },
-        "loyalty_entries_adjust_note": {
-          "name": "loyalty_entries_adjust_note",
-          "value": "kind <> 'ADJUST' OR note IS NOT NULL"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.loyalty_signups": {
-      "name": "loyalty_signups",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "salon_id": {
-          "name": "salon_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ip_hash": {
-          "name": "ip_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "loyalty_signups_ip_idx": {
-          "name": "loyalty_signups_ip_idx",
-          "columns": [
-            {
-              "expression": "ip_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "loyalty_signups_salon_idx": {
-          "name": "loyalty_signups_salon_idx",
-          "columns": [
-            {
-              "expression": "salon_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "loyalty_signups_salon_id_salons_id_fk": {
-          "name": "loyalty_signups_salon_id_salons_id_fk",
-          "tableFrom": "loyalty_signups",
-          "tableTo": "salons",
-          "columnsFrom": [
-            "salon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -3784,20 +3451,6 @@
           "notNull": true,
           "default": 0
         },
-        "grants_stamp": {
-          "name": "grants_stamp",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "loyalty_discount": {
-          "name": "loyalty_discount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4047,6 +3700,13 @@
         },
         "refunded_amount": {
           "name": "refunded_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "amount_due": {
+          "name": "amount_due",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -4522,13 +4182,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "grants_stamp": {
-          "name": "grants_stamp",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "is_active": {
           "name": "is_active",
@@ -5334,17 +4987,6 @@
         "ORANGE_MONEY",
         "CARD",
         "BANK_TRANSFER"
-      ]
-    },
-    "public.loyalty_entry_kind": {
-      "name": "loyalty_entry_kind",
-      "schema": "public",
-      "values": [
-        "EARN",
-        "EARN_REVERSAL",
-        "REDEEM",
-        "REDEEM_REVERSAL",
-        "ADJUST"
       ]
     },
     "public.payment_kind": {

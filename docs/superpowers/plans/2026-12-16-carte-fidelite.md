@@ -20,7 +20,7 @@
 | --- | --- |
 | `src/lib/domain/loyalty.ts` (créé) | Règles pures : config, éligibilité d'une vente, remise, progression, clé de téléphone |
 | `src/server/db/schema.ts` (modifié) | Table `loyalty_entries`, table `loyalty_signups`, colonnes `grants_stamp`, `loyalty_discount`, `loyalty_token`, type `SalonSettings.loyalty` |
-| `drizzle/0013_fidelite.sql` (généré) | Migration additive |
+| `drizzle/0014_fidelite.sql` (généré) | Migration additive |
 | `src/lib/validators/loyalty.ts` (créé) | Schémas Zod : réglages, ajustement, inscription publique |
 | `src/server/queries/loyalty.ts` (créé) | Lectures : solde, fiche client, carte publique, reçu |
 | `src/server/services/loyalty.ts` (créé) | Écritures : réglages, `syncSaleStamp`, coupe offerte, ajustement, lien, inscription |
@@ -318,7 +318,7 @@ git commit -m "Fidélité : règles pures (tampon, remise, progression)"
 
 **Files:**
 - Modify: `src/server/db/schema.ts`
-- Create (généré): `drizzle/0013_fidelite.sql`, `drizzle/meta/0013_snapshot.json`
+- Create (généré): `drizzle/0014_fidelite.sql`, `drizzle/meta/0014_snapshot.json`
 
 - [ ] **Step 1: Type des réglages**
 
@@ -428,14 +428,14 @@ export type LoyaltyEntry = typeof loyaltyEntries.$inferSelect;
 ```bash
 npx drizzle-kit generate --name fidelite
 ```
-Expected: `drizzle/0013_fidelite.sql` créé. L'ouvrir et vérifier qu'il ne contient que des `CREATE TYPE`, `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN`, `CREATE INDEX` / `CREATE UNIQUE INDEX` et des clés étrangères — aucun `DROP`. La colonne `loyalty_token` a un défaut volatil : Postgres calcule un jeton distinct pour chaque client existant.
+Expected: `drizzle/0014_fidelite.sql` créé. L'ouvrir et vérifier qu'il ne contient que des `CREATE TYPE`, `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN`, `CREATE INDEX` / `CREATE UNIQUE INDEX` et des clés étrangères — aucun `DROP`. La colonne `loyalty_token` a un défaut volatil : Postgres calcule un jeton distinct pour chaque client existant.
 
 - [ ] **Step 5: Vérifier types et migrations**
 
 ```bash
 npm run typecheck && npx vitest run tests/integration/cards.test.ts
 ```
-Expected: typecheck OK ; le test d'intégration repart d'une base neuve avec la migration 0013 et passe.
+Expected: typecheck OK ; le test d'intégration repart d'une base neuve avec la migration 0014 et passe.
 
 - [ ] **Step 6: Commit**
 
