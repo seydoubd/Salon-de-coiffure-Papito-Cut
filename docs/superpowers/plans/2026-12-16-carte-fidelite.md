@@ -1314,7 +1314,12 @@ Expected: FAIL sur les quatre premiers cas.
     par
 ```ts
       const fixedBase = !!item.customerCardId || item.loyaltyDiscount > 0;
-      const net = fixedBase ? item.commissionBase : item.lineTotal - item.refundedAmount;
+      // Coupe offerte : valeur habituelle moins le remboursé, pour ne pas rendre la commission reprise.
+      const net = item.customerCardId
+        ? item.commissionBase
+        : item.loyaltyDiscount > 0
+          ? Math.max(0, item.commissionBase - item.refundedAmount)
+          : item.lineTotal - item.refundedAmount;
 ```
     et dans le `.set({ ... commissionAmount: computeCommission(item.customerCardId ? item.commissionBase : item.lineTotal, rate) })`, remplacer `item.customerCardId ?` par `fixedBase ?`.
 

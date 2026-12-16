@@ -35,7 +35,7 @@ Nouvelle table `loyalty_entries` (une ligne par mouvement, jamais modifiée ni s
 - `kind` : `EARN` (tampon gagné), `EARN_REVERSAL` (tampon retiré), `REDEEM` (coupe offerte utilisée, −seuil), `REDEEM_REVERSAL` (coupe offerte rendue, +seuil), `ADJUST` (ajustement manuel)
 - `sale_id` (nullable), `note` (obligatoire pour `ADJUST`), `created_by_id`, `occurred_at` (date de la vente, ou date de l'ajustement), `created_at`
 - Index : `(salon_id, customer_id)`, `(sale_id)`
-- Unicité : au plus une ligne `EARN` et une ligne `REDEEM` par vente (`unique (sale_id, kind)` partiel sur ces deux kinds) : une vente hors ligne synchronisée deux fois ne peut pas donner deux tampons.
+- Unicité : index uniques partiels sur `sale_id` pour `REDEEM` et pour `REDEEM_REVERSAL` seulement (au plus une coupe offerte utilisée, et rendue, par vente). `EARN` n'est pas unique par vente : changer le client d'une vente écrit une contrepassation puis un nouveau `EARN`. Une vente hors ligne synchronisée deux fois ne donne pas deux tampons grâce à `runOnce` (déduplication par identifiant d'opération) et au verrou de la ligne de vente pendant les annulations, remboursements et corrections.
 
 Solde du client = `sum(delta)`. Coupes offertes disponibles = `floor(solde / seuil)`. Progression affichée = `solde mod seuil`.
 
