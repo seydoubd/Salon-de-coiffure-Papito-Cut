@@ -80,6 +80,7 @@ export async function syncSaleStamp(ctx: ServiceContext, saleId: string) {
   const eligible = saleEarnsStamp({
     hasCustomer: !!sale.customerId,
     cancelled: sale.status === "CANCELLED",
+    unpaid: sale.amountDue > 0,
     at: sale.createdAt,
     launchedAt: config.launchedAt,
     lines: items.map((i) => ({

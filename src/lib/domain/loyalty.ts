@@ -43,11 +43,13 @@ export type StampLine = {
 export function saleEarnsStamp(sale: {
   hasCustomer: boolean;
   cancelled: boolean;
+  /** Vente « payer plus tard » pas encore soldée : le tampon attend le dernier règlement. */
+  unpaid?: boolean;
   at: Date;
   launchedAt: string | null;
   lines: StampLine[];
 }): boolean {
-  if (!sale.hasCustomer || sale.cancelled || !sale.launchedAt) return false;
+  if (!sale.hasCustomer || sale.cancelled || sale.unpaid || !sale.launchedAt) return false;
   const launched = new Date(sale.launchedAt).getTime();
   // Date de lancement illisible : on ne donne aucun tampon plutôt que d'en donner à tort.
   if (Number.isNaN(launched)) return false;

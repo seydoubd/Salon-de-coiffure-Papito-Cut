@@ -11,7 +11,7 @@ import { openRegister } from "@/server/services/cash";
 import { adjustLoyalty, regenerateLoyaltyToken, updateLoyaltySettings } from "@/server/services/loyalty";
 import { updateSalonSettings } from "@/server/services/settings";
 import { createSaleOnce } from "@/server/services/offline";
-import { cancelSale, correctSale, createSale, refundSale } from "@/server/services/sales";
+import { cancelSale, correctSale, createSale, refundSale, settleSaleDue } from "@/server/services/sales";
 import { createFixture, inTx, resetDatabase } from "./helpers";
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -160,6 +160,38 @@ describe("tampons gagnés", () => {
     await sell([{ cardPlanId: plan.id, quantity: 1, employeeId: null }], 8000);
     const [card] = await db.query.customerCards.findMany({ where: (c, { eq: e }) => e(c.planId, plan.id) });
     await sell([{ serviceId: coupe.id, quantity: 1, customerCardId: card.id }], 0);
+    expect(await balance()).toBe(before);
+  });
+
+  it("payer plus tard : le tampon attend que la vente soit soldée", async () => {
+    const before = await balance();
+    const res = await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        customerId: f.customer.id,
+        items: [{ serviceId: coupe.id, quantity: 1, employeeId: f.employees.awa.id }],
+        payments: [{ method: "CASH", amount: 1000 }],
+        payLater: true,
+      }),
+    );
+    expect(res.amountDue).toBe(2000);
+    expect(await balance()).toBe(before);
+    await inTx(f.cashierCtx, (ctx) => settleSaleDue(ctx, { saleId: res.id, method: "CASH", amount: 1500 }));
+    expect(await balance()).toBe(before);
+    await inTx(f.cashierCtx, (ctx) => settleSaleDue(ctx, { saleId: res.id, method: "WAVE", amount: 500 }));
+    expect(await balance()).toBe(before + 1);
+  });
+
+  it("payer plus tard puis annulée : jamais de tampon", async () => {
+    const before = await balance();
+    const res = await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        customerId: f.customer.id,
+        items: [{ serviceId: coupe.id, quantity: 1, employeeId: f.employees.awa.id }],
+        payments: [],
+        payLater: true,
+      }),
+    );
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Client parti" }));
     expect(await balance()).toBe(before);
   });
 

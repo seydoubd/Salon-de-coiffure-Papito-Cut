@@ -650,6 +650,8 @@ export async function settleSaleDue(ctx: ServiceContext, raw: z.input<typeof set
     method: p.method,
     amountDue,
   });
+  // Vente soldée : le tampon de fidélité, attendu jusque-là, est donné.
+  if (amountDue === 0) await syncSaleStamp(ctx, sale.id);
   return { amountDue };
 }
 

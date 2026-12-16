@@ -36,6 +36,7 @@ describe("saleEarnsStamp", () => {
     expect(sale([coupe], { launchedAt: "n'importe quoi" })).toBe(false));
   it("pas de client : pas de tampon", () => expect(sale([coupe], { hasCustomer: false })).toBe(false));
   it("vente annulée : pas de tampon", () => expect(sale([coupe], { cancelled: true })).toBe(false));
+  it("vente à crédit pas encore soldée : pas de tampon", () => expect(sale([coupe], { unpaid: true })).toBe(false));
   it("programme jamais lancé : pas de tampon", () => expect(sale([coupe], { launchedAt: null })).toBe(false));
   it("vente antérieure au lancement : pas de tampon", () =>
     expect(sale([coupe], { at: new Date("2026-11-30T23:00:00.000Z") })).toBe(false));
