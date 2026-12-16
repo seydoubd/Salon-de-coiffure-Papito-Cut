@@ -2,7 +2,7 @@ import { Money } from "@/components/shared/money";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CASH_MOVEMENT_LABELS } from "@/lib/domain/constants";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import type { getRegisterDetail } from "@/server/services/cash";
 import Link from "next/link";
 
@@ -73,7 +73,8 @@ export function RegisterSummary({ detail, extras, currency }: { detail: Detail; 
                 className="mt-1 block text-lg"
               />
               <div className="text-muted-foreground mt-1 text-xs">
-                Remises {extras.loyaltyValue} + commissions des coiffeurs {extras.loyaltyCommissions}.
+                Remises {formatMoney(extras.loyaltyValue, currency)} + commissions des coiffeurs{" "}
+                {formatMoney(extras.loyaltyCommissions, currency)}.
               </div>
             </div>
           )}

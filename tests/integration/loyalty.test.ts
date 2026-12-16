@@ -2,7 +2,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { resolvePeriod, shiftYmd, toYmd } from "@/lib/domain/dates";
 import { db } from "@/server/db";
-import { commissions, customers, loyaltyEntries, saleItems, salons, services } from "@/server/db/schema";
+import { commissions, customers, loyaltyEntries, saleItems, sales, salons, services } from "@/server/db/schema";
 import { getTipsAndGifts } from "@/server/queries/analytics";
 import { getPublicLoyaltyCard, getReceiptLoyalty, loyaltyBalance } from "@/server/queries/loyalty";
 import { setUserPin } from "@/server/services/approval";
@@ -464,15 +464,58 @@ describe("lien personnel", () => {
 });
 
 describe("coût de la fidélité", () => {
-  it("additionne les remises et les commissions des coupes offertes", async () => {
-    const r = await getTipsAndGifts({ salonId: f.salon.id, tz }, { range: resolvePeriod("today", tz) });
-    const rows = await db
-      .select()
+  const cost = () => getTipsAndGifts({ salonId: f.salon.id, tz }, { range: resolvePeriod("today", tz) });
+
+  /** Valeurs recalculées sans passer par la requête testée : lignes de coupes offertes des ventes non annulées. */
+  async function expected() {
+    const items = await db
+      .select({ id: saleItems.id, discount: saleItems.loyaltyDiscount, status: sales.status })
       .from(saleItems)
-      .where(and(eq(saleItems.salonId, f.salon.id)));
-    const live = rows.filter((i) => i.loyaltyDiscount > 0);
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(eq(saleItems.salonId, f.salon.id));
+    const live = items.filter((i) => i.discount > 0 && i.status !== "CANCELLED");
+    const ids = new Set(live.map((i) => i.id));
+    const coms = (await db.select().from(commissions).where(eq(commissions.salonId, f.salon.id))).filter(
+      (c) => ids.has(c.saleItemId) && c.status !== "CANCELLED",
+    );
+    return {
+      count: live.length,
+      value: live.reduce((a, i) => a + i.discount, 0),
+      commissions: coms.reduce((a, c) => a + c.amount, 0),
+    };
+  }
+
+  it("correspond aux lignes et commissions réelles", async () => {
+    const r = await cost();
+    const e = await expected();
     expect(r.loyaltyCount).toBeGreaterThan(0);
-    expect(r.loyaltyValue).toBeLessThanOrEqual(live.reduce((a, i) => a + i.loyaltyDiscount, 0));
-    expect(r.loyaltyCommissions).toBeGreaterThan(0);
+    expect({ count: r.loyaltyCount, value: r.loyaltyValue, commissions: r.loyaltyCommissions }).toEqual(e);
+  });
+
+  it("une coupe offerte ajoute 3 000 de remise et 1 000 de commission ; annulée, elle disparaît", async () => {
+    const before = await cost();
+    await setBalance(10);
+    const res = await sell([{ serviceId: degrade.id, quantity: 1, loyaltyReward: true }], 2000);
+    const during = await cost();
+    expect(during.loyaltyCount).toBe(before.loyaltyCount + 1);
+    expect(during.loyaltyValue).toBe(before.loyaltyValue + 3000);
+    expect(during.loyaltyCommissions).toBe(before.loyaltyCommissions + 1000);
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: res.id, reason: "Client parti" }));
+    const after = await cost();
+    expect(after.loyaltyCount).toBe(before.loyaltyCount);
+    expect(after.loyaltyValue).toBe(before.loyaltyValue);
+    expect(after.loyaltyCommissions).toBe(before.loyaltyCommissions);
+  });
+
+  it("un remboursement total reprend la commission (lignes négatives comprises)", async () => {
+    await setBalance(10);
+    const res = await sell([{ serviceId: degrade.id, quantity: 1, loyaltyReward: true }], 2000);
+    await inTx(f.ownerCtx, (ctx) =>
+      refundSale(ctx, { saleId: res.id, amount: 2000, method: "CASH", reason: "Rembourse" }),
+    );
+    const r = await cost();
+    const e = await expected();
+    expect(r.loyaltyCommissions).toBe(e.commissions);
+    expect(r.loyaltyValue).toBe(e.value);
   });
 });

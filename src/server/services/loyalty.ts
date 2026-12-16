@@ -119,7 +119,9 @@ export async function redeemReward(
   ctx: ServiceContext,
   v: { customerId: string; saleId: string; at: Date; stampsForReward: number },
 ) {
-  await ctx.db.select({ id: customers.id }).from(customers).where(eq(customers.id, v.customerId)).for("update");
+  await ctx.db.select({ id: customers.id }).from(customers)
+    .where(and(eq(customers.id, v.customerId), eq(customers.salonId, ctx.salonId)))
+    .for("update");
   const balance = await loyaltyBalance(ctx.db, ctx.salonId, v.customerId);
   if (balance < v.stampsForReward) throw new DomainError("Ce client n'a pas encore de coupe offerte.");
   await addEntry(ctx, {

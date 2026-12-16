@@ -1,6 +1,6 @@
 # Carte de fidélité
 
-Chaque coupe payée donne **un tampon**. Au bout de **10 tampons**, le client a droit à une **coupe offerte**, plafonnée à **3 000 FCFA** (au-delà, il paie la différence). Les réglages sont dans **Paramètres → Fidélité** (propriétaire).
+Chaque coupe payée donne **un tampon**. Au bout de **10 tampons**, le client a droit à une **coupe offerte**, plafonnée à **3 000 FCFA** (au-delà, il paie la différence). Ce sont les valeurs par défaut : le nombre de tampons et le plafond se règlent dans **Paramètres → Fidélité** (propriétaire).
 
 ## Ce qui donne un tampon
 
@@ -23,5 +23,5 @@ Le badge « Fidélité 7/10 » apparaît sous le client. Avec 10 tampons : « Co
 ## Côté client
 
 - Lien personnel `/fidelite/…` : envoyé sur WhatsApp depuis la fiche client, ou via le QR du reçu.
-- QR du comptoir (Paramètres → Fidélité → Imprimer) : un nouveau client s'inscrit avec son prénom et son numéro. Un numéro déjà connu ne donne pas accès à la carte : le client la demande au comptoir.
+- QR du comptoir (Paramètres → Fidélité → « Afficher et imprimer l'affiche », page `/affiche-fidelite` : nom du salon, grand QR et consignes, sans le reste de l'application) : un nouveau client s'inscrit avec son prénom et son numéro. Un numéro déjà connu ne donne pas accès à la carte : le client la demande au comptoir.
 - Un lien qui a circulé peut être remplacé (« Nouveau lien » sur la fiche client).

@@ -1,5 +1,6 @@
 "use client";
 import { Printer } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { QrCode } from "@/components/printing/qr-code";
 import { Field } from "@/components/shared/field";
@@ -83,16 +84,18 @@ export function LoyaltySettingsForm({
           </form>
         </CardContent>
       </Card>
-      <Card className="print:border-0 print:shadow-none" data-testid="loyalty-counter-qr">
-        <CardHeader className="print:text-center">
+      <Card data-testid="loyalty-counter-qr">
+        <CardHeader>
           <CardTitle>QR du comptoir</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-3 text-center">
           <div className="text-lg font-black uppercase">{salonName}</div>
           <QrCode value={joinUrl} className="w-56" label="QR d'inscription à la carte fidélité" />
           <div className="font-bold">Scanne et récupère ta carte fidélité</div>
-          <Button variant="outline" onClick={() => window.print()} className="print:hidden">
-            <Printer /> Imprimer
+          <Button variant="outline" asChild>
+            <Link href="/affiche-fidelite" target="_blank" data-testid="loyalty-poster-link">
+              <Printer /> Afficher et imprimer l&apos;affiche
+            </Link>
           </Button>
         </CardContent>
       </Card>

@@ -426,7 +426,7 @@ export async function getTipsAndGifts(
     "range" in where
       ? saleWindow(salonId, where.range)
       : and(eq(sales.salonId, salonId), ne(sales.status, "CANCELLED"), eq(sales.cashRegisterId, where.cashRegisterId));
-  const [[tips], [gifts], [loyalty]] = await Promise.all([
+  const [[tips], [gifts], [loyalty], [loyaltyCommissions]] = await Promise.all([
     x
       .select({
         amount: sql`coalesce(sum(${sales.tipAmount}), 0)`.mapWith(n),
@@ -445,12 +445,18 @@ export async function getTipsAndGifts(
     x
       .select({
         value: sql`coalesce(sum(${saleItems.loyaltyDiscount}), 0)`.mapWith(n),
-        commissions: sql`coalesce(sum(${saleItems.commissionAmount}), 0)`.mapWith(n),
         count: sql`count(*)`.mapWith(n),
       })
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
       .where(and(window, sql`${saleItems.loyaltyDiscount} > 0`)),
+    // Commissions réellement dues (les reprises de remboursement sont des lignes négatives).
+    x
+      .select({ amount: sql`coalesce(sum(${commissions.amount}), 0)`.mapWith(n) })
+      .from(commissions)
+      .innerJoin(saleItems, eq(saleItems.id, commissions.saleItemId))
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(and(window, sql`${saleItems.loyaltyDiscount} > 0`, ne(commissions.status, "CANCELLED"))),
   ]);
   return {
     tips: tips.amount,
@@ -458,7 +464,7 @@ export async function getTipsAndGifts(
     giftsValue: gifts.value,
     giftsCount: gifts.count,
     loyaltyValue: loyalty.value,
-    loyaltyCommissions: loyalty.commissions,
+    loyaltyCommissions: loyaltyCommissions.amount,
     loyaltyCount: loyalty.count,
   };
 }
