@@ -6,6 +6,12 @@ describe("permissions", () => {
     expect(can("OWNER", "settings.salon")).toBe(true);
     expect(can("OWNER", "sales.cancel")).toBe(true);
   });
+  it("seuls le propriétaire et le gérant ajustent les tampons", () => {
+    expect(can("OWNER", "loyalty.adjust")).toBe(true);
+    expect(can("MANAGER", "loyalty.adjust")).toBe(true);
+    expect(can("CASHIER", "loyalty.adjust")).toBe(false);
+    expect(can("STYLIST", "loyalty.adjust")).toBe(false);
+  });
   it("un caissier ne modifie pas les paramètres financiers", () => {
     expect(can("CASHIER", "settings.salon")).toBe(false);
     expect(can("CASHIER", "services.manage")).toBe(false);
@@ -23,6 +29,8 @@ describe("permissions", () => {
   });
   it("accès aux routes", () => {
     expect(canAccessPath("CASHIER", "/caisse")).toBe(true);
+    expect(canAccessPath("CASHIER", "/relances")).toBe(true);
+    expect(canAccessPath("STYLIST", "/relances")).toBe(false);
     expect(canAccessPath("CASHIER", "/comptabilite")).toBe(false);
     expect(canAccessPath("CASHIER", "/parametres/utilisateurs")).toBe(false);
     expect(canAccessPath("STYLIST", "/caisse")).toBe(false);

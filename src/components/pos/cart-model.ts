@@ -8,6 +8,8 @@ export type PosService = {
   price: number;
   durationMinutes: number;
   categoryId: string | null;
+  /** Donne un tampon de fidélité (et ouvre droit à la coupe offerte). */
+  grantsStamp: boolean;
 };
 /** Article vendu en boutique (produit de coiffure, boisson…), décompté du stock. */
 export type PosProduct = {
@@ -70,12 +72,16 @@ export type CartLine = {
   priceOverride?: number | null;
   /** Prestation ou produit offert au client : ligne à 0 (validé par le code PIN d'un responsable). */
   offered?: boolean;
+  /** Prestation à tampon : la coupe offerte de la fidélité peut s'y appliquer. */
+  grantsStamp?: boolean;
+  /** Coupe offerte par la fidélité (remise plafonnée, recalculée par le serveur). */
+  loyaltyReward?: boolean;
   quantity: number;
   employeeId: string | null;
 };
 
 export function serviceLine(
-  service: Pick<PosService, "id" | "name" | "price">,
+  service: Pick<PosService, "id" | "name" | "price"> & { grantsStamp?: boolean },
   employeeId: string | null,
   key = newKey(),
 ): CartLine {
@@ -85,6 +91,7 @@ export function serviceLine(
     serviceId: service.id,
     cardPlanId: null,
     customerCardId: null,
+    grantsStamp: service.grantsStamp ?? false,
     name: service.name,
     listPrice: service.price,
     unitPrice: service.price,
@@ -147,6 +154,7 @@ export function applyCustomerCards(lines: CartLine[], cards: CardBalance[]): Car
         l.customerCardId ||
         l.newCardPlanId ||
         l.offered ||
+        l.loyaltyReward ||
         (l.priceOverride ?? null) !== null ||
         l.cardDeclined ||
         assigned.has(l.key)
@@ -169,9 +177,30 @@ export function applyNewPlan(lines: CartLine[], planId: string): CartLine[] {
   const plan = lines.find((l) => l.kind === "CARD" && l.cardPlanId === planId);
   if (!plan) return lines;
   const open = lines.filter(
-    (l) => l.kind === "SERVICE" && !l.customerCardId && !l.newCardPlanId && planCovers(l.serviceId),
+    (l) => l.kind === "SERVICE" && !l.customerCardId && !l.newCardPlanId && !l.loyaltyReward && planCovers(l.serviceId),
   );
   const target = open.find((l) => isUsual(plan.planServiceIds, l.serviceId)) ?? open[0];
   if (!target) return lines;
   return syncNewCardLines(lines.map((l) => (l.key === target.key ? { ...l, newCardPlanId: planId, unitPrice: 0 } : l)));
+}
+
+/**
+ * Coupe offerte par la fidélité : une seule ligne du panier à la fois, prestation à tampon
+ * payante (ni forfait, ni offerte). La remise est plafonnée ; le serveur la recalcule.
+ */
+export function applyLoyaltyReward(lines: CartLine[], key: string, on: boolean, cap: number): CartLine[] {
+  return lines.map((l) => {
+    if (on && l.key === key && l.kind === "SERVICE" && l.grantsStamp && !l.customerCardId && !l.newCardPlanId) {
+      return {
+        ...l,
+        loyaltyReward: true,
+        offered: false,
+        priceOverride: null,
+        quantity: 1,
+        unitPrice: l.listPrice - Math.min(l.listPrice, cap),
+      };
+    }
+    if (l.loyaltyReward && (l.key === key || on)) return { ...l, loyaltyReward: false, unitPrice: l.listPrice };
+    return l;
+  });
 }

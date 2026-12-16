@@ -99,6 +99,27 @@
       "when": 1796268427688,
       "tag": "0013_payer_plus_tard",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797425617346,
+      "tag": "0014_fidelite",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797427368501,
+      "tag": "0015_parrainage",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797443968401,
+      "tag": "0016_relances",
+      "breakpoints": true
     }
   ]
 }

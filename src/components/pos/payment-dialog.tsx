@@ -182,11 +182,13 @@ export function PaymentDialog({
                 newCardPlanId: l.newCardPlanId ?? null,
                 ...(l.customerCardId || l.newCardPlanId
                   ? {}
-                  : l.offered
-                    ? { offered: true }
-                    : l.priceOverride != null
-                      ? { unitPrice: l.priceOverride }
-                      : {}),
+                  : l.loyaltyReward
+                    ? { loyaltyReward: true }
+                    : l.offered
+                      ? { offered: true }
+                      : l.priceOverride != null
+                        ? { unitPrice: l.priceOverride }
+                        : {}),
               },
       ),
       discount: toDiscountInput(state.discount),
@@ -217,13 +219,19 @@ export function PaymentDialog({
       setStep("done");
       onCompleted();
     };
+    // Une coupe offerte par la fidélité ne se garde jamais hors ligne : la récompense
+    // pourrait être déjà dépensée au moment de l'envoi différé.
+    const hasReward = state.lines.some((l) => l.loyaltyReward);
+    const rewardOfflineError = () => {
+      toast.error("La coupe offerte demande une connexion internet. Retirez-la ou réessayez une fois connecté.");
+    };
     startTransition(async () => {
-      if (!navigator.onLine) return keepOffline();
+      if (!navigator.onLine) return hasReward ? rewardOfflineError() : keepOffline();
       let res: Awaited<ReturnType<typeof createSaleAction>>;
       try {
         res = await createSaleAction(input, opId);
       } catch (err) {
-        if (isNetworkFailure(err)) return keepOffline();
+        if (isNetworkFailure(err)) return hasReward ? rewardOfflineError() : keepOffline();
         toast.error("Connexion impossible. Réessayez.");
         return;
       }

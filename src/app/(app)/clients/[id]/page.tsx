@@ -2,6 +2,7 @@ import { ArrowLeft, CalendarPlus, Phone, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CustomerCards } from "@/components/cards/customer-cards";
+import { LoyaltyPanel } from "@/components/loyalty/loyalty-panel";
 import { DeleteCustomerButton, EditCustomerButton } from "@/components/customers/customer-dialogs";
 import { Money } from "@/components/shared/money";
 import { Badge } from "@/components/ui/badge";
@@ -13,17 +14,23 @@ import { formatDate, formatNumber, formatPhone, fullName } from "@/lib/format";
 import { requirePageAuth } from "@/server/auth/guard";
 import { appBaseUrl } from "@/server/app-url";
 import { getCustomerCards } from "@/server/queries/cards";
+import { getCustomerLoyalty } from "@/server/queries/loyalty";
 import { getCustomerDetail } from "@/server/queries/records";
 
 export default async function CustomerPage({ params }: PageProps<"/clients/[id]">) {
   const { user, salon } = await requirePageAuth(["customers.view"]);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [data, cards] = await Promise.all([getCustomerDetail(salon.id, id), getCustomerCards(salon.id, id)]);
+  const [data, cards, loyalty] = await Promise.all([
+    getCustomerDetail(salon.id, id),
+    getCustomerCards(salon.id, id),
+    getCustomerLoyalty(salon.id, id),
+  ]);
   if (!data) notFound();
   const { customer: c, stats, favorites, history, upcoming } = data;
   const tz = salon.timezone;
   const currency = salon.currency;
+  const base = await appBaseUrl();
   const manage = can(user.role, "customers.manage");
 
   return (
@@ -110,10 +117,24 @@ export default async function CustomerPage({ params }: PageProps<"/clients/[id]"
         customerId={c.id}
         canSell={can(user.role, "pos.use")}
         canAdjust={can(user.role, "sales.correct")}
-        baseUrl={await appBaseUrl()}
+        baseUrl={base}
         customer={{ firstName: c.firstName, phone: c.phone }}
         salonName={salon.name}
       />
+
+      {loyalty && (loyalty.config.enabled || loyalty.entries.length > 0) && (
+        <LoyaltyPanel
+          customerId={c.id}
+          firstName={c.firstName}
+          phone={c.phone}
+          salonName={salon.name}
+          baseUrl={base}
+          data={loyalty}
+          canAdjust={can(user.role, "loyalty.adjust")}
+          canManage={manage}
+          tz={tz}
+        />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <Card>

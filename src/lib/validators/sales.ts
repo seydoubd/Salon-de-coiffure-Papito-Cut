@@ -41,6 +41,8 @@ export const createSaleSchema = z.object({
           unitPrice: money.optional(),
           /** Prestation ou produit offert : ligne à 0, validée par le code PIN d'un responsable. */
           offered: z.boolean().optional(),
+          /** Coupe offerte par la carte de fidélité : remise plafonnée, calculée par le serveur. */
+          loyaltyReward: z.boolean().optional(),
         })
         .refine((i) => [i.serviceId, i.cardPlanId, i.productId].filter(Boolean).length === 1, {
           error: "Ligne de panier invalide",
@@ -55,7 +57,18 @@ export const createSaleSchema = z.object({
         })
         .refine((i) => !i.offered || ((i.serviceId || i.productId) && !i.customerCardId && !i.newCardPlanId), {
           error: "Seule une prestation ou un produit payant peut être offert",
-        }),
+        })
+        .refine(
+          (i) =>
+            !i.loyaltyReward ||
+            (!!i.serviceId &&
+              !i.customerCardId &&
+              !i.newCardPlanId &&
+              !i.offered &&
+              i.unitPrice === undefined &&
+              i.quantity === 1),
+          { error: "La coupe offerte s'applique à une seule prestation payante" },
+        ),
     )
     .min(1, { error: "Le panier est vide" })
     .max(50),

@@ -72,7 +72,10 @@ export type ReceiptInput = {
       employeeName: string | null;
       customerCardId?: string | null;
       offeredValue?: number;
+      loyaltyDiscount?: number;
     }>;
+    /** Carte de fidélité du client : solde actuel au moment de l'impression. */
+    loyalty?: { stamps: number; target: number; rewards: number; url: string } | null;
     /** Forfaits vendus ou utilisés : solde et lien de suivi du client. */
     cards?: Array<{ name: string; remainingSessions: number; totalSessions: number; url: string }>;
     payments: Array<{
@@ -115,6 +118,7 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
       i.customerCardId ? "Carte" : i.offeredValue ? "Offert" : formatNumber(i.lineSubtotal),
     );
     if (i.employeeName) text(`  par ${i.employeeName}`, { small: true });
+    if (i.loyaltyDiscount) text(`  Coupe offerte fidélité (-${formatNumber(i.loyaltyDiscount)})`, { small: true });
   }
   rule();
   row("Sous-total", formatNumber(sale.subtotal));
@@ -148,6 +152,19 @@ export function buildReceipt({ width, salon, sale }: ReceiptInput): Receipt {
     text(`${c.remainingSessions} / ${c.totalSessions} séances restantes`, { align: "center" });
     lines.push({ kind: "qr", data: c.url });
     text("Scannez pour suivre votre forfait", { align: "center", small: true });
+  }
+  if (sale.loyalty && sale.status !== "CANCELLED") {
+    const l = sale.loyalty;
+    rule();
+    text("CARTE FIDÉLITÉ", { align: "center", bold: true });
+    text(
+      l.rewards > 0
+        ? `Coupe offerte disponible${l.rewards > 1 ? ` (${l.rewards})` : ""}`
+        : `${l.stamps}/${l.target} tampons - plus que ${l.target - l.stamps}`,
+      { align: "center" },
+    );
+    lines.push({ kind: "qr", data: l.url });
+    text("Scannez pour voir votre carte", { align: "center", small: true });
   }
   if (salon.footer) {
     rule();

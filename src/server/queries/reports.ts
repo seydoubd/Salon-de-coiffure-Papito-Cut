@@ -70,6 +70,7 @@ async function synthese(c: Ctx): Promise<ReportTable> {
     ["Bonus des clients pour les coiffeurs (hors CA)", extras.tips],
     ["Prestations et produits offerts (nombre)", extras.giftsCount],
     ["Prestations et produits offerts (valeur)", extras.giftsValue],
+    ["Coût de la fidélité (remises + commissions)", extras.loyaltyValue + extras.loyaltyCommissions],
   ] as const;
   return {
     key: "synthese",

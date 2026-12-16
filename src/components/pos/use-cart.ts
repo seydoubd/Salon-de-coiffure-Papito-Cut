@@ -4,6 +4,7 @@ import { computeCart, type DiscountInput } from "@/lib/domain/cart";
 import { percentToBps } from "@/lib/domain/money";
 import {
   applyCustomerCards,
+  applyLoyaltyReward,
   applyNewPlan,
   newKey,
   planCovers,
@@ -59,6 +60,7 @@ type Action =
   | { type: "useNewCard"; key: string; planId: string | null }
   /** Décompte d'office les prestations couvertes par un forfait en cours du client. */
   | { type: "autoCards"; cards: CardBalance[] }
+  | { type: "loyaltyReward"; key: string; on: boolean; cap: number }
   | { type: "remove"; key: string }
   | { type: "quantity"; key: string; delta: number }
   | { type: "employee"; key: string; employeeId: string | null }
@@ -172,6 +174,7 @@ function baseReducer(state: State, action: Action): State {
                 ...l,
                 customerCardId: action.cardId,
                 cardDeclined: action.cardId === null,
+                loyaltyReward: false,
                 newCardPlanId: null,
                 offered: false,
                 unitPrice: action.cardId ? 0 : (l.priceOverride ?? l.listPrice),
@@ -193,11 +196,18 @@ function baseReducer(state: State, action: Action): State {
                 ...l,
                 newCardPlanId: action.planId,
                 customerCardId: null,
+                loyaltyReward: false,
                 offered: false,
                 unitPrice: action.planId ? 0 : (l.priceOverride ?? l.listPrice),
               }
             : l,
         ),
+        lastAddedKey: null,
+      };
+    case "loyaltyReward":
+      return {
+        ...state,
+        lines: applyLoyaltyReward(state.lines, action.key, action.on, action.cap),
         lastAddedKey: null,
       };
     case "remove":
@@ -206,7 +216,15 @@ function baseReducer(state: State, action: Action): State {
       return {
         ...state,
         lines: state.lines
-          .map((l) => (l.key === action.key ? { ...l, quantity: Math.min(99, l.quantity + action.delta) } : l))
+          .map((l) =>
+            l.key === action.key
+              ? {
+                  ...l,
+                  quantity: Math.min(99, l.quantity + action.delta),
+                  ...(l.loyaltyReward ? { loyaltyReward: false, unitPrice: l.listPrice } : {}),
+                }
+              : l,
+          )
           .filter((l) => l.quantity > 0),
       };
     case "employee":
@@ -224,8 +242,14 @@ function baseReducer(state: State, action: Action): State {
           action.customer?.id === state.customer?.id
             ? state.lines
             : state.lines.map((l) =>
-                l.customerCardId || l.cardDeclined
-                  ? { ...l, customerCardId: null, cardDeclined: false, unitPrice: l.priceOverride ?? l.listPrice }
+                l.customerCardId || l.cardDeclined || l.loyaltyReward
+                  ? {
+                      ...l,
+                      customerCardId: null,
+                      cardDeclined: false,
+                      loyaltyReward: false,
+                      unitPrice: l.priceOverride ?? l.listPrice,
+                    }
                   : l,
               ),
       };
@@ -239,6 +263,7 @@ function baseReducer(state: State, action: Action): State {
             ? {
                 ...l,
                 priceOverride: action.price === l.listPrice ? null : action.price,
+                loyaltyReward: false,
                 offered: false,
                 unitPrice: l.customerCardId || l.newCardPlanId ? 0 : action.price,
               }
@@ -254,6 +279,7 @@ function baseReducer(state: State, action: Action): State {
             ? {
                 ...l,
                 offered: action.offered,
+                loyaltyReward: false,
                 priceOverride: null,
                 unitPrice: action.offered ? 0 : l.listPrice,
               }

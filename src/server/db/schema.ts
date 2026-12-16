@@ -9,8 +9,13 @@
  * - Les données financières ne sont jamais supprimées : annulation / remboursement + audit.
  */
 import { sql } from "drizzle-orm";
+import type { LoyaltyConfig } from "@/lib/domain/loyalty";
+import type { ReminderSettings } from "@/lib/domain/reminders";
+import type { ReferralSide } from "@/lib/domain/referral";
 import {
+  type AnyPgColumn,
   bigint,
+  check,
   boolean,
   customType,
   date,
@@ -100,6 +105,10 @@ export type SalonSettings = {
   receiptWidth?: 58 | 80;
   /** Frais de déplacement proposés pour une prestation à domicile (modifiables à chaque vente). */
   homeTravelFee?: number;
+  /** Carte de fidélité à tampons (absente = programme jamais configuré). */
+  loyalty?: LoyaltyConfig;
+  /** Relances des clients absents (absent = valeurs par défaut). */
+  reminders?: ReminderSettings;
 };
 
 export const salons = pgTable("salons", {
@@ -198,14 +207,32 @@ export const customers = pgTable(
     birthDate: date("birth_date"),
     notes: text("notes"),
     lastVisitAt: timestamp("last_visit_at", { withTimezone: true }),
+    /** Dernière relance WhatsApp d'un client absent. */
+    lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
     /** Préparation fidélité / relances WhatsApp & SMS. */
     loyaltyPoints: integer("loyalty_points").notNull().default(0),
     marketingConsent: boolean("marketing_consent").notNull().default(false),
+    /** Jeton du lien personnel de la carte de fidélité (page publique). */
+    loyaltyToken: text("loyalty_token")
+      .notNull()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    /** Parrainage : le client qui l'a fait venir. */
+    referredById: uuid("referred_by_id").references((): AnyPgColumn => customers.id, { onDelete: "set null" }),
+    /** Code du lien de parrainage (unique dans le salon). */
+    referralCode: text("referral_code")
+      .notNull()
+      .default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [index("customers_salon_idx").on(t.salonId), index("customers_phone_idx").on(t.salonId, t.phone)],
+  (t) => [
+    index("customers_salon_idx").on(t.salonId),
+    index("customers_phone_idx").on(t.salonId, t.phone),
+    uniqueIndex("customers_loyalty_token_unique").on(t.loyaltyToken),
+    uniqueIndex("customers_referral_code_unique").on(t.salonId, t.referralCode),
+    index("customers_referred_by_idx").on(t.salonId, t.referredById),
+  ],
 );
 
 /* ─────────────────────────────── Prestations ─────────────────────────────── */
@@ -238,6 +265,8 @@ export const services = pgTable(
     durationMinutes: integer("duration_minutes").notNull().default(30),
     /** Commission spécifique à la prestation (points de base). Null = taux de l'employé. */
     commissionRate: integer("commission_rate"),
+    /** Une vente payée de cette prestation donne un tampon de fidélité. */
+    grantsStamp: boolean("grants_stamp").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
@@ -470,6 +499,10 @@ export const saleItems = pgTable(
     commissionAmount: integer("commission_amount").notNull().default(0),
     /** Prestation ou produit offert : ligne à 0, valeur habituelle gardée pour le suivi des gestes offerts. */
     offeredValue: integer("offered_value").notNull().default(0),
+    /** Prestation à tampon au moment de la vente (figé, comme le prix). */
+    grantsStamp: boolean("grants_stamp").notNull().default(false),
+    /** Coupe offerte par la fidélité : remise appliquée sur la ligne (hors remises manuelles). */
+    loyaltyDiscount: integer("loyalty_discount").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -889,3 +922,80 @@ export type StockMovementType = (typeof stockMovementType.enumValues)[number];
 export type Supplier = typeof suppliers.$inferSelect;
 export type EmployeeAdvance = typeof employeeAdvances.$inferSelect;
 export type EmployeePayout = typeof employeePayouts.$inferSelect;
+
+/* ─────────────────────────────── Fidélité ─────────────────────────────── */
+
+export const loyaltyEntryKind = pgEnum("loyalty_entry_kind", [
+  "EARN",
+  "EARN_REVERSAL",
+  "REDEEM",
+  "REDEEM_REVERSAL",
+  "ADJUST",
+  "REFERRAL",
+  "REFERRAL_REVERSAL",
+]);
+
+/** Carnet de fidélité : une ligne par mouvement, jamais modifiée ni supprimée. Solde = somme des delta. */
+export const loyaltyEntries = pgTable(
+  "loyalty_entries",
+  {
+    id: id(),
+    salonId: salonRef(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    delta: integer("delta").notNull(),
+    kind: loyaltyEntryKind("kind").notNull(),
+    saleId: uuid("sale_id").references(() => sales.id),
+    /** Motif d'un ajustement manuel. */
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id),
+    /** Parrainage : l'autre personne (le filleul chez le parrain, le parrain chez le filleul). */
+    referralCustomerId: uuid("referral_customer_id").references(() => customers.id, { onDelete: "set null" }),
+    /** Parrainage : ligne du parrain ou du filleul. Nul pour les autres types. */
+    referralSide: text("referral_side").$type<ReferralSide>(),
+    /** Date d'effet : celle de la vente pour un tampon gagné. */
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("loyalty_entries_customer_idx").on(t.salonId, t.customerId),
+    index("loyalty_entries_sale_idx").on(t.saleId),
+    uniqueIndex("loyalty_entries_redeem_unique")
+      .on(t.saleId)
+      .where(sql`kind = 'REDEEM'`),
+    uniqueIndex("loyalty_entries_redeem_reversal_unique")
+      .on(t.saleId)
+      .where(sql`kind = 'REDEEM_REVERSAL'`),
+    check("loyalty_entries_delta_nonzero", sql`delta <> 0`),
+    // `kind::text` : les valeurs REFERRAL* sont ajoutées dans la même transaction de migration,
+    // et PostgreSQL refuse d'y comparer l'enum à une valeur toute neuve.
+    check(
+      "loyalty_entries_delta_sign",
+      sql`(kind::text IN ('EARN', 'REDEEM_REVERSAL', 'REFERRAL') AND delta > 0) OR (kind::text IN ('EARN_REVERSAL', 'REDEEM', 'REFERRAL_REVERSAL') AND delta < 0) OR kind::text = 'ADJUST'`,
+    ),
+    check("loyalty_entries_sale_required", sql`kind = 'ADJUST' OR sale_id IS NOT NULL`),
+    check("loyalty_entries_adjust_note", sql`kind <> 'ADJUST' OR note IS NOT NULL`),
+    check(
+      "loyalty_entries_referral_side",
+      sql`(kind::text IN ('REFERRAL', 'REFERRAL_REVERSAL')) = (referral_side IS NOT NULL) AND (referral_side IS NULL OR referral_side IN ('PARRAIN', 'FILLEUL'))`,
+    ),
+  ],
+);
+
+/** Inscriptions via le QR du comptoir : sert à limiter les abus (adresse IP hachée, jamais en clair). */
+export const loyaltySignups = pgTable(
+  "loyalty_signups",
+  {
+    id: id(),
+    salonId: salonRef(),
+    ipHash: text("ip_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("loyalty_signups_ip_idx").on(t.ipHash, t.createdAt),
+    index("loyalty_signups_salon_idx").on(t.salonId, t.createdAt),
+  ],
+);
+
+export type LoyaltyEntry = typeof loyaltyEntries.$inferSelect;

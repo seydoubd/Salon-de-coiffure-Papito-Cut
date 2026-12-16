@@ -10,6 +10,8 @@ export const serviceSchema = z.object({
   commissionPercent: percent.nullable(),
   description: optionalText(500),
   isActive: z.boolean(),
+  /** Une vente payée de cette prestation donne un tampon de fidélité. */
+  grantsStamp: z.boolean().default(false),
 });
 export type ServiceInput = z.input<typeof serviceSchema>;
 

@@ -35,11 +35,13 @@ export function ServiceForm({
       commissionPercent: null,
       description: "",
       isActive: true,
+      grantsStamp: false,
       ...defaultValues,
     },
   });
   const e = form.formState.errors;
   const isActiveValue = useWatch({ control: form.control, name: "isActive" });
+  const grantsStampValue = useWatch({ control: form.control, name: "grantsStamp" });
 
   const onSubmit = form.handleSubmit((values) => {
     startTransition(async () => {
@@ -120,6 +122,19 @@ export function ServiceForm({
       <Field label="Description (facultatif)" htmlFor="s-desc" error={e.description?.message}>
         <Textarea id="s-desc" rows={2} {...form.register("description")} />
       </Field>
+      <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
+        <span>
+          <span className="block text-sm font-semibold">Donne un tampon de fidélité</span>
+          <span className="text-muted-foreground block text-sm">
+            Chaque vente payée de cette prestation ajoute un tampon sur la carte du client.
+          </span>
+        </span>
+        <Switch
+          checked={!!grantsStampValue}
+          onCheckedChange={(v) => form.setValue("grantsStamp", v)}
+          data-testid="service-grants-stamp"
+        />
+      </label>
       <label className="border-border flex items-center justify-between gap-4 rounded-[10px] border p-4">
         <span>
           <span className="block text-sm font-semibold">Visible en caisse</span>

@@ -14,20 +14,22 @@ Chaque vente met à jour automatiquement le chiffre d'affaires, la caisse du jou
 
 ## Modules
 
-| Module                                                                                                       | Chemin                       | État                |
-| ------------------------------------------------------------------------------------------------------------ | ---------------------------- | ------------------- |
-| Tableau de bord                                                                                              | `/`                          | ✅                  |
-| Caisse (POS) avec tiroir sur le même écran (ouverture, entrées/sorties, clôture, écarts) ; journal de caisse | `/caisse`, `/caisse/journal` | ✅                  |
-| Transactions : correction, remboursement, annulation                                                         | `/ventes`                    | ✅                  |
-| Clients (fiche, historique, forfaits)                                                                        | `/clients`                   | ✅                  |
-| Coiffeurs (performances, commissions, paiement)                                                              | `/coiffeurs`                 | ✅                  |
-| Prestations, catégories, forfaits prépayés                                                                   | `/prestations`               | ✅                  |
-| Rendez-vous (jour par coiffeur, semaine, mobile)                                                             | `/rendez-vous`               | ✅                  |
-| Dépenses (justificatif photo)                                                                                | `/depenses`                  | ✅                  |
-| Impression des tickets 58/80 mm                                                                              | `/recu/[id]`                 | ✅                  |
-| Comptabilité, rapports et exports CSV/XLSX/PDF                                                               | `/comptabilite`, `/rapports` | 🚧 en cours         |
-| Paramètres, utilisateurs, journal d'audit                                                                    | `/parametres`                | 🚧 en cours         |
-| Stock                                                                                                        | —                            | architecture prévue |
+| Module                                                                                                       | Chemin                                             | État                |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------- |
+| Tableau de bord                                                                                              | `/`                                                | ✅                  |
+| Caisse (POS) avec tiroir sur le même écran (ouverture, entrées/sorties, clôture, écarts) ; journal de caisse | `/caisse`, `/caisse/journal`                       | ✅                  |
+| Transactions : correction, remboursement, annulation                                                         | `/ventes`                                          | ✅                  |
+| Clients (fiche, historique, forfaits)                                                                        | `/clients`                                         | ✅                  |
+| Coiffeurs (performances, commissions, paiement)                                                              | `/coiffeurs`                                       | ✅                  |
+| Carte de fidélité à tampons (caisse, reçu, fiche client, page client publique)                               | `/parametres?onglet=fidelite`, `/fidelite/[token]` | ✅                  |
+| Relances WhatsApp des clients absents                                                                        | `/relances`, `/parametres?onglet=relances`         | ✅                  |
+| Prestations, catégories, forfaits prépayés                                                                   | `/prestations`                                     | ✅                  |
+| Rendez-vous (jour par coiffeur, semaine, mobile)                                                             | `/rendez-vous`                                     | ✅                  |
+| Dépenses (justificatif photo)                                                                                | `/depenses`                                        | ✅                  |
+| Impression des tickets 58/80 mm                                                                              | `/recu/[id]`                                       | ✅                  |
+| Comptabilité, rapports et exports CSV/XLSX/PDF                                                               | `/comptabilite`, `/rapports`                       | 🚧 en cours         |
+| Paramètres, utilisateurs, journal d'audit                                                                    | `/parametres`                                      | 🚧 en cours         |
+| Stock                                                                                                        | —                                                  | architecture prévue |
 
 ## Rôles
 
@@ -114,3 +116,4 @@ Conventions :
 - [Déploiement Supabase + Vercel](docs/deploiement.md)
 - [Impression des tickets (Wi-Fi, USB, Bluetooth)](docs/impression.md)
 - [Forfaits prépayés](docs/forfaits.md)
+- [Relances des clients absents](docs/relances.md)

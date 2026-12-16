@@ -28,6 +28,7 @@ import { createExpense } from "@/server/services/expenses";
 import { payEmployee } from "@/server/services/payroll";
 import { setUserPin } from "@/server/services/approval";
 import { createSale } from "@/server/services/sales";
+import { updateLoyaltySettings } from "@/server/services/loyalty";
 import { saveCardPlan } from "@/server/services/cards";
 import { saveProduct } from "@/server/services/stock";
 import { setupSalon } from "@/server/services/settings";
@@ -225,6 +226,7 @@ async function main() {
           price: 5000,
           durationMinutes: 30,
           commissionRate: 2000,
+          grantsStamp: true,
           sortOrder: 2,
         },
         {
@@ -272,6 +274,11 @@ async function main() {
     )
     .returning();
   const byName = Object.fromEntries(catalog.map((s) => [s.name, s]));
+
+  console.log("→ Carte fidélité");
+  await db.transaction((tx) =>
+    updateLoyaltySettings({ ...ownerCtx, db: tx }, { enabled: true, stampsForReward: 10, rewardCap: 3000 }),
+  );
 
   console.log("→ Produits en vente");
   const productCats = Object.fromEntries(
@@ -345,6 +352,9 @@ async function main() {
       ].map((c) => ({ ...c, salonId: salon.id })),
     )
     .returning();
+  // Parrainage de démo : Mame Diarra est venue grâce à Aïssatou. Les ventes de démo sont antérieures
+  // au lancement de la fidélité : son parrainage reste « pas encore de visite comptée ».
+  await db.update(customers).set({ referredById: clients[0].id }).where(eq(customers.id, clients[1].id));
 
   console.log("→ Forfaits prépayés");
   const coiffures = await db.transaction((tx) =>
@@ -627,6 +637,15 @@ async function main() {
       notes: null,
     }).catch(() => undefined);
   }
+
+  // Clientes absentes, pour la page « À relancer » (ajoutées après l'historique : aucune vente ne les rajeunit).
+  // Deux fiches : le test de bout en bout en relance une par format d'écran.
+  await db.insert(customers).values(
+    [
+      { firstName: "Astou", lastName: "Fall", phone: "76 208 44 19" },
+      { firstName: "Yacine", lastName: "Thiam", phone: "76 208 44 20" },
+    ].map((c) => ({ ...c, salonId: salon.id, marketingConsent: true, lastVisitAt: subDays(new Date(), 45) })),
+  );
 
   console.log(`\n✓ Données de démonstration créées : ${salesCount} ventes.`);
   console.log("\nComptes (mot de passe : demo1234)");

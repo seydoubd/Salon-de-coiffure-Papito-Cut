@@ -139,6 +139,7 @@ export async function saveService(ctx: ServiceContext, raw: z.input<typeof servi
     commissionRate: input.commissionPercent === null ? null : percentToBps(input.commissionPercent),
     description: input.description,
     isActive: input.isActive,
+    grantsStamp: input.grantsStamp,
   };
   if (id) {
     const [before] = await ctx.db

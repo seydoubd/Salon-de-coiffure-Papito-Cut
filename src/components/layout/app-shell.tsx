@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  BellRing,
   CalendarDays,
   Landmark,
   LayoutDashboard,
@@ -38,6 +39,7 @@ export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   appointments: CalendarDays,
   queue: Ticket,
   customers: Users,
+  reminders: BellRing,
   employees: UserRound,
   services: Scissors,
   stock: Package,
