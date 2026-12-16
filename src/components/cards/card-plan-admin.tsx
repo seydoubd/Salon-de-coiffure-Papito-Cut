@@ -260,9 +260,9 @@ function CardPlanForm({
         />
       </Field>
       <Field
-        label="Prestations incluses"
+        label="Prestations habituelles"
         error={e.serviceIds?.message}
-        hint="Aucune prestation choisie : le forfait est valable sur toutes."
+        hint="Le forfait est valable sur toutes les prestations. Celles choisies ici sont décomptées en priorité."
       >
         <Controller
           control={form.control}

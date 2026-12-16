@@ -114,17 +114,8 @@ describe("cartes d'abonnement", () => {
     expect(card.remainingSessions).toBe(4);
   });
 
-  it("refuse une prestation non incluse, un dépassement ou un autre client", async () => {
+  it("refuse un dépassement ou un autre client", async () => {
     const pay = { payments: [] as never[] };
-    await expect(
-      inTx(f.cashierCtx, (ctx) =>
-        createSale(ctx, {
-          customerId: f.customer.id,
-          items: [{ serviceId: f.services.knotless.id, quantity: 1, customerCardId: cardId }],
-          ...pay,
-        }),
-      ),
-    ).rejects.toThrow(/pas incluse/);
     await expect(
       inTx(f.cashierCtx, (ctx) =>
         createSale(ctx, {
@@ -167,6 +158,23 @@ describe("cartes d'abonnement", () => {
     const history = await getCustomerCards(f.salon.id, f.customer.id);
     expect(history[0].uses.filter((u) => !u.reversedAt)).toHaveLength(2);
     expect(history[0].uses.filter((u) => u.reversedAt)).toHaveLength(1);
+  });
+
+  it("décompte une séance même pour une prestation hors de la liste du forfait", async () => {
+    const [before] = await db.select().from(customerCards).where(eq(customerCards.id, cardId));
+    const sale = await inTx(f.cashierCtx, (ctx) =>
+      createSale(ctx, {
+        customerId: f.customer.id,
+        items: [{ serviceId: f.services.knotless.id, quantity: 1, customerCardId: cardId }],
+        payments: [],
+      }),
+    );
+    expect(sale.total).toBe(0);
+    const [after] = await db.select().from(customerCards).where(eq(customerCards.id, cardId));
+    expect(after.remainingSessions).toBe(before.remainingSessions - 1);
+    await inTx(f.ownerCtx, (ctx) => cancelSale(ctx, { saleId: sale.id, reason: "Erreur de saisie" }));
+    const [restored] = await db.select().from(customerCards).where(eq(customerCards.id, cardId));
+    expect(restored.remainingSessions).toBe(before.remainingSessions);
   });
 
   it("une carte déjà utilisée ne peut pas être annulée ; une carte intégralement remboursée est désactivée", async () => {

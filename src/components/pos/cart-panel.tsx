@@ -99,7 +99,7 @@ export function CartPanel({
       const usedElsewhere = state.lines
         .filter((l) => l.key !== lineKey && l.customerCardId === c.id)
         .reduce((a, l) => a + l.quantity, 0);
-      return (c.serviceIds.length === 0 || c.serviceIds.includes(serviceId)) && c.remainingSessions - usedElsewhere > 0;
+      return c.remainingSessions - usedElsewhere > 0;
     });
   }
 
@@ -158,7 +158,7 @@ export function CartPanel({
               // Forfaits achetés dans ce panier qui couvrent la prestation (première séance).
               const newPlans =
                 line.kind === "SERVICE"
-                  ? state.lines.filter((p) => p.kind === "CARD" && planCovers(p, line.serviceId))
+                  ? state.lines.filter((p) => p.kind === "CARD" && planCovers(line.serviceId))
                   : [];
               return (
                 <li
