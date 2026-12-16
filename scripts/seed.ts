@@ -352,6 +352,9 @@ async function main() {
       ].map((c) => ({ ...c, salonId: salon.id })),
     )
     .returning();
+  // Parrainage de démo : Mame Diarra est venue grâce à Aïssatou. Les ventes de démo sont antérieures
+  // au lancement de la fidélité : son parrainage reste « pas encore de visite comptée ».
+  await db.update(customers).set({ referredById: clients[0].id }).where(eq(customers.id, clients[1].id));
 
   console.log("→ Forfaits prépayés");
   const coiffures = await db.transaction((tx) =>
