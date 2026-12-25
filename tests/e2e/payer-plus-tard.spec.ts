@@ -48,6 +48,9 @@ test("payer plus tard : la vente reste en attente puis est soldée", async ({ pa
   await bossPage.goto("/comptabilite");
   await expect(bossPage.getByTestId("receivables")).toContainText("Mame");
   await expect(bossPage.getByTestId("receivables-total")).not.toContainText(/^0\s/);
+  // Compte de résultat : le chiffre d'affaires les compte, mais ils ne sont pas de l'argent encaissé.
+  await expect(bossPage.getByTestId("income-unpaid")).not.toContainText(/\b0\s*FCFA/);
+  await expect(bossPage.getByTestId("income-unpaid")).toContainText("pas encore payé");
   await boss.close();
 
   await page.getByRole("button", { name: /Encaisser le reste/ }).click();

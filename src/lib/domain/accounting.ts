@@ -10,10 +10,15 @@ export type IncomeInput = {
   expenses: number;
   /** Commissions dues mais pas encore payées. */
   pendingCommissions: number;
+  /** Reste dû par les clients sur les ventes de la période (« payer plus tard ») : vendu, pas encore encaissé. */
+  unpaid?: number;
 };
 
-export type IncomeStatement = IncomeInput & {
+export type IncomeStatement = Omit<IncomeInput, "unpaid"> & {
   netRevenue: number;
+  unpaid: number;
+  /** Chiffre d'affaires net réellement encaissé : le net moins ce que les clients doivent encore. */
+  collectedRevenue: number;
   /** Résultat après charges payées. */
   operatingResult: number;
   /** Résultat après provision des commissions encore dues. */
@@ -24,10 +29,13 @@ export type IncomeStatement = IncomeInput & {
 
 export function buildIncomeStatement(input: IncomeInput): IncomeStatement {
   const netRevenue = input.gross - input.discounts - input.refunds;
+  const unpaid = input.unpaid ?? 0;
   const operatingResult = netRevenue - input.expenses;
   const estimatedResult = operatingResult - input.pendingCommissions;
   return {
     ...input,
+    unpaid,
+    collectedRevenue: netRevenue - unpaid,
     netRevenue,
     operatingResult,
     estimatedResult,
