@@ -28,7 +28,9 @@ describe("comptabilité de gestion", () => {
     expect(s.netRevenue).toBe(100_000);
     expect(s.unpaid).toBe(30_000);
     expect(s.collectedRevenue).toBe(70_000);
-    expect(s.estimatedResult).toBe(100_000);
+    expect(s.operatingResult).toBe(70_000);
+    expect(s.estimatedResult).toBe(70_000);
+    expect(s.marginBps).toBe(10_000);
   });
 
   it("n'affiche pas de marge sans chiffre d'affaires", () => {
