@@ -333,8 +333,8 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
             />
             <Line label="Résultat estimé" amount={statement.estimatedResult} currency={currency} total strong />
             <p className="text-muted-foreground mt-3 text-sm">
-              Une vente à payer plus tard compte dans le chiffre d&apos;affaires dès le jour de la prestation, mais elle
-              n&apos;est pas de l&apos;argent encaissé : elle entre en caisse quand le client règle.
+              Le résultat ne compte que l&apos;argent encaissé. Une vente à payer plus tard figure dans le chiffre
+              d&apos;affaires, mais n&apos;entre dans le résultat que quand le client règle.
             </p>
             <p className="text-muted-foreground mt-3 text-sm">
               Les commissions déjà payées aux coiffeurs figurent dans les dépenses (catégorie Salaires).

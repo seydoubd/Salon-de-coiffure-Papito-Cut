@@ -19,7 +19,7 @@ export type IncomeStatement = Omit<IncomeInput, "unpaid"> & {
   unpaid: number;
   /** Chiffre d'affaires net réellement encaissé : le net moins ce que les clients doivent encore. */
   collectedRevenue: number;
-  /** Résultat après charges payées. */
+  /** Résultat après charges payées, sur l'argent réellement encaissé (sans ce que les clients doivent encore). */
   operatingResult: number;
   /** Résultat après provision des commissions encore dues. */
   estimatedResult: number;
@@ -30,7 +30,7 @@ export type IncomeStatement = Omit<IncomeInput, "unpaid"> & {
 export function buildIncomeStatement(input: IncomeInput): IncomeStatement {
   const netRevenue = input.gross - input.discounts - input.refunds;
   const unpaid = input.unpaid ?? 0;
-  const operatingResult = netRevenue - input.expenses;
+  const operatingResult = netRevenue - unpaid - input.expenses;
   const estimatedResult = operatingResult - input.pendingCommissions;
   return {
     ...input,
@@ -39,7 +39,7 @@ export function buildIncomeStatement(input: IncomeInput): IncomeStatement {
     netRevenue,
     operatingResult,
     estimatedResult,
-    marginBps: netRevenue > 0 ? Math.round((estimatedResult * 10_000) / netRevenue) : null,
+    marginBps: netRevenue - unpaid > 0 ? Math.round((estimatedResult * 10_000) / (netRevenue - unpaid)) : null,
   };
 }
 
