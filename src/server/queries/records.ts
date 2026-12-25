@@ -120,6 +120,24 @@ export async function getUnpaidSummary(salonId: string, customerId?: string) {
   return row;
 }
 
+/** Ce que chaque client doit encore au salon (ventes « payer plus tard » non soldées), du plus gros au plus petit. */
+export async function listUnpaidByCustomer(salonId: string) {
+  const name = sql<string>`coalesce(nullif(trim(concat_ws(' ', ${customers.firstName}, ${customers.lastName})), ''), ${sales.customerName}, 'Client sans nom')`;
+  return db
+    .select({
+      customerId: sales.customerId,
+      name,
+      count: count(),
+      due: sql`sum(${sales.amountDue})`.mapWith(Number),
+      oldest: sql<Date>`min(${sales.createdAt})`.mapWith((v) => new Date(v)),
+    })
+    .from(sales)
+    .leftJoin(customers, eq(customers.id, sales.customerId))
+    .where(and(eq(sales.salonId, salonId), ne(sales.status, "CANCELLED"), gt(sales.amountDue, 0)))
+    .groupBy(sales.customerId, name)
+    .orderBy(desc(sql`sum(${sales.amountDue})`), asc(name));
+}
+
 export async function listSales(salonId: string, f: SaleFilters) {
   const conds: (SQL | undefined)[] = [eq(sales.salonId, salonId)];
   if (f.unpaid) conds.push(gt(sales.amountDue, 0), ne(sales.status, "CANCELLED"));

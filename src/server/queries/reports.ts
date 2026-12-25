@@ -14,6 +14,7 @@ import type { DateRange } from "@/lib/domain/dates";
 import { REPORT_LABELS, sumColumns, type ReportKind, type ReportTable } from "@/lib/reports/table";
 import { db } from "@/server/db";
 import { customers, expenseCategories, expenses, sales, users } from "@/server/db/schema";
+import { getUnpaidSummary } from "@/server/queries/records";
 import {
   getCustomerStats,
   getEmployeePerformance,
@@ -40,13 +41,14 @@ function wallClock(date: Date, tz: string): Date {
 type Ctx = Scope & { range: DateRange; fromYmd: string; toYmdExclusive: string };
 
 async function synthese(c: Ctx): Promise<ReportTable> {
-  const [summary, income, byCategory, cards, productSales, extras] = await Promise.all([
+  const [summary, income, byCategory, cards, productSales, extras, unpaid] = await Promise.all([
     getSummary(c, c.range),
     getIncomeBreakdown(c, c.range),
     getExpensesByCategory(c, c.range),
     getCardsReport(c.salonId, c.range),
     getProductSales(c, c.range),
     getTipsAndGifts(c, { range: c.range }),
+    getUnpaidSummary(c.salonId),
   ]);
   const st = buildIncomeStatement({ ...income, expenses: summary.expenses });
   const rows = [
@@ -59,6 +61,7 @@ async function synthese(c: Ctx): Promise<ReportTable> {
     ["Résultat après dépenses", st.operatingResult],
     ["Commissions dues non payées", -st.pendingCommissions],
     ["Résultat estimé", st.estimatedResult],
+    ["Reste à encaisser des clients (ventes à payer plus tard, toutes dates)", unpaid.due],
     ["Nombre de ventes", summary.salesCount],
     ["Prestations réalisées", summary.services],
     ["Panier moyen", summary.averageBasket],
