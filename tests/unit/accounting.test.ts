@@ -16,6 +16,21 @@ describe("comptabilité de gestion", () => {
     expect(s.marginBps).toBe(4787);
   });
 
+  it("sépare ce que les clients n'ont pas encore payé du chiffre d'affaires encaissé", () => {
+    const s = buildIncomeStatement({
+      gross: 100_000,
+      discounts: 0,
+      refunds: 0,
+      expenses: 0,
+      pendingCommissions: 0,
+      unpaid: 30_000,
+    });
+    expect(s.netRevenue).toBe(100_000);
+    expect(s.unpaid).toBe(30_000);
+    expect(s.collectedRevenue).toBe(70_000);
+    expect(s.estimatedResult).toBe(100_000);
+  });
+
   it("n'affiche pas de marge sans chiffre d'affaires", () => {
     expect(
       buildIncomeStatement({ gross: 0, discounts: 0, refunds: 0, expenses: 5000, pendingCommissions: 0 }).marginBps,

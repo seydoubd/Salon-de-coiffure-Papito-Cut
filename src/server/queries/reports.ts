@@ -56,6 +56,8 @@ async function synthese(c: Ctx): Promise<ReportTable> {
     ["Remises", -st.discounts],
     ["Remboursements", -st.refunds],
     ["Chiffre d'affaires net", st.netRevenue],
+    ["dont pas encore payé par les clients", -st.unpaid],
+    ["Chiffre d'affaires réellement encaissé", st.collectedRevenue],
     ...byCategory.map((x) => [`Dépenses · ${x.category}`, -x.amount] as const),
     ["Total des dépenses", -st.expenses],
     ["Résultat après dépenses", st.operatingResult],

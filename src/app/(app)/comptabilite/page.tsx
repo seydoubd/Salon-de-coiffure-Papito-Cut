@@ -300,6 +300,19 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
             <Line label="Remises accordées" amount={-statement.discounts} currency={currency} muted />
             <Line label="Remboursements" amount={-statement.refunds} currency={currency} muted />
             <Line label="Chiffre d'affaires net" amount={statement.netRevenue} currency={currency} total />
+            <Line
+              label="dont pas encore payé par les clients"
+              amount={-statement.unpaid}
+              currency={currency}
+              muted
+              testId="income-unpaid"
+            />
+            <Line
+              label="Chiffre d'affaires réellement encaissé"
+              amount={statement.collectedRevenue}
+              currency={currency}
+              muted
+            />
             {byCategory.map((c) => (
               <Line
                 key={c.code}
@@ -319,6 +332,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
               muted
             />
             <Line label="Résultat estimé" amount={statement.estimatedResult} currency={currency} total strong />
+            <p className="text-muted-foreground mt-3 text-sm">
+              Une vente à payer plus tard compte dans le chiffre d&apos;affaires dès le jour de la prestation, mais elle
+              n&apos;est pas de l&apos;argent encaissé : elle entre en caisse quand le client règle.
+            </p>
             <p className="text-muted-foreground mt-3 text-sm">
               Les commissions déjà payées aux coiffeurs figurent dans les dépenses (catégorie Salaires).
             </p>
@@ -542,6 +559,7 @@ function Line({
   muted,
   total,
   strong,
+  testId,
 }: {
   label: string;
   sub?: string;
@@ -550,9 +568,11 @@ function Line({
   muted?: boolean;
   total?: boolean;
   strong?: boolean;
+  testId?: string;
 }) {
   return (
     <div
+      data-testid={testId}
       className={cn(
         "flex items-baseline justify-between gap-3 py-2",
         total && "border-border border-t font-bold",

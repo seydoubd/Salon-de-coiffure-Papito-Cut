@@ -400,6 +400,7 @@ export async function getIncomeBreakdown({ salonId, db: x = db }: Scope, range: 
       discounts: sql`coalesce(sum(${sales.discountAmount}), 0)`.mapWith(n),
       refunds: sql`coalesce(sum(${sales.refundedAmount}), 0)`.mapWith(n),
       net: sql`coalesce(sum(${sales.total} - ${sales.refundedAmount}), 0)`.mapWith(n),
+      unpaid: sql`coalesce(sum(${sales.amountDue}), 0)`.mapWith(n),
     })
     .from(sales)
     .where(saleWindow(salonId, range));
