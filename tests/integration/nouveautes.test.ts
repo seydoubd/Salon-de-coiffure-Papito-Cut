@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { expenses, sales } from "@/server/db/schema";
 import { getCurrentCash, getExpensesByMethod, getPaymentsByMethod } from "@/server/queries/analytics";
-import { getUnpaidSummary, listSales } from "@/server/queries/records";
+import { getUnpaidSummary, listSales, listUnpaidByCustomer } from "@/server/queries/records";
 import { openRegister } from "@/server/services/cash";
 import { createExpense } from "@/server/services/expenses";
 import { cancelSale, createSale, refundSale, settleSaleDue } from "@/server/services/sales";
@@ -71,6 +71,10 @@ describe("payer plus tard", () => {
     expect((await getCurrentCash(scope()))!.expected).toBe(cashBefore + 10000);
     const summary = await getUnpaidSummary(f.salon.id);
     expect(summary).toEqual({ count: 1, due: 20000 });
+    const byCustomer = await listUnpaidByCustomer(f.salon.id);
+    expect(byCustomer).toHaveLength(1);
+    expect(byCustomer[0]).toMatchObject({ customerId: f.customer.id, count: 1, due: 20000 });
+    expect(byCustomer[0].name.length).toBeGreaterThan(0);
     const list = await listSales(f.salon.id, { unpaid: true });
     expect(list.rows.map((r) => r.id)).toEqual([saleId]);
   });
@@ -106,6 +110,7 @@ describe("payer plus tard", () => {
     const [row] = await db.select().from(sales).where(eq(sales.id, saleId));
     expect(row.amountDue).toBe(0);
     expect(await getUnpaidSummary(f.salon.id)).toEqual({ count: 0, due: 0 });
+    expect(await listUnpaidByCustomer(f.salon.id)).toEqual([]);
     await expect(
       inTx(f.cashierCtx, (ctx) => settleSaleDue(ctx, { saleId, method: "CASH", amount: 1 })),
     ).rejects.toThrow(/déjà entièrement payée/);

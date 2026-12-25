@@ -17,7 +17,7 @@ test("le panier non validé est conservé quand on change de page", async ({ pag
   await expect(page.locator("[data-testid=cart-line]:visible")).toHaveCount(0);
 });
 
-test("payer plus tard : la vente reste en attente puis est soldée", async ({ page }) => {
+test("payer plus tard : la vente reste en attente puis est soldée", async ({ page, browser }) => {
   await login(page, "caisse@salon.demo");
   await page.goto("/caisse");
   await ensureRegisterOpen(page);
@@ -40,6 +40,16 @@ test("payer plus tard : la vente reste en attente puis est soldée", async ({ pa
   await page.getByRole("link", { name: /Transaction/ }).click();
 
   await expect(page.getByText("En attente de paiement").first()).toBeVisible();
+
+  // Le patron voit ce que le client doit dans la comptabilité.
+  const boss = await browser.newContext();
+  const bossPage = await boss.newPage();
+  await login(bossPage, "proprietaire@salon.demo");
+  await bossPage.goto("/comptabilite");
+  await expect(bossPage.getByTestId("receivables")).toContainText("Mame");
+  await expect(bossPage.getByTestId("receivables-total")).not.toContainText(/^0\s/);
+  await boss.close();
+
   await page.getByRole("button", { name: /Encaisser le reste/ }).click();
   await page.getByRole("button", { name: /^Encaisser \d/ }).click();
   await expect(page.getByText("En attente de paiement")).toHaveCount(0);

@@ -1,4 +1,15 @@
-import { FileSpreadsheet, FileText, History, Info, Landmark, Package, Store, TicketCheck, Vault } from "lucide-react";
+import {
+  FileSpreadsheet,
+  FileText,
+  History,
+  Hourglass,
+  Info,
+  Landmark,
+  Package,
+  Store,
+  TicketCheck,
+  Vault,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
@@ -24,6 +35,7 @@ import {
   getPaymentsByMethod,
 } from "@/server/queries/analytics";
 import { getCardsReport } from "@/server/queries/cards";
+import { listUnpaidByCustomer } from "@/server/queries/records";
 import { getProductSales, listSupplierBalances } from "@/server/queries/stock";
 
 export const metadata: Metadata = { title: "Comptabilité" };
@@ -52,6 +64,7 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     supplierBalances,
     allIn,
     allOut,
+    unpaid,
   ] = await Promise.all([
     getIncomeBreakdown(scope, p.range),
     getIncomeBreakdown(scope, p.previous),
@@ -65,7 +78,10 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
     listSupplierBalances(salon.id),
     getPaymentsByMethod(scope, allTime),
     getExpensesByMethod(scope, allTime),
+    listUnpaidByCustomer(salon.id),
   ]);
+  const unpaidTotal = unpaid.reduce((a, r) => a + r.due, 0);
+  const unpaidSales = unpaid.reduce((a, r) => a + r.count, 0);
   const consignmentDue = supplierBalances.reduce((a, s) => a + Math.max(0, s.balance), 0);
   const consigned = groupProductSales(productSales.lines.filter((r) => r.consignment));
   const owned = groupProductSales(productSales.lines.filter((r) => !r.consignment));
@@ -153,6 +169,65 @@ export default async function AccountingPage({ searchParams }: PageProps<"/compt
                 </span>
               ))}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card data-testid="receivables">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Hourglass className="text-faint size-[18px]" /> Clients qui n&apos;ont pas encore payé
+          </CardTitle>
+          <CardDescription>
+            Ventes « payer plus tard » non soldées, toutes dates. Elles sont déjà comptées dans le chiffre
+            d&apos;affaires ; l&apos;argent n&apos;est pas encore en caisse.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div>
+            <div className="kicker-muted">Reste à encaisser</div>
+            <span data-testid="receivables-total">
+              <Money amount={unpaidTotal} currency={currency} className="mt-1.5 block text-2xl font-extrabold" />
+            </span>
+            <div className="text-muted-foreground text-sm">
+              {formatNumber(unpaidSales)} vente(s), {formatNumber(unpaid.length)} client(s)
+            </div>
+          </div>
+          {unpaid.length > 0 ? (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Client</TableHead>
+                    <TableHead className="text-right">Ventes</TableHead>
+                    <TableHead className="text-right">Depuis le</TableHead>
+                    <TableHead className="text-right">Reste dû</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {unpaid.map((r) => (
+                    <TableRow key={`${r.customerId}-${r.name}`} data-testid="receivable-row">
+                      <TableCell className="font-semibold">{r.name}</TableCell>
+                      <TableCell className="tabular text-right">{formatNumber(r.count)}</TableCell>
+                      <TableCell className="tabular text-right whitespace-nowrap">
+                        {formatDate(r.oldest, "d MMM yyyy", tz)}
+                      </TableCell>
+                      <TableCell className="tabular text-right font-bold whitespace-nowrap">
+                        {formatNumber(r.due)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <Link
+                href="/ventes?status=UNPAID"
+                className="text-foreground text-sm font-semibold underline underline-offset-2"
+              >
+                Voir les ventes et encaisser
+              </Link>
+            </>
+          ) : (
+            <p className="text-muted-foreground text-sm">Aucun client ne doit d&apos;argent au salon.</p>
           )}
         </CardContent>
       </Card>
