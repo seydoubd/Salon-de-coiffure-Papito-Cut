@@ -1,6 +1,7 @@
 import "server-only";
 import { aliasedTable, and, asc, desc, eq, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { DateRange } from "@/lib/domain/dates";
+import { supplierSharePer } from "@/lib/domain/consignment";
 import { db } from "@/server/db";
 import {
   productCategories,
@@ -193,7 +194,7 @@ export async function getProductSales({ salonId, db: x = db }: Scope, range: Dat
  * et lignes entièrement remboursées), les versements déjà faits et le solde à reverser.
  */
 export async function listSupplierBalances(salonId: string) {
-  const [owed, paid, withProducts, lastPayouts] = await Promise.all([
+  const [owed, paid, withProducts, lastPayouts, soldLines, consignedProducts] = await Promise.all([
     db
       .select({
         supplierId: saleItems.supplierId,
@@ -233,6 +234,39 @@ export async function listSupplierBalances(salonId: string) {
       .from(supplierPayouts)
       .where(eq(supplierPayouts.salonId, salonId))
       .groupBy(supplierPayouts.supplierId),
+    // Détail par produit vendu : quantité, chiffre d'affaires et part due au fournisseur.
+    db
+      .select({
+        supplierId: saleItems.supplierId,
+        productId: saleItems.productId,
+        name: sql<string>`min(${saleItems.name})`,
+        units: sql`coalesce(sum(${saleItems.quantity}), 0)`.mapWith(Number),
+        revenue: sql`coalesce(sum(${saleItems.lineTotal}), 0)`.mapWith(Number),
+        owed: sql`coalesce(sum(${saleItems.supplierShare}), 0)`.mapWith(Number),
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(
+        and(
+          eq(saleItems.salonId, salonId),
+          sql`${saleItems.supplierId} is not null`,
+          ne(sales.status, "CANCELLED"),
+          sql`${saleItems.refundedAmount} < ${saleItems.lineTotal}`,
+        ),
+      )
+      .groupBy(saleItems.supplierId, saleItems.productId),
+    db
+      .select({
+        id: products.id,
+        supplierId: products.supplierId,
+        name: products.name,
+        salePrice: products.salePrice,
+        stockQuantity: products.stockQuantity,
+        supplierShareAmount: products.supplierShareAmount,
+        supplierShareRate: products.supplierShareRate,
+      })
+      .from(products)
+      .where(and(eq(products.salonId, salonId), eq(products.consignment, true), isNull(products.deletedAt))),
   ]);
   const ids = new Set([...owed, ...paid, ...withProducts].map((r) => r.supplierId).filter((v): v is string => !!v));
   if (!ids.size) return [];
@@ -245,8 +279,41 @@ export async function listSupplierBalances(salonId: string) {
     .map((s) => {
       const o = owed.find((r) => r.supplierId === s.id);
       const p = paid.find((r) => r.supplierId === s.id)?.paid ?? 0;
+      // Un produit par ligne : ceux du fournisseur encore en dépôt-vente (même sans vente), puis les
+      // produits vendus qui n'y sont plus (supprimés ou repris par le salon).
+      const sold = soldLines.filter((r) => r.supplierId === s.id);
+      const items = consignedProducts
+        .filter((c) => c.supplierId === s.id)
+        .map((c) => {
+          const l = sold.find((r) => r.productId === c.id);
+          const price = c.salePrice ?? 0;
+          return {
+            productId: c.id as string | null,
+            name: c.name,
+            /** Prix d'achat : ce que le salon reverse au fournisseur par unité vendue. */
+            buyPrice: supplierSharePer({ consignment: true, ...c }, price),
+            salePrice: c.salePrice,
+            stock: c.stockQuantity,
+            units: l?.units ?? 0,
+            owed: l?.owed ?? 0,
+          };
+        });
+      for (const l of sold) {
+        if (consignedProducts.some((c) => c.id === l.productId && c.supplierId === s.id)) continue;
+        items.push({
+          productId: l.productId,
+          name: l.name,
+          buyPrice: l.units ? Math.round(l.owed / l.units) : 0,
+          salePrice: l.units ? Math.round(l.revenue / l.units) : null,
+          stock: 0,
+          units: l.units,
+          owed: l.owed,
+        });
+      }
+      items.sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name));
       return {
         ...s,
+        items,
         products: withProducts.find((r) => r.supplierId === s.id)?.count ?? 0,
         units: o?.units ?? 0,
         revenue: o?.revenue ?? 0,

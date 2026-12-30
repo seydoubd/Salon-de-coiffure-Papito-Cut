@@ -15,3 +15,12 @@ test("plusieurs produits du même vendeur passent en dépôt-vente d'un coup", a
   await dialog.getByTestId("bulk-consignment-save").click();
   await expect(page.getByText(/passé\(s\) en dépôt-vente/)).toBeVisible();
 });
+
+test("dépôt-vente : chaque vendeur affiche le détail de ses produits", async ({ page }) => {
+  await login(page, "proprietaire@salon.demo");
+  await page.goto("/stock?onglet=depot-vente");
+  const card = page.getByTestId("supplier-balance").first();
+  await expect(card.getByTestId("supplier-products")).toContainText("Prix d'achat");
+  await expect(card.getByTestId("supplier-products")).toContainText("Dû au fournisseur");
+  expect(await card.getByTestId("supplier-product").count()).toBeGreaterThan(0);
+});

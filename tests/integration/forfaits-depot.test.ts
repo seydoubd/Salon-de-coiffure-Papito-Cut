@@ -238,6 +238,10 @@ describe("dépôt-vente", () => {
     expect(line.unitCost).toBe(7000);
     const [bal] = await listSupplierBalances(f.salon.id);
     expect(bal).toMatchObject({ name: "Moussa Parfums", units: 2, owed: 14000, balance: 14000 });
+    // Détail par produit : prix d'achat (part du fournisseur), prix de vente, quantité et somme due.
+    expect(bal.items).toEqual([
+      { productId: parfumId, name: "Parfum Oud", buyPrice: 7000, salePrice: 10000, stock: 3, units: 2, owed: 14000 },
+    ]);
   });
 
   it("verser une partie au fournisseur crée une dépense et baisse le solde", async () => {

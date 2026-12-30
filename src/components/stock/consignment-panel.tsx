@@ -25,9 +25,20 @@ import {
 import { formatDate, formatNumber } from "@/lib/format";
 import { paySupplierAction } from "@/server/actions/stock";
 
+export type ConsignmentItem = {
+  productId: string | null;
+  name: string;
+  buyPrice: number;
+  salePrice: number | null;
+  stock: number;
+  units: number;
+  owed: number;
+};
+
 export type ConsignmentSupplier = {
   id: string;
   name: string;
+  items: ConsignmentItem[];
   products: number;
   units: number;
   revenue: number;
@@ -74,7 +85,7 @@ export function ConsignmentPanel({
           {formatNumber(total)} {currency}
         </span>
       </p>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4">
         {suppliers.map((s) => (
           <Card key={s.id} data-testid="supplier-balance" className="flex flex-col gap-3 p-5">
             <div className="flex items-start justify-between gap-3">
@@ -91,6 +102,41 @@ export function ConsignmentPanel({
                 </div>
                 <div className="text-muted-foreground text-xs">{currency} à reverser</div>
               </div>
+            </div>
+            <div className="-mx-1 overflow-x-auto px-1">
+              <table className="w-full min-w-[420px] text-sm" data-testid="supplier-products">
+                <thead>
+                  <tr className="text-muted-foreground text-xs">
+                    <th className="py-1.5 pr-2 text-left font-semibold">Produit</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Prix d&apos;achat</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Prix de vente</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Vendus</th>
+                    <th className="py-1.5 pl-2 text-right font-semibold">Dû au fournisseur</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.items.map((it) => (
+                    <tr key={it.productId ?? it.name} className="border-border border-t" data-testid="supplier-product">
+                      <td className="py-1.5 pr-2 font-semibold">
+                        {it.name}
+                        {it.productId && (
+                          <span className="text-muted-foreground block text-xs font-normal">
+                            {formatNumber(it.stock)} en stock
+                          </span>
+                        )}
+                      </td>
+                      <td className="tabular px-2 py-1.5 text-right whitespace-nowrap">{formatNumber(it.buyPrice)}</td>
+                      <td className="tabular px-2 py-1.5 text-right whitespace-nowrap">
+                        {it.salePrice === null ? "—" : formatNumber(it.salePrice)}
+                      </td>
+                      <td className="tabular px-2 py-1.5 text-right">{formatNumber(it.units)}</td>
+                      <td className="tabular py-1.5 pl-2 text-right font-bold whitespace-nowrap">
+                        {formatNumber(it.owed)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
               <span>
